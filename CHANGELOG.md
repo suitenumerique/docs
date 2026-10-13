@@ -25,6 +25,7 @@ and this project adheres to
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
 - ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
+- ♻️(backend) extract the document duplication into a service
 
 ### Fixed
 

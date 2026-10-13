@@ -66,6 +66,7 @@ from core.services.converter_services import (
 from core.services.converter_services import (
     ValidationError as YProviderValidationError,
 )
+from core.services.documents import duplicate_document
 from core.services.jwt_services import (
     ConfigurationError as JWTConfigurationError,
 )
@@ -84,7 +85,6 @@ from core.utils.dicts import lowercase_keys
 from core.utils.s3 import get_s3_client
 from core.utils.treebeard import create_tree_node_with_retry
 from core.utils.users import users_sharing_documents_with
-from core.utils.yjs import extract_attachments_from_update
 
 from ..enums import FeatureFlag, SearchType
 from . import permissions, serializers, utils
@@ -1453,21 +1453,12 @@ class DocumentViewSet(
         serializer.is_valid(raise_exception=True)
         user = request.user
 
-        # First phase: replicate the structure, in a transaction making no
-        # call to the collaboration server. It stays short, and its rollback
-        # on a failure leaves nothing behind anywhere.
-        with transaction.atomic():
-            duplicated_document, duplicates = self._duplicate_document_structure(
-                document_to_duplicate=document_to_duplicate,
-                serializer=serializer,
-                user=user,
-            )
-
-        # Second phase: seed each duplicate with the content of its source,
-        # out of any transaction. A failure undoes the whole duplication, so
-        # neither the database nor the collaboration server is left with an
-        # orphan.
-        self._duplicate_documents_content(duplicates, user)
+        duplicated_document = duplicate_document(
+            source_document=document_to_duplicate,
+            user=user,
+            with_descendants=serializer.validated_data.get("with_descendants", False),
+            with_accesses=serializer.validated_data.get("with_accesses", False),
+        )
 
         posthog_capture(
             PosthogEventName.DOC_DUPLICATED,
@@ -1487,297 +1478,6 @@ class DocumentViewSet(
         )
 
         return drf_response.Response(serializer.data, status=status.HTTP_201_CREATED)
-
-    @staticmethod
-    def _get_copy_title(title):
-        """
-        Return the title of a copy of a document titled `title`.
-
-        The title of the copy is marked as a copy at its end. If it then exceeds
-        the maximum length of a title, the original title is truncated, with an
-        ellipsis, so that the copy marker is kept.
-        """
-        max_length = models.Document._meta.get_field("title").max_length  # noqa: SLF001
-        copy_title = _("{title} (copy)").format(title=title)
-        excess = len(copy_title) - max_length
-        if excess <= 0:
-            return copy_title
-
-        ellipsis = "..."
-        kept_length = max(len(title) - excess - len(ellipsis), 0)
-        truncated_title = f"{title[:kept_length].rstrip()}{ellipsis}"
-        return _("{title} (copy)").format(title=truncated_title)[:max_length]
-
-    @staticmethod
-    def _get_duplicate_accesses(source, duplicate, user):
-        """
-        Return the direct accesses of `source`, users' and teams', copied onto
-        `duplicate`, except those of `user`. The accesses inherited from the
-        ancestors of `source` are not copied.
-        """
-        accesses = models.DocumentAccess.objects.filter(document=source)
-        return [
-            models.DocumentAccess(
-                document=duplicate,
-                user_id=access.user_id,
-                team=access.team,
-                role=access.role,
-            )
-            for access in accesses.exclude(user=user)
-        ]
-
-    def _duplicate_document_structure(
-        self,
-        document_to_duplicate,
-        serializer,
-        user,
-        new_parent=None,
-    ):
-        """
-        Replicate a document, and its descendants when requested, in the
-        database only: no call to the collaboration server is made here, so
-        the transaction wrapping the replication of a whole tree stays short.
-
-        A duplicate is created without its attachments: which ones its content
-        refers to is only known once the content is copied, what
-        `_duplicate_documents_content` does next. Return the duplicate along
-        with the (source, duplicate) pairs of the whole replication for it,
-        in creation order.
-
-        Optionally duplicates accesses if `with_accesses` is set to true
-        in the payload.
-
-        Optionally replicates sub-documents if `with_descendants` is set to
-        true in the payload. The `with_accesses` option is then applied to
-        every replicated document.
-        """
-        with_accesses = serializer.validated_data.get("with_accesses", False)
-        with_descendants = (
-            serializer.validated_data.get("with_descendants", False)
-            and settings.DUPLICATE_CHILDREN_FEATURE_ENABLED
-        )
-
-        user_role = document_to_duplicate.get_role(user)
-        is_owner_or_admin = user_role in models.PRIVILEGED_ROLES
-
-        # Duplicate the document instance
-        link_kwargs = (
-            {
-                "link_reach": document_to_duplicate.link_reach,
-                "link_role": document_to_duplicate.link_role,
-            }
-            if with_accesses
-            else {}
-        )
-        if new_parent is None:
-            # Only the top duplicate is marked as a copy, at the end of its title
-            # so that a leading emoji, used as the document icon, stays first.
-            title = (
-                self._get_copy_title(document_to_duplicate.title)
-                if document_to_duplicate.title
-                else _("Untitled document (copy)")
-            )
-        else:
-            # Descendants keep their title untouched, untitled ones included
-            title = document_to_duplicate.title
-        # If parent_duplicate is provided we must add the duplicated document as a child.
-        # No retry here: the parent was created by this very transaction, nobody
-        # else can add children under it, so its child paths cannot collide
-        if new_parent is not None:
-            duplicated_document = new_parent.add_child(
-                title=title,
-                attachments=[],
-                duplicated_from=document_to_duplicate,
-                creator=user,
-                **link_kwargs,
-            )
-
-            # Handle access duplication for this child
-            if with_accesses and is_owner_or_admin:
-                models.DocumentAccess.objects.bulk_create(
-                    self._get_duplicate_accesses(
-                        document_to_duplicate, duplicated_document, user
-                    )
-                )
-
-        elif (
-            not document_to_duplicate.is_root()
-            # A sibling copy lands in the parent of its source: a role on the
-            # source says nothing about the right to create in that parent.
-            and not document_to_duplicate.get_parent()
-            .get_abilities(user)
-            .get("children_create")
-        ):
-            duplicated_document = create_tree_node_with_retry(
-                lambda: models.Document.add_root(
-                    creator=user,
-                    title=title,
-                    attachments=[],
-                    duplicated_from=document_to_duplicate,
-                    **link_kwargs,
-                )
-            )
-            accesses_to_create = [
-                models.DocumentAccess(
-                    document=duplicated_document,
-                    user=user,
-                    role=models.RoleChoices.OWNER,
-                )
-            ]
-            # The copy leaves the tree of its source: the direct accesses of
-            # the source are the only ones it can keep.
-            if with_accesses and is_owner_or_admin:
-                accesses_to_create.extend(
-                    self._get_duplicate_accesses(
-                        document_to_duplicate, duplicated_document, user
-                    )
-                )
-            models.DocumentAccess.objects.bulk_create(accesses_to_create)
-        else:
-            # Treebeard computes the path of the new sibling from the current
-            # last one: two requests creating a node at the same level at the
-            # same time compute the same path, the loser retries with a fresh one
-            duplicated_document = create_tree_node_with_retry(
-                lambda: document_to_duplicate.add_sibling(
-                    "last-sibling",
-                    title=title,
-                    attachments=[],
-                    duplicated_from=document_to_duplicate,
-                    creator=user,
-                    **link_kwargs,
-                )
-            )
-
-            # Always add the logged-in user as OWNER for root documents
-            if document_to_duplicate.is_root():
-                accesses_to_create = [
-                    models.DocumentAccess(
-                        document=duplicated_document,
-                        user=user,
-                        role=models.RoleChoices.OWNER,
-                    )
-                ]
-
-                # If accesses should be duplicated,
-                # add other users' accesses as per original document
-                if with_accesses and is_owner_or_admin:
-                    accesses_to_create.extend(
-                        self._get_duplicate_accesses(
-                            document_to_duplicate, duplicated_document, user
-                        )
-                    )
-
-                # Bulk create all the duplicated accesses
-                models.DocumentAccess.objects.bulk_create(accesses_to_create)
-
-        duplicates = [(document_to_duplicate, duplicated_document)]
-
-        if with_descendants:
-            for child in document_to_duplicate.get_children().filter(
-                ancestors_deleted_at__isnull=True
-            ):
-                # When duplicating descendants, attach duplicates under the
-                # duplicated_document. Indexed rather than unpacked: `_` is the
-                # gettext alias in this scope, binding anything to it here makes
-                # every `_()` above raise UnboundLocalError.
-                children_duplicates = self._duplicate_document_structure(
-                    document_to_duplicate=child,
-                    serializer=serializer,
-                    user=user,
-                    new_parent=duplicated_document,
-                )[1]
-                duplicates += children_duplicates
-
-        return duplicated_document, duplicates
-
-    def _duplicate_documents_content(self, duplicates, user):
-        """
-        Seed each duplicated document with the content of its source.
-
-        `duplicates` holds the (source, duplicate) pairs of a duplication in
-        creation order, the duplicate of the root first. It runs once the
-        transaction that created the duplicates is committed, so no call to
-        the collaboration server is ever made with a transaction held open.
-
-        A failure undoes the whole duplication: what was seeded on the
-        collaboration server is deleted — its deletion is idempotent and never
-        refused — and the duplicates are removed from the database, so neither
-        side is left with an orphan.
-        """
-        service = YHubService(user=user)
-        seeded = []
-        try:
-            for source, duplicated in duplicates:
-                try:
-                    update = service.get_ydoc(source)
-                except YHubError as err:
-                    logger.error(
-                        "could not fetch the content of document %s with error: %s",
-                        source.id,
-                        err,
-                    )
-                    raise drf.exceptions.APIException(
-                        "Failed to fetch the document content"
-                    ) from err
-
-                if not update:
-                    continue
-
-                seeded.append(duplicated)
-                try:
-                    service.create_ydoc(duplicated, update)
-                except YHubError as err:
-                    # 409 included: the duplicate was created moments ago with
-                    # a fresh id, content on the collaboration server for it
-                    # is not a state this flow can reach — a 409 says content
-                    # exists, nothing about it being the source's, and a 201
-                    # served on top of unknown content would be a lie.
-                    # Whatever it is, it undoes the duplication.
-                    logger.error(
-                        "could not copy the content into document %s with error: %s",
-                        duplicated.id,
-                        err,
-                    )
-                    raise drf.exceptions.APIException(
-                        "Failed to duplicate the document content"
-                    ) from err
-
-                # The attachments the content refers to are the ones the
-                # duplicate allows a cross-access to
-                extracted_attachments = set(extract_attachments_from_update(update))
-                duplicated.attachments = list(
-                    extracted_attachments & set(source.attachments)
-                )
-
-            models.Document.objects.bulk_update(seeded, ["attachments"])
-        except Exception:
-            # a saga must compensate on any failure, expected or not: whatever
-            # escapes the seeding of a subtree undoes the whole duplication
-            self._compensate_duplication(service, seeded, duplicates[0][1])
-            raise
-
-    @staticmethod
-    def _compensate_duplication(service, seeded, duplicated_root):
-        """
-        Undo a failed duplication.
-
-        What was seeded on the collaboration server is deleted first, then the
-        duplicated documents themselves: a deleted document answers 404 there,
-        so no editor can ever open a duplicate the database no longer holds.
-        A deletion the collaboration server cannot honour is logged rather
-        than raised, the duplicated documents must go down all the same.
-        """
-        for document in seeded:
-            try:
-                service.delete_ydoc(document)
-            except YHubError:
-                logger.exception(
-                    "could not delete the content of duplicated document %s "
-                    "from the collaboration server",
-                    document.id,
-                )
-
-        duplicated_root.delete()
 
     @drf.decorators.action(detail=False, methods=["get"], url_path="search")
     @utils.conditional_refresh_oidc_token
