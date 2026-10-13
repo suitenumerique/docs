@@ -27,6 +27,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.functional import cached_property
 from django.utils.http import content_disposition_header
+from django.utils.module_loading import import_string
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
@@ -208,8 +209,32 @@ class Pagination(drf.pagination.PageNumberPagination):
     page_size_query_param = "page_size"
 
 
+class ExtraPermissionsMixin:
+    """
+    Compose the viewset's permissions with extra permission classes from settings.
+
+    Reads ``settings.API_EXTRA_PERMISSION_CLASSES`` (list of dotted paths to
+    ``rest_framework.permissions.BasePermission`` subclasses) at request time
+    and instantiates them alongside the viewset's own permission classes. DRF
+    AND-composes all of them, so an extra class can only further restrict a
+    request. Third-party applications use it to restrict the API without
+    changing core's viewsets; with the setting empty (the default), the mixin
+    is a no-op.
+    """
+
+    def get_permissions(self):
+        """Return the viewset's permissions plus any configured in settings."""
+        perms = super().get_permissions()
+        for path in settings.API_EXTRA_PERMISSION_CLASSES:
+            perms.append(import_string(path)())
+        return perms
+
+
 class UserViewSet(
-    drf.mixins.UpdateModelMixin, viewsets.GenericViewSet, drf.mixins.ListModelMixin
+    ExtraPermissionsMixin,
+    drf.mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+    drf.mixins.ListModelMixin,
 ):
     """User ViewSet"""
 
@@ -457,6 +482,7 @@ class DocumentMetadata(drf.metadata.SimpleMetadata):
 
 # pylint: disable=too-many-public-methods
 class DocumentViewSet(
+    ExtraPermissionsMixin,
     SerializerPerActionMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.DestroyModelMixin,
@@ -2797,6 +2823,7 @@ class DocumentViewSet(
 
 
 class DocumentAccessViewSet(
+    ExtraPermissionsMixin,
     ResourceAccessViewsetMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.RetrieveModelMixin,
@@ -3042,6 +3069,7 @@ class DocumentAccessViewSet(
 
 
 class InvitationViewset(
+    ExtraPermissionsMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.ListModelMixin,
     drf.mixins.RetrieveModelMixin,
@@ -3127,6 +3155,7 @@ class InvitationViewset(
 
 
 class DocumentAskForAccessViewSet(
+    ExtraPermissionsMixin,
     drf.mixins.ListModelMixin,
     drf.mixins.RetrieveModelMixin,
     drf.mixins.DestroyModelMixin,
@@ -3382,6 +3411,7 @@ class CommentViewSetMixin:
 
 
 class ThreadViewSet(
+    ExtraPermissionsMixin,
     ResourceAccessViewsetMixin,
     CommentViewSetMixin,
     drf.mixins.CreateModelMixin,
@@ -3452,6 +3482,7 @@ class ThreadViewSet(
 
 
 class CommentViewSet(
+    ExtraPermissionsMixin,
     CommentViewSetMixin,
     viewsets.ModelViewSet,
 ):

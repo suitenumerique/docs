@@ -29,4 +29,5 @@ them.
 
 | Hook | Use |
 | --- | --- |
+| `api_permission_classes` attribute of the `AppConfig` | Dotted paths to DRF permission classes the API viewsets check on top of their own. They can only refuse a request: an application confines some sessions with them. |
 | `User.grant_access(document, role)` | Grants the user of a request a role on a document and its descendants, for that request only, without a document access: roles, abilities, readable documents and the document tree honour it, and `/api/v1.0/users/me/` returns it (`granted_access`). |

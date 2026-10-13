@@ -303,6 +303,13 @@ class Base(Configuration):
         environ_name="DOCUMENT_ALL_ENDPOINT_ENABLED",
         environ_prefix=None,
     )
+    # Extra permissions for third-party applications to restrict the API
+    # without changing core's viewsets: dotted paths to DRF permission classes
+    # that the viewsets using the ExtraPermissionsMixin check on top of their
+    # own (DRF ANDs them, so they can only deny). Each application declares
+    # its own in the ``api_permission_classes`` attribute of its AppConfig,
+    # added to these at startup (see core.apps).
+    API_EXTRA_PERMISSION_CLASSES: list[str] = []
 
     # Internationalization
     # https://docs.djangoproject.com/en/3.1/topics/i18n/
