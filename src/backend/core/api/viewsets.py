@@ -347,7 +347,7 @@ class UserViewSet(
         """
         context = {"request": request}
         return drf.response.Response(
-            self.serializer_class(request.user, context=context).data
+            serializers.UserMeSerializer(request.user, context=context).data
         )
 
     @drf.decorators.action(
@@ -1372,6 +1372,12 @@ class DocumentViewSet(
                 .filter(ancestors_deleted_at__isnull=True)
                 .order_by("path")
             )
+            granted = user.get_granted_access() if user.is_authenticated else None
+            if granted is not None:
+                # The request is about the document it grants an access to:
+                # the tree starts there and shows nothing above it, nor
+                # anything outside of it.
+                ancestors = ancestors.filter(path__startswith=granted.document.path)
             # Get the highest readable ancestor
             highest_readable = (
                 ancestors.select_related(None)
@@ -2310,6 +2316,7 @@ class DocumentViewSet(
                 path[:pos] for pos in range(len(path), 0, -models.Document.steplen)
             )
 
+        # readable_per_se includes the access granted by the request, if any.
         if not (
             self._auth_can_read_active(user, active_paths)
             or self._auth_owns_deleted(user, deleted_paths)
@@ -2972,7 +2979,8 @@ class DocumentAccessViewSet(
             },
         )
 
-        if access.user:
+        # A user created by an integration may have no email to notify
+        if access.user and access.user.email:
             access.document.send_invitation_email(
                 access.user.email,
                 access.role,

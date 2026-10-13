@@ -8,6 +8,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(backend) let a request grant an access to a document
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100
