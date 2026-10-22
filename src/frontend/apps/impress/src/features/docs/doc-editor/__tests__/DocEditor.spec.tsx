@@ -31,7 +31,7 @@ vi.mock('../../doc-management', async () => {
       provider: {
         roomname: mockProvider.roomname,
         doc: {
-          getXmlFragment: () => null,
+          get: () => null,
         },
       },
       isReady: true,
