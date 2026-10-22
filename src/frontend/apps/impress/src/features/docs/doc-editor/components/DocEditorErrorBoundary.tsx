@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/nextjs';
+import * as Y from '@y/y';
 import { PropsWithChildren, useEffect, useReducer } from 'react';
-import * as Y from 'yjs';
 
 import { UnexpectedErrorPage } from '@/components';
 

@@ -14,7 +14,7 @@ const mockYDoc = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
     listeners,
-    getXmlFragment: () => null,
+    get: () => null,
     on: (_event: string, listener: () => void) => listeners.add(listener),
     off: (_event: string, listener: () => void) => listeners.delete(listener),
     receiveUpdate: () => listeners.forEach((listener) => listener()),
