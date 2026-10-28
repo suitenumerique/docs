@@ -140,6 +140,21 @@ server {
       add_header X-Robots-Tag $robots_tag always;
   }
 
+  # The pages of the frontend plugins (/apps/<app>/<page>/), which the
+  # embedding application of a third-party application may frame.
+  location ~ "^/apps/[a-z0-9-]+/[a-z0-9-]+/?$" {
+      try_files $uri /apps/[app]/[page]/index.html;
+
+      add_header Cache-Control "no-cache";
+      auth_request /frame-ancestors-auth;
+      auth_request_set $frame_ancestors_answer $upstream_http_x_frame_ancestors;
+      add_header Content-Security-Policy "frame-ancestors $frame_ancestors" always;
+      add_header X-Frame-Options DENY always;
+      add_header Content-Security-Policy $csp_framed_enforce always;
+      add_header Content-Security-Policy-Report-Only $csp_framed_report_only always;
+      add_header X-Robots-Tag $robots_tag always;
+  }
+
   location ~ "^/user-reconciliations/(active|inactive)/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/?$" {
       try_files $uri /user-reconciliations/$1/[id]/index.html;
 

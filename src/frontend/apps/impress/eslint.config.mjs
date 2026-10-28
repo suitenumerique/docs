@@ -8,6 +8,7 @@ const eslintConfig = defineConfig([
       'out/**',
       'next-env.d.ts',
       'public/service-worker.js',
+      'src/plugins/registry.generated.ts',
     ],
   },
   {

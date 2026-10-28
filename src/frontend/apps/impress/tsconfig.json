@@ -22,7 +22,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@/docs/*": ["./src/features/docs/*"],
-      "@/icons/*": ["./src/assets/icons/ui-kit/*"]
+      "@/icons/*": ["./src/assets/icons/ui-kit/*"],
+      "@docs/plugin-sdk": ["./src/plugins/sdk.ts"],
+      "@docs/plugin-sdk/testing": ["./src/plugins/testing.ts"]
     }
   },
   "include": ["src/custom-next.d.ts", "**/*.ts", "**/*.tsx"],

@@ -19,6 +19,18 @@ COPY ./src/frontend/packages/eslint-plugin-docs/package.json ./packages/eslint-p
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked \
   yarn install --frozen-lockfile
 
+# Install every frontend plugin listed in DOCS_FRONTEND_PLUGINS. Draft: the
+# plugin system is experimental and its API can change without notice (see
+# documentation/third-party-apps.md).
+# `--ignore-workspace-root-check` is needed because the add happens at the
+# yarn workspace root.
+ARG DOCS_FRONTEND_PLUGINS
+ENV DOCS_FRONTEND_PLUGINS=${DOCS_FRONTEND_PLUGINS}
+RUN if [ -n "$DOCS_FRONTEND_PLUGINS" ]; then \
+      cd /home/frontend && \
+      yarn add --ignore-workspace-root-check $DOCS_FRONTEND_PLUGINS ; \
+    fi
+
 COPY .dockerignore ./.dockerignore
 COPY ./src/frontend/.prettierrc.js ./.prettierrc.js
 COPY ./src/frontend/packages/eslint-plugin-docs ./packages/eslint-plugin-docs
@@ -51,6 +63,10 @@ ENV NEXT_PUBLIC_SW_DEACTIVATED=${SW_DEACTIVATED}
 
 ARG PUBLISH_AS_MIT
 ENV NEXT_PUBLIC_PUBLISH_AS_MIT=${PUBLISH_AS_MIT}
+
+# The frontend plugins to build into the app (see apps/impress/scripts/plugins.mjs)
+ARG DOCS_FRONTEND_PLUGINS
+ENV DOCS_FRONTEND_PLUGINS=${DOCS_FRONTEND_PLUGINS}
 
 RUN yarn build
 

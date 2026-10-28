@@ -6,9 +6,16 @@
 > migration path. Do not build anything you cannot afford to rework or
 > abandon. The risks:
 >
-> - **No stable API.** The `AppConfig` attributes (`api_permission_classes`,
+> - **No stable API.** The SDK (`@docs/plugin-sdk`, `@docs/plugin-sdk/testing`),
+>   `DocsPlugin`, the `AppConfig` attributes (`api_permission_classes`,
 >   `frame_ancestors_providers`), `User.grant_access`, `embed_session`, the
->   `docs.third_party_apps` entry point group may change at any time.
+>   `docs.third_party_apps` entry point group, the build arguments and the
+>   format of the translation files may change at any time.
+> - **Coupled to the dependencies of Docs.** A plugin shares one copy of
+>   React, Next.js, `react-i18next`, `styled-components` and the La Suite UI
+>   kit with Docs, at the versions Docs pins. Any upgrade of these in Docs
+>   (a Next.js or BlockNote bump is enough) can break a plugin that builds
+>   today.
 > - **No isolation on the backend.** A plugin is Django code running in the
 >   process of Docs, with its rights on the database. Nothing stops it from
 >   importing internals of `core`, which change without notice and are not
@@ -22,6 +29,9 @@
 >   granted for a request and the confinement of sessions are security
 >   mechanisms still under review. They can be tightened, which can break a
 >   plugin that relies on today's behavior.
+> - **You maintain every build.** Docs builds its images only from published
+>   packages, so each upgrade of Docs means rebuilding and retesting each
+>   plugin. There is no compatibility matrix and no support commitment.
 > - **It may not ship as it is.** The feature can be redesigned or dropped
 >   before it reaches a release.
 >
@@ -31,6 +41,9 @@
 Docs can install applications built on it, which live in repositories of
 their own, without changing its code. This page describes the extension points Docs offers
 them.
+
+To write a plugin, follow the guide of the
+[hello template](https://github.com/idiwo/docs-plugin-hello).
 
 ## Installing an application
 
@@ -132,3 +145,55 @@ The frontend nginx needs the environment variable `FRAME_ANCESTORS_URL`, the
 URL of the endpoint of the backend: it does not start without it. It resolves
 the host of the URL on each request, with the DNS servers of the container.
 The Helm chart and the docker compose stack set it.
+
+## Frontend plugins
+
+An application may bring pages of its own to the frontend, as a frontend
+plugin built into it: a package that declares its name in the `docsPlugin`
+field of its `package.json` and default-exports a `DocsPlugin`
+(`src/frontend/apps/impress/src/plugins/types.ts`):
+
+```ts
+import type { DocsPlugin } from '@docs/plugin-sdk';
+
+const plugin: DocsPlugin = {
+  pages: { picker: PickerPage },
+};
+
+export default plugin;
+```
+
+`DOCS_FRONTEND_PLUGINS` lists, comma-separated, the packages of the plugins to
+build into the frontend (a build argument of the frontend image). Each entry
+is an npm specifier — `name`, `name@1.2.0`, `@scope/name@^1` or
+`@scope/name@<url>` — and every entry is installed with `yarn add` after the
+workspace install. The registry uses the bare name, the version stripped. A package packed with
+`npm pack` and not published is given the same way as for the backend: the
+build context `plugins` holds the `.tgz` and the entry is
+`@scope/name@/plugins/<file>.tgz`. Docs shows the page `<page>` of the plugin `<name>` at
+`/apps/<name>/<page>/`, and loads the code of a plugin on its pages only. A
+page 404s when the backend does not show the application, which it does by the
+name of the plugin: the `docsPlugin.name` is the name of the Django
+application (`my_app` for `/api/v1.0/my_app/`).
+
+A plugin imports Docs only through `@docs/plugin-sdk`
+(`src/frontend/apps/impress/src/plugins/sdk.ts`), the API Docs keeps for its
+plugins: the calls to its API (`fetchAPI`, `APIError`, `baseApiUrl`,
+`errorCauses`, `useAPIInfiniteQuery`, `APIList`), the config (`useConfig`), the
+`Doc` type, and the embedding helpers (`isFramed`, `useFrameResize`). It
+exports no component of Docs: a plugin builds its interface with the La Suite
+UI kit (`@gouvfr-lasuite/ui-components`) and `styled-components`, which it
+declares as peer dependencies. Its tests use `@docs/plugin-sdk/testing`.
+
+Docs does not compile its plugins: a plugin package ships JavaScript, built
+by the plugin from its TypeScript and JSX, as ES modules. It leaves
+`@docs/plugin-sdk`, `react` (including `react/jsx-runtime`) and its peer
+dependencies as imports rather than bundling them, so that the plugin shares
+the instances Docs builds with, and the alias Docs gives `@docs/plugin-sdk`
+resolves.
+
+A plugin ships its translations as JSON files in a `locales/` folder of its
+package, one per language: `locales/<language>.json`, whose keys are its
+English strings and whose codes are those of Docs. Docs discovers the folders
+at build time and loads only the file of the user's language, falling back to
+the English keys when a language has no file.
