@@ -1,6 +1,7 @@
 """
 Test users API endpoints in the impress core app.
 """
+# pylint: disable=too-many-lines
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -9,7 +10,7 @@ from django.utils import timezone
 import pytest
 from rest_framework.test import APIClient
 
-from core import factories, models
+from core import embedding, factories, models
 from core.api import serializers
 
 pytestmark = pytest.mark.django_db
@@ -577,27 +578,44 @@ def test_api_users_retrieve_me_anonymous():
 
 
 def test_api_users_retrieve_me_authenticated():
-    """Authenticated users should be able to retrieve their own user via the "/users/me" path."""
-    user = factories.UserFactory()
-
+    """
+    Authenticated users should be able to retrieve their own user via the
+    "/users/me" path; an embedded session with a language returns it without
+    changing the profile, and one without a language returns the profile's.
+    """
+    user = factories.UserFactory(language="fr-fr")
     client = APIClient()
     client.force_login(user)
-
     factories.UserFactory.create_batch(2)
-    response = client.get(
-        "/api/v1.0/users/me/",
-    )
 
+    response = client.get("/api/v1.0/users/me/")
     assert response.status_code == 200
     assert response.json() == {
         "id": str(user.id),
         "email": user.email,
         "full_name": user.full_name,
-        "language": user.language,
+        "language": "fr-fr",
         "short_name": user.short_name,
         "is_first_connection": True,
         "granted_access": None,
     }
+
+    session = client.session
+    embedding.embed_session(session, ["https://host.example.org"], language="de-de")
+    session.save()
+    response = client.get("/api/v1.0/users/me/")
+    assert response.status_code == 200
+    assert response.json()["language"] == "de-de"
+    assert user.language == "fr-fr"
+    user.refresh_from_db()
+    assert user.language == "fr-fr"
+
+    session = client.session
+    embedding.embed_session(session, ["https://host.example.org"])
+    session.save()
+    response = client.get("/api/v1.0/users/me/")
+    assert response.status_code == 200
+    assert response.json()["language"] == "fr-fr"
 
 
 def test_api_users_retrieve_me_authenticated_empty_name():

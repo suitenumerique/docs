@@ -7,6 +7,8 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.utils.deprecation import MiddlewareMixin
 
+from core import embedding
+
 # Where the Prometheus metrics are served when PROMETHEUS_METRICS_ENABLED is set.
 # Defined here rather than next to the view so that this module, which is always
 # loaded, does not import prometheus_client when the metrics are disabled.
@@ -109,3 +111,21 @@ class PrometheusAuthMiddleware(MiddlewareMixin):
             return response
 
         return None
+
+
+class EmbeddedSessionCookieMiddleware(MiddlewareMixin):
+    """
+    Partition the session and CSRF cookies of an embedded session.
+
+    Registered *before* the session and CSRF middlewares, its
+    ``process_response`` runs after theirs and re-stamps the cookies they set
+    with ``SameSite=None; Secure; Partitioned`` when the session is embedded
+    in another application (see ``core.embedding``): a browser keeps no other
+    cookie in the iframe of another site. Other responses are left untouched.
+    """
+
+    def process_response(self, request, response):
+        """Partition the cookies of an embedded session."""
+        if embedding.is_embedded(getattr(request, "session", None)):
+            embedding.partition_cookies(response)
+        return response

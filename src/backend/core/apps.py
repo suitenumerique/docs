@@ -36,7 +36,8 @@ class CoreConfig(AppConfig):
         """
         Import signals when the app is ready, wire the measurements driven
         by Django's own signals (a no-op unless the metrics are enabled), and
-        collect the API permission classes the installed applications declare.
+        collect the API permission classes and the frame ancestors providers
+        the installed applications declare.
         """
         # pylint: disable=import-outside-toplevel, unused-import
         from . import instrumentation, signals  # noqa: PLC0415
@@ -51,4 +52,7 @@ class CoreConfig(AppConfig):
             )
         settings.API_EXTRA_PERMISSION_CLASSES = _collect_installed_app_setting(
             "api_permission_classes", "API_EXTRA_PERMISSION_CLASSES"
+        )
+        settings.EMBEDDING_FRAME_ANCESTORS_PROVIDERS = _collect_installed_app_setting(
+            "frame_ancestors_providers", "EMBEDDING_FRAME_ANCESTORS_PROVIDERS"
         )

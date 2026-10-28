@@ -14,7 +14,7 @@ import emoji
 import magic
 from rest_framework import serializers
 
-from core import choices, enums, models, validators
+from core import choices, embedding, enums, models, validators
 from core.services import mime_types
 from core.services.ai_services.legacy import AI_ACTIONS
 from core.services.converter_services import (
@@ -73,10 +73,25 @@ class UserMeSerializer(UserSerializer):
     """Serialize the current user, with the access the request grants it."""
 
     granted_access = serializers.SerializerMethodField(read_only=True)
+    language = serializers.SerializerMethodField(read_only=True)
 
     class Meta(UserSerializer.Meta):
         fields = [*UserSerializer.Meta.fields, "granted_access"]
         read_only_fields = [*UserSerializer.Meta.read_only_fields, "granted_access"]
+
+    def get_language(self, instance):
+        """
+        Return the language of an embedded session, else the profile's.
+
+        The language an embedding application set with ``embed_session``
+        drives the interface inside the frame without changing the profile;
+        elsewhere the profile language governs as usual. The frame must be
+        displayed in the language of the host application, otherwise two
+        languages would be mixed on the same page.
+        """
+        request = self.context.get("request")
+        embedded = request and embedding.embedded_language(request.session)
+        return embedded or instance.language
 
     def get_granted_access(self, instance):
         """

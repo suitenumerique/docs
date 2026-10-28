@@ -349,6 +349,11 @@ class Base(Configuration):
     # installed: every third-party application adds its own name to these at
     # startup (see ``install_third_party_app``), e.g. ``my_app``.
     FEATURES: list[str] = []
+    # Dotted paths to functions returning, for a request without an embedded
+    # session, the origins that may frame its pages (see core.embedding): each
+    # application declares its own in the ``frame_ancestors_providers``
+    # attribute of its AppConfig, added to these at startup (see core.apps).
+    EMBEDDING_FRAME_ANCESTORS_PROVIDERS: list[str] = []
     # Draft: the plugin system is experimental, its API can change or
     # disappear without notice (see documentation/third-party-apps.md).
     # Third-party applications to install, e.g. ``my_app``: the default is the
@@ -428,6 +433,8 @@ class Base(Configuration):
         "django.middleware.security.SecurityMiddleware",
         "dockerflow.django.middleware.DockerflowMiddleware",
         "servestatic.middleware.ServeStaticMiddleware",
+        # Before the session and CSRF middlewares, to re-stamp their cookies
+        "core.middleware.EmbeddedSessionCookieMiddleware",
         "django.contrib.sessions.middleware.SessionMiddleware",
         "django.middleware.locale.LocaleMiddleware",
         "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -562,6 +569,12 @@ class Base(Configuration):
             "mention": values.Value(
                 default="30/minute",
                 environ_name="API_MENTION_THROTTLE_RATE",
+                environ_prefix=None,
+            ),
+            # Per client address: the users of a whole school may share one.
+            "embedded_session": values.Value(
+                default="60/minute",
+                environ_name="API_EMBEDDED_SESSION_THROTTLE_RATE",
                 environ_prefix=None,
             ),
         },
@@ -1797,6 +1810,7 @@ class Test(Base):
     INSTALLED_APPS = list(Base.INSTALLED_APPS)
     MIDDLEWARE = list(Base.MIDDLEWARE)
     API_EXTRA_PERMISSION_CLASSES = list(Base.API_EXTRA_PERMISSION_CLASSES)
+    EMBEDDING_FRAME_ANCESTORS_PROVIDERS = list(Base.EMBEDDING_FRAME_ANCESTORS_PROVIDERS)
     # Third-party applications, unlike in Base, are not discovered from the
     # packages installed in this environment, so the tests do not depend on them.
     THIRD_PARTY_APPS = values.ListValue(

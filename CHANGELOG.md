@@ -8,6 +8,9 @@ and this project adheres to
 
 ### Added
 
+- ✨(backend) let other applications embed the pages of Docs
+- ✨(frontend) let the backend answer which sites may frame a page
+- ✨(frontend) show a document embedded in another application
 - ✨(backend) install third-party applications from the settings
 - ✨(backend) let applications add permissions to the API
 - ✨(backend) let a request grant an access to a document
