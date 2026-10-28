@@ -85,7 +85,19 @@ of the user's profile. Docs then:
   each page loaded in a frame (pages loaded top level get
   `frame-ancestors 'none'` without asking). Without an
   embedded session, the origins are those of the providers the application
-  declares in the `frame_ancestors_providers` attribute of its AppConfig.
+  declares in the `frame_ancestors_providers` attribute of its AppConfig;
+- offers a fallback for the browsers that drop the cookie in the iframe
+  (Safari, for example). The application creates a single-use hand-off code
+  with `core.embedding.create_handoff(user, session_data)` and sends the
+  browser to
+  the entry page, `/embedded/enter/#code=<code>&next=<page>`. In the iframe,
+  the page checks the partitioned cookie (`/api/v1.0/embedded/cookie-probe/`)
+  and opens `next`; when the cookie is dropped, it offers to open itself in a
+  new tab, where it exchanges the code for a first-party session
+  (`POST /api/v1.0/embedded/session/`) before opening `next`.
+
+The hand-off opens a first-party session, which replaces the session the user
+may have in Docs in that browser.
 
 ### Clickjacking protection
 

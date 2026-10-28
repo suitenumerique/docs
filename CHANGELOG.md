@@ -8,6 +8,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(frontend) open an embedded page in a new tab when its cookie is dropped
 - ✨(backend) let other applications embed the pages of Docs
 - ✨(frontend) let the backend answer which sites may frame a page
 - ✨(frontend) show a document embedded in another application
