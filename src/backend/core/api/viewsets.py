@@ -3308,6 +3308,7 @@ class ConfigView(drf.views.APIView):
             "DOCUMENT_IMAGE_MAX_SIZE",
             "DUPLICATE_CHILDREN_FEATURE_ENABLED",
             "ENVIRONMENT",
+            "FEATURES",
             "FRONTEND_CSS_URL",
             "FRONTEND_HOMEPAGE_FEATURE_ENABLED",
             "FRONTEND_JS_URL",

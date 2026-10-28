@@ -1,8 +1,12 @@
 """Impress Core application"""
 
+import logging
+
 from django.apps import AppConfig, apps
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
 
 
 def _collect_installed_app_setting(attr_name, setting_name):
@@ -38,6 +42,13 @@ class CoreConfig(AppConfig):
         from . import instrumentation, signals  # noqa: PLC0415
 
         instrumentation.connect_signals()
+        if settings.THIRD_PARTY_APPS:
+            logger.warning(
+                "Third-party applications are installed (%s): the plugin system is "
+                "a draft, its API can change or disappear without notice "
+                "(documentation/third-party-apps.md).",
+                ", ".join(settings.THIRD_PARTY_APPS),
+            )
         settings.API_EXTRA_PERMISSION_CLASSES = _collect_installed_app_setting(
             "api_permission_classes", "API_EXTRA_PERMISSION_CLASSES"
         )
