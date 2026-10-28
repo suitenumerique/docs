@@ -5,6 +5,8 @@ Test the configuration of the core application.
 from types import SimpleNamespace
 from unittest import mock
 
+from django.apps import apps
+
 from core.apps import _collect_installed_app_setting
 
 
@@ -38,3 +40,27 @@ def test_collect_api_extra_permission_classes_of_the_setting_and_of_the_installe
             "app1-permission2",
             "app2-permission1",
         ]
+
+
+def test_ready_warns_that_the_plugin_system_is_a_draft(settings, caplog):
+    """
+    Installing a third-party application tells the operator that the plugin
+    system is a draft.
+    """
+    settings.THIRD_PARTY_APPS = ["someapp"]
+
+    with mock.patch("core.apps.apps.get_app_configs", return_value=[]):
+        apps.get_app_config("core").ready()
+
+    assert "someapp" in caplog.text
+    assert "draft" in caplog.text
+
+
+def test_ready_does_not_warn_without_third_party_applications(settings, caplog):
+    """Without a third-party application, nothing is logged about plugins."""
+    settings.THIRD_PARTY_APPS = []
+
+    with mock.patch("core.apps.apps.get_app_configs", return_value=[]):
+        apps.get_app_config("core").ready()
+
+    assert "draft" not in caplog.text
