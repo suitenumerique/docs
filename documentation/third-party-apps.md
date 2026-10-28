@@ -65,7 +65,7 @@ variable (comma-separated) overrides the list of applications to install.
 | --- | --- |
 | the name of the application | Docs adds it to the `FEATURES` setting and returns it in its config endpoint (`/api/v1.0/config/`), so that the frontend knows the application is installed. Nothing to declare: the name is the value of its entry point. |
 | `api_permission_classes` attribute of the `AppConfig` | Dotted paths to DRF permission classes the API viewsets check on top of their own. They can only refuse a request: an application confines some sessions with them. |
-| `User.grant_access(document, role)` | Grants the user of a request a role on a document and its descendants, for that request only, without a document access: roles, abilities, readable documents and the document tree honour it, and `/api/v1.0/users/me/` returns it (`granted_access`). |
+| `User.grant_access(document, role)` | Grants the user of a request a role on a document and its descendants, for that request only, without a document access: roles, abilities, readable documents and the document tree honour it, and `/api/v1.0/users/me/` returns it (`granted_access`). The frontend then knows the session is confined to that document and shows it without the navigation of Docs, framed or not (in a new tab), since the abilities of the document do not tell a confined editor from any other. |
 | `frame_ancestors_providers` attribute of the `AppConfig` | Dotted paths to functions returning the origins that may frame a page without an embedded session (see below). |
 
 ## Embedding Docs in another application

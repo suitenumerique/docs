@@ -3,6 +3,7 @@ import { PropsWithChildren, useEffect, useMemo, useState } from 'react';
 
 import { Loading } from '@/components';
 import { useConfig } from '@/core';
+import { isFramed } from '@/docs/doc-embedded/utils/frame';
 
 import { HOME_URL } from '../conf';
 import { useAuth } from '../hooks';
@@ -139,7 +140,12 @@ export const Auth = ({ children }: PropsWithChildren) => {
   return (
     <>
       {children}
-      {user && user.is_first_connection && <FirstConnection />}
+      {/* No onboarding inside another application, framed or showing an
+          embedded document: its user is not discovering Docs. */}
+      {user &&
+        user.is_first_connection &&
+        !user.granted_access &&
+        !isFramed() && <FirstConnection />}
     </>
   );
 };
