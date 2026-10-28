@@ -275,6 +275,9 @@ collaboration server on the same domain:
 default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self'; connect-src 'self' data: blob: https: wss:; frame-src 'self' https:; worker-src 'self' blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
+On the pages another application may embed, the `frame-ancestors` of the policy
+is left out: the backend answers which sites may frame them.
+
 It allows:
 
 - images, media, frames and connections to any `https:` host: images, videos

@@ -81,7 +81,42 @@ of the user's profile. Docs then:
   `SameSite=None; Secure; Partitioned`, the only cookies a browser keeps in
   the iframe of another site;
 - lets only those origins frame its pages: the backend answers them at
-  `/api/v1.0/embedded/frame-ancestors/`, for the frontend
-  server to ask. Without an
+  `/api/v1.0/embedded/frame-ancestors/`, which the frontend nginx asks for
+  each page loaded in a frame (pages loaded top level get
+  `frame-ancestors 'none'` without asking). Without an
   embedded session, the origins are those of the providers the application
   declares in the `frame_ancestors_providers` attribute of its AppConfig.
+
+### Clickjacking protection
+
+Another site may frame a page of Docs only when the backend names its origin
+for the session of the request. For each page loaded in a frame, the frontend
+nginx asks the backend and sends the answer as
+`Content-Security-Policy: frame-ancestors`. The rest is closed:
+
+- a page loaded top level (the browser says so with `Sec-Fetch-Dest: document`,
+  which a page cannot forge) gets `frame-ancestors 'none'` without asking;
+- the origins are those of the embedded session or, without one, those of the
+  `frame_ancestors_providers`; when there are none, the answer is `'none'`;
+- while the backend does not answer, a framed page gets a 500 and `'none'`:
+  no site may frame it;
+- the static files (`/_next/static/`), the 404 page and the pages that no
+  application may embed keep `X-Frame-Options: DENY`;
+- the session cookie of Docs is not sent in the frame of another site, unless
+  the session is an embedded one (see above): a site that frames Docs without
+  an embedded session shows the user logged out.
+
+`X-Frame-Options: DENY` is also sent with the policy, for the browsers that do
+not know `frame-ancestors` (Internet Explorer 11 and browsers before 2015).
+They cannot tell which sites may frame a page, so they refuse every frame:
+**embedding is not supported there**, and neither is it exposed to
+clickjacking. The browsers that know `frame-ancestors` ignore
+`X-Frame-Options` when both are present (Content Security Policy, level 2), so
+DENY does not block the origins the backend allows. Check the browsers you
+target (Safari in particular) when you set up an embedding: a browser that
+applied both would refuse the frame.
+
+The frontend nginx needs the environment variable `FRAME_ANCESTORS_URL`, the
+URL of the endpoint of the backend: it does not start without it. It resolves
+the host of the URL on each request, with the DNS servers of the container.
+The Helm chart and the docker compose stack set it.
