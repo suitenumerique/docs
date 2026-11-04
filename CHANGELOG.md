@@ -94,6 +94,10 @@ and this project adheres to
 - 🐛(frontend) hide Share and Leave in the doc menu when the doc is
   deleted #2968
 
+### Fixed
+
+- 🐛(backend) fix the search in a document through Find #2977
+
 ## [v6.1.0] - 2026-11-12
 
 ### Added
