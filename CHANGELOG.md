@@ -19,6 +19,7 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- ⬆️(frontend) upgrade blocknote to 0.57 and yjs to 14 #3038
 
 ### Fixed
 
