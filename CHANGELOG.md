@@ -38,6 +38,7 @@ and this project adheres to
 - ⚡️(backend) send the invitation and create-for-owner emails from
   a worker #3173
 - ♻️(backend) queue every email task without failing the request #3173
+- ⬆️(frontend) upgrade blocknote to 0.57 and yjs to 14 #3038
 
 ### Deprecated
 
