@@ -31,6 +31,10 @@ and this project adheres to
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
 
+### Removed
+
+- 🔥(backend) remove the hybrid search, which Find no longer offers #2977
+
 
 ## [v6.1.1] - 2026-11-24
 

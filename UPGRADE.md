@@ -16,6 +16,12 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- The `flag_find_hybrid_search` feature flag is gone: Find no longer offers a
+  hybrid search, and it already answered these users with its full text
+  search. Give `flag_find_full_text_search` to the users who only had
+  `flag_find_hybrid_search`, or they fall back to the title search. Then
+  delete `flag_find_hybrid_search` in the admin.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.
