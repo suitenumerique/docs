@@ -14,6 +14,7 @@ and this project adheres to
 - ✨(frontend) allow sorting the starred documents list #3076
 - ➕(backend) add menshen-client dependency #2977
 - ✨(backend) add a Menshen token exchange service #2977
+- ✨(backend) exchange a Find token at login and revoke it at logout #2977
 
 ### Changed
 
