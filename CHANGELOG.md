@@ -13,6 +13,7 @@ and this project adheres to
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
 - ➕(backend) add menshen-client dependency #2977
+- ✨(backend) add a Menshen token exchange service #2977
 
 ### Changed
 
