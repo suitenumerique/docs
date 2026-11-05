@@ -12,6 +12,7 @@ and this project adheres to
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
+- ➕(backend) add menshen-client dependency #2977
 
 ### Changed
 
