@@ -22,6 +22,10 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- 📦️(docker) keep the yarn cache out of the node images #2992
+- ⚡️(backend) probe the celery worker with heartbeat files, 
+  not inspect ping #2956
+- 🔧(backend) make the timeout of the Find search configurable #2977
 
 ### Fixed
 
