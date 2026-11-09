@@ -13,11 +13,13 @@ const REQUEST_TIMEOUT_MS = 30_000;
 export class HttpFallback {
   private timer?: ReturnType<typeof setTimeout>;
   private abort?: AbortController;
-  private pending: Uint8Array[] = [];
-  private seeded = false;
+  private pending?: Uint8Array<ArrayBuffer>;
   private active = false;
   private destroyed = false;
   private failures = 0;
+  private nextRoundAt = 0;
+  /** Until a GET tells what the server lacks of the edits made meanwhile. */
+  private catchingUp = false;
   synced = false;
 
   constructor(
@@ -34,9 +36,17 @@ export class HttpFallback {
   }
 
   private onUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin !== this && !this.readOnly) {
-      this.pending.push(update);
-      if (this.active && !this.abort) {
+    if (this.active && origin !== this && !this.readOnly) {
+      this.pending = this.pending
+        ? Y.mergeUpdates([this.pending, new Uint8Array(update)])
+        : new Uint8Array(update);
+      // The first edit brings the next round forward; the next ones do not
+      // push it back, nor shorten the backoff after a failure.
+      if (
+        !this.abort &&
+        !this.failures &&
+        this.nextRoundAt > Date.now() + 1000
+      ) {
         this.schedule(1000);
       }
     }
@@ -44,19 +54,25 @@ export class HttpFallback {
 
   private schedule(delay: number) {
     clearTimeout(this.timer);
+    this.nextRoundAt = Date.now() + delay;
     this.timer = setTimeout(() => void this.round(), delay);
   }
 
-  private async request(method: 'GET' | 'PATCH', body?: Uint8Array) {
+  private async request(
+    method: 'GET' | 'PATCH',
+    controller: AbortController,
+    body?: Uint8Array,
+  ) {
     const response = await this.send(this.url, {
       method,
       credentials: 'include',
-      signal: this.abort?.signal,
+      signal: controller.signal,
       ...(body && {
         headers: { 'content-type': 'application/octet-stream' },
         body: new Uint8Array(body),
       }),
     });
+    controller.signal.throwIfAborted();
     if (!response.ok) {
       if ([401, 403, 404].includes(response.status)) {
         this.disconnect();
@@ -76,30 +92,33 @@ export class HttpFallback {
     const controller = new AbortController();
     this.abort = controller;
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    if (!this.seeded) {
-      this.pending.unshift(Y.encodeStateAsUpdate(this.doc));
-      this.seeded = true;
-    }
-    const updates = this.pending.splice(0);
+    const update = this.pending;
+    this.pending = undefined;
+    let patched = false;
     try {
       // Readers cannot PATCH; the websocket and backend enforce their rights.
-      if (!this.readOnly && this.active) {
-        const update = updates.length
-          ? Y.mergeUpdates(updates.map((item) => new Uint8Array(item)))
-          : undefined;
-        const body = encodeAny({
-          ...(update && update.byteLength > 2 && { update }),
-          ...(this.awareness && {
-            awareness: encodeAwarenessUpdate(this.awareness, [
-              this.doc.clientID,
-            ]),
-          }),
-        });
-        await this.request('PATCH', body);
+      const fields = this.readOnly
+        ? {}
+        : {
+            ...(update && update.byteLength > 2 && { update }),
+            ...(this.awareness && {
+              awareness: encodeAwarenessUpdate(this.awareness, [
+                this.doc.clientID,
+              ]),
+            }),
+          };
+      // yhub refuses a PATCH that carries nothing
+      if (Object.keys(fields).length) {
+        await this.request('PATCH', controller, encodeAny(fields));
+        patched = true;
       }
-      const response = await this.request('GET');
+      const response = await this.request('GET', controller);
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if (!this.active || !bytes.length) {
+      if (
+        this.abort !== controller ||
+        controller.signal.aborted ||
+        !bytes.length
+      ) {
         return;
       }
       const remote = decodeAny(bytes) as {
@@ -108,6 +127,27 @@ export class HttpFallback {
       };
       if (remote.doc instanceof Uint8Array) {
         Y.applyUpdate(this.doc, remote.doc, this);
+        if (this.catchingUp && !this.readOnly) {
+          // only what the server lacks, not the whole document again
+          const unknown = Y.encodeStateAsUpdate(
+            this.doc,
+            Y.encodeStateVectorFromUpdate(remote.doc),
+          );
+          // the state vector leaves out none of the doc's deletions
+          const { inserts, deletes } = Y.createContentIdsFromUpdate(
+            unknown,
+          ) as Y.ContentIds;
+          const missing = Y.intersectUpdateWithContentIds(unknown, {
+            inserts,
+            deletes: Y.diffIdSet(deletes, Y.decodeUpdate(remote.doc).ds),
+          });
+          if (missing.byteLength > 2) {
+            this.pending = this.pending
+              ? Y.mergeUpdates([missing, this.pending])
+              : missing;
+          }
+        }
+        this.catchingUp = false;
       }
       if (this.awareness && remote.awareness instanceof Uint8Array) {
         applyAwarenessUpdate(this.awareness, remote.awareness, this);
@@ -116,8 +156,13 @@ export class HttpFallback {
       this.synced = true;
       this.onSync();
     } catch (error) {
-      this.pending.unshift(...updates);
-      if (this.active) {
+      if (this.active && this.abort === controller) {
+        // an update the server accepted is not sent twice
+        if (update && !patched) {
+          this.pending = this.pending
+            ? Y.mergeUpdates([update, this.pending])
+            : update;
+        }
         console.error('Collaboration HTTP fallback failed', error);
         this.failures++;
       }
@@ -125,15 +170,15 @@ export class HttpFallback {
       clearTimeout(timeout);
       if (this.abort === controller) {
         this.abort = undefined;
-      }
-      if (this.active && !this.abort) {
-        this.schedule(
-          this.failures
-            ? Math.min(this.pollInterval * 2 ** (this.failures - 1), 60_000)
-            : this.pending.length
-              ? 1000
-              : this.pollInterval,
-        );
+        if (this.active) {
+          this.schedule(
+            this.failures
+              ? Math.min(this.pollInterval * 2 ** (this.failures - 1), 60_000)
+              : this.pending
+                ? 1000
+                : this.pollInterval,
+          );
+        }
       }
     }
   }
@@ -142,6 +187,11 @@ export class HttpFallback {
     if (this.active || this.destroyed) {
       return;
     }
+    // The websocket or local persistence may have changed the doc while inactive:
+    // the first GET tells what of it the server lacks.
+    this.pending = undefined;
+    this.catchingUp = !this.readOnly;
+    this.failures = 0;
     this.active = true;
     this.schedule(0);
   }
@@ -152,6 +202,7 @@ export class HttpFallback {
     clearTimeout(this.timer);
     this.abort?.abort();
     this.abort = undefined;
+    this.pending = undefined;
   }
 
   destroy() {
