@@ -14,6 +14,10 @@ and this project adheres to
 
 - 💄(frontend) use the theme font in the editor #3020
 
+### Fixed
+
+- 🐛(frontend) hide the block menu separator on blocks without colors #3021
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added
