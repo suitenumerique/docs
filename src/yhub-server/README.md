@@ -746,10 +746,36 @@ docker compose up -d --force-recreate --renew-anon-volumes yhub
 ## Database schema (`yarn init-db`)
 
 yhub never runs DDL from the server or the worker, so the schema is created by
-the script it ships (`node_modules/@y/hub/bin/init-db.js`), wrapped here as
-`yarn init-db`. It reads `POSTGRES` from the environment, creates the
-database when it does not exist, then every table and index the **installed**
-yhub version needs. It is idempotent, so re-running it is always safe.
+the script it ships (`node_modules/@y/hub/bin/init-db.js`). `yarn init-db`
+builds `dist/`, then runs that script once through `dist/init-db.js`. It reads
+the PostgreSQL settings from the environment, creates the database named in
+`POSTGRES` when it does not exist, then every table and index the
+**installed** yhub version needs. It is idempotent, so re-running it is always
+safe.
+
+Set `POSTGRES` to a connection URL, or leave it unset and use the `postgres.js`
+environment variables instead. For example, to connect via a Unix socket:
+
+```sh
+PGHOST=/run/postgresql
+PGPORT=5432
+PGDATABASE=yhub
+PGUSER=yhub
+PGPASSWORD_FILE=/run/secrets/yhub-postgres-password # or PGPASSWORD
+```
+
+Provide the same settings to the server, worker and `init-db`. They all refuse to
+start when neither `POSTGRES` nor `PGHOST` is set. With `PGDATABASE`
+instead of a database in `POSTGRES`, create the database beforehand: `init-db`
+creates its tables but does not create the database. The driver applies its
+own defaults to omitted `PG*` settings. URL components take precedence over
+the corresponding environment variables. `POSTGRES` and `PGPASSWORD` can be
+read from a file with `POSTGRES_FILE` and `PGPASSWORD_FILE`.
+
+Do not use `?host=/run/postgresql` in `POSTGRES`: `postgres.js` ignores that
+query parameter when choosing the host. A URL with credentials but no host is
+invalid. Use `PGHOST` for a socket, either with `POSTGRES` unset or with a URL
+that has no hostname, such as `postgresql:///yhub`.
 
 Run it whenever `@y/hub` is upgraded — releases that add a table or a column
 say so in their changelog, and the server fails on every document read until
@@ -763,8 +789,12 @@ operator — answers `pg_hba.conf rejects connection for host ..., no
 encryption`: append `?sslmode=require` to `POSTGRES`
 (`postgres://user:pass@host:5432/yhub?sslmode=require`), or
 `?sslmode=verify-full` when the certificate of the server is signed by an
-authority Node trusts (`NODE_EXTRA_CA_CERTS`). The server, the worker and
-`init-db` all read the same url, so the parameter is set once.
+authority Node trusts (`NODE_EXTRA_CA_CERTS`). Without `POSTGRES`, set
+`PGSSL=require` (or `verify-full`) instead. The driver ignores `PGSSLMODE`, so
+yhub and `init-db` refuse to start when `PGSSLMODE` is set and neither `PGSSL`
+nor the URL sets TLS. `require` does not check the certificate of the server.
+Do not set TLS for a Unix socket: the connection then fails. The server, the
+worker and `init-db` all read the same settings, so the parameter is set once.
 
 The helm chart runs it as a job, through `node dist/init-db.js
 --attempts=60 --delay-seconds=5` (`src/init-db.ts`): that reruns it until it
