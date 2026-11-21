@@ -269,12 +269,13 @@ jobs:
           yarn build
 
       # yhub ships its own DDL and creates the database as well, so this needs
-      # the dependencies installed above — hence its place after them
+      # the dependencies installed and dist/ built above — hence its place
+      # after them
       - name: Create the collaboration server database
         working-directory: src/yhub-server
         env:
           POSTGRES: postgres://dinum:pass@localhost:5432/yhub
-        run: yarn init-db
+        run: node dist/init-db.js --attempts=1
 
       - name: Start the backend for the collaboration server to authenticate against
         env:

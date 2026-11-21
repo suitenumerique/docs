@@ -1,10 +1,21 @@
 // init-db.ts — the retry loop of the helm init-db job. The script it runs is
-// stubbed: an attempt is a function resolving to whether it succeeded.
+// stubbed: an attempt is a function resolving to whether it succeeded, and
+// `spawn` is mocked to show what the script would get.
 
+import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { sep } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// a child process that exits 0 at once
+const spawn = vi.hoisted(() => vi.fn());
+vi.mock('node:child_process', () => ({ spawn }));
+spawn.mockImplementation(() => {
+  const child = new EventEmitter();
+  setImmediate(() => child.emit('close', 0));
+  return child;
+});
 
 vi.mock('@y/hub', () => {
   const logger = {
@@ -17,8 +28,10 @@ vi.mock('@y/hub', () => {
   return { logger };
 });
 
-const { initDbScript, initDbWithRetries, parseOptions } =
+const { initDbScript, initDbWithRetries, parseOptions, runScript } =
   await import('../src/init-db.js');
+
+afterEach(() => vi.unstubAllEnvs());
 
 // attempts that fail `failures` times, then succeed
 const failing = (failures: number) => {
@@ -157,5 +170,42 @@ describe('initDbScript', () => {
       /node_modules\/@y\/hub\/bin\/init-db\.js$/,
     );
     expect(existsSync(script)).toBe(true);
+  });
+});
+
+describe('runScript', () => {
+  afterEach(() => spawn.mockClear());
+
+  const scriptEnv = () => spawn.mock.calls[0][2].env;
+
+  it('gives the configured POSTGRES to the script', async () => {
+    vi.stubEnv('POSTGRES', 'postgres://db.example/yhub');
+
+    expect(await runScript('/hub/bin/init-db.js')()).toBe(true);
+    expect(spawn).toHaveBeenCalledWith(
+      process.execPath,
+      ['/hub/bin/init-db.js'],
+      expect.objectContaining({ stdio: 'inherit' }),
+    );
+    expect(scriptEnv().POSTGRES).toBe('postgres://db.example/yhub');
+  });
+
+  // the script skips PostgreSQL when POSTGRES is empty, and still exits 0
+  it('gives a URL to the script when only PG* variables are set', async () => {
+    vi.stubEnv('POSTGRES', '');
+    vi.stubEnv('PGHOST', '/run/postgresql');
+
+    await runScript('/hub/bin/init-db.js')();
+
+    expect(scriptEnv().POSTGRES).toBe('postgres:///');
+    expect(scriptEnv().PGHOST).toBe('/run/postgresql');
+  });
+
+  it('refuses a missing configuration before the first attempt', () => {
+    vi.stubEnv('POSTGRES', '');
+    vi.stubEnv('PGHOST', '');
+
+    expect(() => runScript('/hub/bin/init-db.js')).toThrow(/Set POSTGRES/);
+    expect(spawn).not.toHaveBeenCalled();
   });
 });

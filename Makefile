@@ -354,9 +354,10 @@ migrate:  ## run django migrations for the impress project.
 	@$(MANAGE) migrate
 .PHONY: migrate
 
-# Runs the DDL script yhub ships (`bin/init-db.js`, wrapped as `yarn
-# init-db`): it creates the yhub database when missing, then every table the
-# installed @y/hub version needs. yhub never runs DDL from the server or the
+# Runs the DDL script yhub ships (`bin/init-db.js`, through `yarn init-db`,
+# which builds dist/ and runs it once with `dist/init-db.js`): it creates the
+# database named in POSTGRES if missing, then the tables. With PGDATABASE and
+# no POSTGRES, the database must already exist. yhub never runs DDL from the server or the
 # worker, so this is what applies a schema change after an upgrade.
 # Both stores are started because the script also creates the valkey worker
 # stream and connects to it whenever REDIS is set. Re-running is safe and

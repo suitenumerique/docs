@@ -11,6 +11,8 @@ export default defineConfig({
     // module; this is only the floor, so an unset environment cannot make the
     // module throw on load in the specs that mock it instead.
     env: {
+      // config.ts requires a PostgreSQL connection even when the store is mocked.
+      POSTGRES: 'postgres://localhost:5432/yhub',
       SOFT_MIGRATION: 'false',
     },
     // each spec file resets modules and re-imports with its own environment

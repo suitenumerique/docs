@@ -26,6 +26,7 @@ and this project adheres to
 - 🐛(frontend) keep a user mention on one line and truncate long names #3124
 - 🐛(backend) erase the documents of a deleted user for good #3153
 - 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
+- 🐛(yhub) allow PostgreSQL PG environment settings and Unix sockets #3042
 
 ## [v6.2.0] - 2026-12-17
 
