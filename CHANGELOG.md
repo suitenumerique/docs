@@ -16,6 +16,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
 - 🐛(frontend) hide the block menu separator on blocks without colors #3021
 
 ## [v6.1.1] - 2026-11-24
