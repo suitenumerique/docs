@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 
-import { LinkReach, LinkRole } from '../types';
+import { Doc, LinkReach, LinkRole, Role } from '../types';
 import {
   base64ToBlocknoteXmlFragment,
   base64ToYDoc,
   getDocLinkReach,
   getDocLinkRole,
+  getDocRole,
   getEmojiAndTitle,
 } from '../utils';
 
@@ -122,6 +123,46 @@ describe('doc-management utils', () => {
       const result = getDocLinkRole(doc);
 
       expect(result).toBe(LinkRole.EDITOR);
+    });
+  });
+
+  describe('getDocRole', () => {
+    it.each([
+      {
+        name: 'the link role inherited from an ancestor',
+        doc: {
+          user_role: null,
+          link_reach: LinkReach.RESTRICTED,
+          computed_link_reach: LinkReach.AUTHENTICATED,
+          link_role: LinkRole.READER,
+          computed_link_role: LinkRole.EDITOR,
+        },
+        expected: Role.EDITOR,
+      },
+      {
+        name: 'the user role when it is higher than the link role',
+        doc: {
+          user_role: Role.OWNER,
+          link_reach: LinkReach.PUBLIC,
+          computed_link_reach: LinkReach.PUBLIC,
+          link_role: LinkRole.EDITOR,
+          computed_link_role: LinkRole.EDITOR,
+        },
+        expected: Role.OWNER,
+      },
+      {
+        name: 'the user role when the link is restricted',
+        doc: {
+          user_role: Role.READER,
+          link_reach: LinkReach.RESTRICTED,
+          computed_link_reach: LinkReach.RESTRICTED,
+          link_role: LinkRole.EDITOR,
+          computed_link_role: null,
+        },
+        expected: Role.READER,
+      },
+    ])('should return $name', ({ doc, expected }) => {
+      expect(getDocRole(doc as unknown as Doc)).toBe(expected);
     });
   });
 

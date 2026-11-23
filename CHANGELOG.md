@@ -18,6 +18,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads
 - 🐛(frontend) keep the skeleton until a big doc is rendered #2858
 - 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
