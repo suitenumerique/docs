@@ -13,9 +13,12 @@ and this project adheres to
 ### Changed
 
 - 💄(frontend) use the theme font in the editor #3020
+- ⚡️(ci) skip the checks that a change does not concern
+- ♻️(frontend) replace toast but the new ui-kit one
 
 ### Fixed
 
+- 🐛(frontend) keep the skeleton until a big doc is rendered #2858
 - 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
 - 🐛(frontend) hide the block menu separator on blocks without colors #3021
 
@@ -39,7 +42,6 @@ and this project adheres to
 - 🛂(frontend) allow asking for access from a sub-document page #2994
 - 🔒️(backend) require an editor access on the tree to create a child document,
   a link definition alone is not enough anymore #3031
-- ⚡️(ci) skip the checks that a change does not concern
 
 ### Fixed
 
@@ -100,7 +102,6 @@ and this project adheres to
 - 💄(frontend) restore native task checkboxes and dim completed tasks #2857
 - ⬆️(frontend) upgrade BlockNote to 0.56.0 #2936
 - ⬆️(frontend) upgrade BlockNote to 0.57.0 #2964
-- ♻️(frontend) replace toast but the new ui-kit one
 - ♻️(frontend) replace emoji-mart with the Frimousse emoji picker #2964
 - ♻️(frontend) export PDFs with the Typst engine #2936
 - ⚡️(yhub) read the abilities from the dedicated backend endpoint #2922
