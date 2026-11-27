@@ -33,7 +33,7 @@ and this project adheres to
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
 - 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
-
+- 🐛(frontend) keep the doc header and history when the editor fails #3080
 
 ## [v6.1.1] - 2026-11-24
 

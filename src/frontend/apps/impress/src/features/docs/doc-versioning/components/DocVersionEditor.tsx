@@ -1,11 +1,13 @@
 import { Loader } from '@gouvfr-lasuite/ui-components';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 
 import { Box, Text, TextErrors } from '@/components';
 import { BlockNoteReader } from '@/docs/doc-editor/components/BlockNoteEditor';
 import { DocEditorContainer } from '@/docs/doc-editor/components/DocEditor';
+import { DocEditorErrorBoundary } from '@/docs/doc-editor/components/DocEditorErrorBoundary';
 import { Doc, base64ToBlocknoteXmlFragment } from '@/docs/doc-management';
 
 import { useDocVersion } from '../api/useDocVersion';
@@ -22,6 +24,7 @@ export const DocVersionEditor = ({
   docId,
   versionId,
 }: DocVersionEditorProps) => {
+  const { t } = useTranslation();
   const {
     data: version,
     isLoading,
@@ -88,16 +91,28 @@ export const DocVersionEditor = ({
       isDeletedDoc={false}
       readOnly={true}
     >
-      <BlockNoteReader
-        initialContent={initialContent}
-        /**
-         * The version, not the document: this identifies the thread store the
-         * preview reads, and a read-only view of an older state has no business
-         * sharing the live one.
-         */
-        docId={versionId}
-        isMainEditor={false}
-      />
+      <DocEditorErrorBoundary
+        key={versionId}
+        description={t(
+          'This version cannot be displayed. Select another one to restore.',
+          {
+            description:
+              'Shown in the history in place of a version that fails to render',
+          },
+        )}
+        hideRefresh
+      >
+        <BlockNoteReader
+          initialContent={initialContent}
+          /**
+           * The version, not the document: this identifies the thread store the
+           * preview reads, and a read-only view of an older state has no business
+           * sharing the live one.
+           */
+          docId={versionId}
+          isMainEditor={false}
+        />
+      </DocEditorErrorBoundary>
     </DocEditorContainer>
   );
 };
