@@ -11,6 +11,7 @@ and this project adheres to
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
+- ✨(frontend) allow sorting the starred documents list #3076
 
 ### Changed
 
