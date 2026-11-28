@@ -47,7 +47,7 @@ and this project adheres to
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
-
+- 🐛(frontend) resize the page when the keyboard opens on Android #3085
 
 ## [v6.1.1] - 2026-11-24
 

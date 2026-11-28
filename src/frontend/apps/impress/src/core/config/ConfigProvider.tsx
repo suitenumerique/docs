@@ -165,7 +165,6 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
           />
         </Head>
       )}
-      <meta name="viewport" content="width=device-width, initial-scale=1" />
       <AnalyticsProvider>{children}</AnalyticsProvider>
     </>
   );
