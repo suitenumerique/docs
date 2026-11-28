@@ -255,3 +255,20 @@ def test_api_config_cacheable(is_authenticated, settings):
 def test_api_config_cache_max_age_default(settings):
     """By default the configuration can be kept for 5 minutes."""
     assert settings.API_CONFIG_CACHE_MAX_AGE == 300
+
+
+def test_api_config_language_independent(settings):
+    """
+    The configuration is shared by caches that ignore the cookies: it must be
+    the same whatever the language cookie, so the AI bot has no translated
+    default name.
+    """
+    client = APIClient()
+    default = client.get("/api/v1.0/config/")
+
+    client.cookies[settings.LANGUAGE_COOKIE_NAME] = "fr-fr"
+    french = client.get("/api/v1.0/config/")
+
+    assert default.status_code == HTTP_200_OK
+    assert default.json()["AI_BOT"] == {"name": None, "color": "#8bc6ff"}
+    assert french.json() == default.json()

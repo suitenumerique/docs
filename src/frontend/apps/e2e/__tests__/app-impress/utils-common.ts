@@ -11,7 +11,8 @@ export const BROWSERS: BrowserName[] = ['chromium', 'webkit', 'firefox'];
 
 export const CONFIG = {
   AI_BOT: {
-    name: 'Docs AI',
+    // No default name: the frontend shows a translated "Docs AI"
+    name: null as string | null,
     color: '#8bc6ff',
   },
   AI_FEATURE_ENABLED: false,

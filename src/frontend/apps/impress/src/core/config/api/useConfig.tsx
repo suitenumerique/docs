@@ -43,7 +43,7 @@ interface ThemeCustomization {
 }
 
 export interface ConfigResponse {
-  AI_BOT: { name: string; color: string };
+  AI_BOT: { name?: string | null; color: string };
   AI_FEATURE_ENABLED?: boolean;
   AI_FEATURE_BLOCKNOTE_ENABLED?: boolean;
   AI_FEATURE_LEGACY_ENABLED?: boolean;

@@ -1,13 +1,22 @@
 import { AIExtension } from '@blocknote/xl-ai';
 import { DefaultChatTransport } from 'ai';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { fetchAPI } from '@/api';
 import { useConfig } from '@/core';
 import { Doc } from '@/docs/doc-management';
 
 export const useAI = (docId: Doc['id'], aiAllowed: boolean) => {
+  const { t } = useTranslation();
   const conf = useConfig().data;
+  const botColor = conf?.AI_BOT?.color;
+  // The backend sends no default name, the config must not depend on the language
+  const botName =
+    conf?.AI_BOT?.name ||
+    t('Docs AI', {
+      description: 'Name shown on the cursor of the AI while it writes',
+    });
 
   return useMemo(() => {
     if (!aiAllowed) {
@@ -27,9 +36,9 @@ export const useAI = (docId: Doc['id'], aiAllowed: boolean) => {
           });
         },
       }),
-      agentCursor: conf?.AI_BOT,
+      agentCursor: botColor ? { name: botName, color: botColor } : undefined,
     });
 
     return extension;
-  }, [conf?.AI_BOT, docId, aiAllowed]);
+  }, [botName, botColor, docId, aiAllowed]);
 };
