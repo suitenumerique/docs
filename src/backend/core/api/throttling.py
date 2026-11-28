@@ -225,7 +225,13 @@ class AIDocumentRateThrottle(AIBaseRateThrottle):
 
 
 class AIUserRateThrottle(AIBaseRateThrottle):
-    """Throttle that limits requests per user or IP with backoff and rate limits."""
+    """
+    Throttle that limits requests per user or IP with backoff and rate limits.
+
+    An anonymous client is identified by its IP address and not by its
+    anonymous id cookie, that it can renew: these are paid LLM calls. The
+    address is only reliable when NUM_PROXIES is set.
+    """
 
     def __init__(self, *args, **kwargs):
         super().__init__(settings.AI_USER_RATE_THROTTLE_RATES)
@@ -235,12 +241,3 @@ class AIUserRateThrottle(AIBaseRateThrottle):
         if request.user.is_authenticated:
             return f"user_{request.user.id!s}_throttle_ai"
         return f"anonymous_{self.get_ident(request)}_throttle_ai"
-
-    def get_ident(self, request):
-        """Return the request IP address."""
-        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-        return (
-            x_forwarded_for.split(",")[0]
-            if x_forwarded_for
-            else request.META.get("REMOTE_ADDR")
-        )

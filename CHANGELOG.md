@@ -26,6 +26,7 @@ and this project adheres to
 - 🐛(frontend) hide the block menu separator on blocks without colors #3021
 - 🐛(backend) read waffle flags by their name so the cache is flushed #2975
 - 🐛(backend) send the AI bot name untranslated in the config #3082
+- 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 
 ## [v6.1.1] - 2026-11-24
 

@@ -5,6 +5,7 @@ Test throttling on users for the AI endpoint.
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.contrib.auth.models import AnonymousUser
 from django.test import override_settings
 
 import pytest
@@ -136,4 +137,54 @@ def test_api_utils_ai_user_rate_throttle_day_limit(mock_time):
     request = api_rf.get(f"/documents/{document_id:s}/")
     request.user = user
     response = DocumentAPIView.as_view()(request, pk=document_id)
+    assert response.status_code == 200
+
+
+def anonymous_request(forwarded_for, remote_addr="3.3.3.3"):
+    """An anonymous request with the given X-Forwarded-For header and TCP peer."""
+    request = APIRequestFactory().get(
+        "/", HTTP_X_FORWARDED_FOR=forwarded_for, REMOTE_ADDR=remote_addr
+    )
+    request.user = AnonymousUser()
+    return request
+
+
+@pytest.mark.parametrize(
+    "num_proxies, ident",
+    [(0, "3.3.3.3"), (1, "2.2.2.2"), (2, "1.1.1.1")],
+)
+def test_api_utils_ai_user_rate_throttle_ident_num_proxies(
+    settings, num_proxies, ident
+):
+    """
+    With NUM_PROXIES set, an anonymous client is the address that many positions
+    from the right of X-Forwarded-For, or the TCP peer when it is 0.
+    """
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": num_proxies}
+
+    assert (
+        AIUserRateThrottle().get_cache_key(anonymous_request("1.1.1.1, 2.2.2.2"))
+        == f"anonymous_{ident:s}_throttle_ai"
+    )
+
+
+def test_api_utils_ai_user_rate_throttle_spoofed_forwarded_for(settings):
+    """
+    The addresses a client adds to X-Forwarded-For must not give it a new quota:
+    only the one appended by the proxy counts.
+    """
+    settings.AI_USER_RATE_THROTTLE_RATES = {"minute": 3, "hour": 6, "day": 10}
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
+    view = DocumentAPIView.as_view()
+
+    for index in range(3):
+        response = view(anonymous_request(f"10.0.0.{index:d}, 2.2.2.2"))
+        assert response.status_code == 200
+
+    # a 4th request claiming yet another origin is throttled
+    response = view(anonymous_request("10.0.0.3, 2.2.2.2"))
+    assert response.status_code == 429
+
+    # while another client of the proxy has its own quota
+    response = view(anonymous_request("10.0.0.3, 4.4.4.4"))
     assert response.status_code == 200
