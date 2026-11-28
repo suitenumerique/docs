@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
-from core.api.utils import AIUserRateThrottle
+from core.api.throttling import AIUserRateThrottle
 from core.factories import UserFactory
 
 pytestmark = pytest.mark.django_db

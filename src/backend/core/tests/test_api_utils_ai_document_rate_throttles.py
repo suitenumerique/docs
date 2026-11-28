@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
-from core.api.utils import AIDocumentRateThrottle
+from core.api.throttling import AIDocumentRateThrottle
 
 
 class DocumentAPIView(APIView):

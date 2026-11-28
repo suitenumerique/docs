@@ -94,6 +94,8 @@ from .filters import (
     UserSearchFilter,
 )
 from .throttling import (
+    AIDocumentRateThrottle,
+    AIUserRateThrottle,
     DocumentAccessThrottle,
     DocumentThrottle,
     UserListThrottleBurst,
@@ -2360,7 +2362,7 @@ class DocumentViewSet(
         methods=["post"],
         name="Proxy AI requests to the AI provider",
         url_path="ai-proxy",
-        throttle_classes=[utils.AIDocumentRateThrottle, utils.AIUserRateThrottle],
+        throttle_classes=[AIDocumentRateThrottle, AIUserRateThrottle],
     )
     def ai_proxy(self, request, *args, **kwargs):
         """
@@ -2406,7 +2408,7 @@ class DocumentViewSet(
         methods=["post"],
         name="Apply a transformation action on a piece of text with AI",
         url_path="ai-transform",
-        throttle_classes=[utils.AIDocumentRateThrottle, utils.AIUserRateThrottle],
+        throttle_classes=[AIDocumentRateThrottle, AIUserRateThrottle],
     )
     def ai_transform(self, request, *args, **kwargs):
         """
@@ -2444,7 +2446,7 @@ class DocumentViewSet(
         methods=["post"],
         name="Translate a piece of text with AI",
         url_path="ai-translate",
-        throttle_classes=[utils.AIDocumentRateThrottle, utils.AIUserRateThrottle],
+        throttle_classes=[AIDocumentRateThrottle, AIUserRateThrottle],
     )
     def ai_translate(self, request, *args, **kwargs):
         """
