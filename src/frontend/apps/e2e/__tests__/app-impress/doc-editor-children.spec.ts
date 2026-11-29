@@ -24,7 +24,26 @@ test.describe('Doc Editor - Children block', () => {
     await openSuggestionMenu({ page, suggestion: 'Sub-docs' });
 
     const editor = await getEditor({ page });
-    await expect(editor.getByText('No sub-docs yet')).toBeVisible();
+    const emptyState = editor.getByText('No sub-docs yet');
+    await expect(emptyState).toBeVisible();
+
+    // The keyboard selects the block from the paragraph that follows it, and
+    // the selection is drawn as a ring on an ::after overlay
+    await page.keyboard.press('ArrowUp');
+    await expect(
+      editor
+        .locator('.ProseMirror-selectednode')
+        .filter({ hasText: 'No sub-docs yet' }),
+    ).toBeVisible();
+    const ring = await emptyState.evaluate((element) => {
+      const { content, boxShadow } = getComputedStyle(
+        element.parentElement as HTMLElement,
+        '::after',
+      );
+      return { content, boxShadow };
+    });
+    expect(ring.content).not.toBe('none');
+    expect(ring.boxShadow).not.toBe('none');
 
     const firstChild = await addChild({
       page,
