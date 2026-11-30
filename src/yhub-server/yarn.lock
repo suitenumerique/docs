@@ -955,15 +955,15 @@
   resolved "https://registry.yarnpkg.com/@y-crdt/yn/-/yn-0.1.4.tgz#8cd8329bcf0b30a7614a10fbd1018dde5ab54f45"
   integrity sha512-BrRpTE4tvONSx+hYXbpZERu7Cx3/xyHFNXKNnBd9/maTJNsCGaVwfkfH3PN9fx/IrIXxa3GTjX0t8zJam273BQ==
 
-"@y/hub@0.10.1":
-  version "0.10.1"
-  resolved "https://registry.yarnpkg.com/@y/hub/-/hub-0.10.1.tgz#6e0145c1bdcab3ac26283a673ad850556b9e841f"
-  integrity sha512-etcSmaZs4ItqArc0v+bwIixs03quzDBMGJWixpNHA27eZj+AutHMlykXWuSz6H41J/wGYPd6mCLdiYbSdiEGJQ==
+"@y/hub@0.11.0":
+  version "0.11.0"
+  resolved "https://registry.yarnpkg.com/@y/hub/-/hub-0.11.0.tgz#9b9575b53297a76617dcba76577476e130864d24"
+  integrity sha512-9K3+R7Wfmj/pKiSeLyhT0DrL8Jj9n9QtTvBvSgDiO4smF7GOBacCUUNSzYRIIMu64yE2N6vHpdoO8ENQO9MfYg==
   dependencies:
     "@y-crdt/yn" "^0.1.4"
     "@y/protocols" "^1.0.6-rc.1"
     "@y/y" "^14.0.0-rc.29"
-    lib0 "^1.0.0-rc.36"
+    lib0 "^1.0.0-rc.37"
     minio "^8.0.7"
     pino "^10.3.1"
     postgres "^3.4.3"
@@ -1518,10 +1518,15 @@ lib0@^1.0.0-rc.1:
   resolved "https://registry.yarnpkg.com/lib0/-/lib0-1.0.0-rc.30.tgz#2c2aec2c91a99230891918e0a551472a6cc8052e"
   integrity sha512-WhIbHSbBMttOT3Ke/HDA5+kIf9KRDSd5L+aJMBkvJSxwqL7w7004/0X5fjXj8loBIm5PkdgSMRmlPjC2mIzuCw==
 
-lib0@^1.0.0-rc.35, lib0@^1.0.0-rc.36:
+lib0@^1.0.0-rc.35:
   version "1.0.0-rc.36"
   resolved "https://registry.yarnpkg.com/lib0/-/lib0-1.0.0-rc.36.tgz#aa0b3cdfacb275c2cbce401cae3c8a99a3a49cc2"
   integrity sha512-7t/I+PCQqakal22rhXq5giOUtDP/RfecQtdeKvzCtnAvPkxSLAE+/Zvzi/kJDopg+hBAYKo46qmxmlkhX0tYlQ==
+
+lib0@^1.0.0-rc.37:
+  version "1.0.0-rc.37"
+  resolved "https://registry.yarnpkg.com/lib0/-/lib0-1.0.0-rc.37.tgz#c0af6b812fea4897db9768f6c9519627f6d13047"
+  integrity sha512-t8Ukvvd1Y+rgOJV5vi4Y+BBg0HuVH2/ejBsVXsvKsAU0vawqzUuUGwLMjFwv9DHucTUBmoCHb3Kyv/xJ4lR0UQ==
 
 lightningcss-android-arm64@1.33.0:
   version "1.33.0"
