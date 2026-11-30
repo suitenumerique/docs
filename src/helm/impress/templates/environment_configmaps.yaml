@@ -1,0 +1,34 @@
+{{/*
+The ConfigMaps of `envConfigMaps` the chart creates: every entry without an
+`existingConfigMap` of its own, which the deployments then read through
+`envFrom` (see impress.envConfig.envFrom).
+*/}}
+{{- range $key, $entry := (.Values.envConfigMaps | default dict) }}
+{{- $name := printf "envConfigMaps.%s" $key -}}
+{{- $existing := $entry.existingConfigMap | default "" -}}
+{{- if $existing }}
+{{- if $entry.data }}
+{{- fail (printf "%s: existingConfigMap and data are exclusive — %q already holds the values, drop one" $name $existing) }}
+{{- end }}
+{{- else }}
+{{- if not $entry.data }}
+{{- fail (printf "%s: give the chart `data` to create the ConfigMap, or name an `existingConfigMap` to read instead" $name) }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "impress.envConfigMap.name" (dict "root" $ "key" $key "entry" $entry) | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  {{- with $entry.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- include "impress.common.labels" (list $ "environment") | nindent 4 }}
+data:
+  {{- range $variable, $value := $entry.data }}
+  {{ $variable | quote }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

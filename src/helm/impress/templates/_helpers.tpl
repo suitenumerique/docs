@@ -485,6 +485,152 @@ Requires top level scope
 {{- end }}
 
 {{/*
+Environment ConfigMaps and Secrets — the `envConfigMaps` and `envSecrets`
+values: named groups of environment variables the chart either creates as a
+ConfigMap or a Secret, or points at when `existingConfigMap` /
+`existingSecret` names one the cluster provides already (managed outside the
+release, or made by hand). The deployments read them through
+`envFrom`, so their content stays out of the deployment manifests.
+
+Each entry lists the `components` that consume it — backend, celery, frontend,
+yProvider, yhub, yhubWorker, docSpec — all of them when the list is empty. The
+celery worker also takes what targets the backend, the yhub worker what
+targets yhub, and the jobs what targets their server (backend: migrate,
+createsuperuser, job, cronjobs; yhub: init-db) — the same reach their own
+`envFrom` values have.
+*/}}
+
+{{/*
+Is an entry consumed by one of these components?
+Also refuses an entry naming a component that does not exist.
+
+Usage: {{ if eq (include "impress.envConfig.consumedBy" (dict "entry" $entry "components" (list "backend"))) "true" }}
+*/}}
+{{- define "impress.envConfig.consumedBy" -}}
+{{- $known := list "backend" "celery" "frontend" "yProvider" "yhub" "yhubWorker" "docSpec" -}}
+{{- $components := .entry.components | default list -}}
+{{- $name := .name | default "entry" -}}
+{{- range $components }}
+{{- if not (has . $known) }}
+{{- fail (printf "%s: %q is not a component, pick among %s" $name (printf "%v" .) (join ", " $known)) }}
+{{- end }}
+{{- end }}
+{{- $wanted := .components | default list -}}
+{{- if not $components -}}
+true
+{{- else -}}
+{{- $match := false -}}
+{{- range $wanted -}}
+{{- if has . $components -}}
+{{- $match = true -}}
+{{- end -}}
+{{- end -}}
+{{- $match -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The name of the ConfigMap of an entry: the existing one when named, the
+`<fullname>-<key>` the chart creates otherwise. The fullname is truncated
+first so the key always survives, whatever the length of the fullname;
+the key itself is limited to 61 characters, below which two of them could
+share the whole name.
+
+Usage: {{ include "impress.envConfigMap.name" (dict "root" $ "key" $key "entry" $entry) }}
+*/}}
+{{- define "impress.envConfigMap.name" -}}
+{{- $existing := .entry.existingConfigMap | default "" -}}
+{{- if $existing -}}
+{{- $existing -}}
+{{- else -}}
+{{- $key := printf "%v" .key -}}
+{{- if gt (len $key) 61 -}}
+{{- fail (printf "envConfigMaps.%s: entry names are limited to 61 characters, the Kubernetes resource names being limited to 63" $key) -}}
+{{- end -}}
+{{- $max := int (max 1 (sub 62 (len $key))) -}}
+{{- printf "%s-%s" (include "impress.fullname" .root | trunc $max | trimSuffix "-") $key | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The name of the Secret of an entry, same rules as "impress.envConfigMap.name".
+
+Usage: {{ include "impress.envSecret.name" (dict "root" $ "key" $key "entry" $entry) }}
+*/}}
+{{- define "impress.envSecret.name" -}}
+{{- $existing := .entry.existingSecret | default "" -}}
+{{- if $existing -}}
+{{- $existing -}}
+{{- else -}}
+{{- $key := printf "%v" .key -}}
+{{- if gt (len $key) 61 -}}
+{{- fail (printf "envSecrets.%s: entry names are limited to 61 characters, the Kubernetes resource names being limited to 63" $key) -}}
+{{- end -}}
+{{- $max := int (max 1 (sub 62 (len $key))) -}}
+{{- printf "%s-%s" (include "impress.fullname" .root | trunc $max | trimSuffix "-") $key | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The envFrom of a component: the ConfigMaps and Secrets it consumes, then the
+extra refs of its own `envFrom` values — last one wins in kubernetes, so an
+explicit ref overrides a generated one on a colliding key. Renders nothing when
+there is no ref at all.
+
+Usage: {{ include "impress.envConfig.envFrom" (dict "root" $ "components" (list "backend") "extra" $extraRefs) }}
+*/}}
+{{- define "impress.envConfig.envFrom" -}}
+{{- $root := .root -}}
+{{- $components := .components -}}
+{{- $refs := list -}}
+{{- range $key, $entry := ($root.Values.envConfigMaps | default dict) }}
+{{- if eq (include "impress.envConfig.consumedBy" (dict "name" (printf "envConfigMaps.%s" $key) "entry" $entry "components" $components)) "true" }}
+{{- $refs = append $refs (dict "configMapRef" (dict "name" (include "impress.envConfigMap.name" (dict "root" $root "key" $key "entry" $entry)))) }}
+{{- end }}
+{{- end }}
+{{- range $key, $entry := ($root.Values.envSecrets | default dict) }}
+{{- if eq (include "impress.envConfig.consumedBy" (dict "name" (printf "envSecrets.%s" $key) "entry" $entry "components" $components)) "true" }}
+{{- $refs = append $refs (dict "secretRef" (dict "name" (include "impress.envSecret.name" (dict "root" $root "key" $key "entry" $entry)))) }}
+{{- end }}
+{{- end }}
+{{- $refs = concat $refs (.extra | default list) -}}
+{{- if $refs -}}
+{{- toYaml $refs -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Checksum of the environment sources a component consumes, to put in the
+`checksum/environment` annotation of the pods reading them: `envFrom` is read
+once at container start, so without this an upgrade changing the `data` or
+`stringData` of a chart-created ConfigMap or Secret would update the object
+without rolling the pods, which would keep the old values. Renders nothing
+when the component consumes nothing the chart creates — the content of an
+`existingConfigMap`/`existingSecret` is invisible from here, restarting its
+consumers on change is outside of the release.
+
+Usage: {{ with (include "impress.envConfig.checksum" (dict "root" $ "components" (list "backend"))) }}
+*/}}
+{{- define "impress.envConfig.checksum" -}}
+{{- $root := .root -}}
+{{- $components := .components -}}
+{{- $sources := dict -}}
+{{- range $key, $entry := ($root.Values.envConfigMaps | default dict) }}
+{{- if and (not ($entry.existingConfigMap | default "")) (eq (include "impress.envConfig.consumedBy" (dict "name" (printf "envConfigMaps.%s" $key) "entry" $entry "components" $components)) "true") }}
+{{- $_ := set $sources (printf "configMaps/%s" $key) (dict "data" ($entry.data | default dict)) -}}
+{{- end }}
+{{- end }}
+{{- range $key, $entry := ($root.Values.envSecrets | default dict) }}
+{{- if and (not ($entry.existingSecret | default "")) (eq (include "impress.envConfig.consumedBy" (dict "name" (printf "envSecrets.%s" $key) "entry" $entry "components" $components)) "true") }}
+{{- $_ := set $sources (printf "secrets/%s" $key) (dict "data" ($entry.data | default dict) "stringData" ($entry.stringData | default dict)) -}}
+{{- end }}
+{{- end }}
+{{- if $sources -}}
+{{- toYaml $sources | sha256sum -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 One endpoint of a ServiceMonitor or a PodMonitor: the port and path of a target,
 the scrape settings of the monitor and the bearer token of the component.
 

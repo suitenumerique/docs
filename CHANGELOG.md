@@ -8,6 +8,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(helm) env from chart-created or existing ConfigMaps and Secrets
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
