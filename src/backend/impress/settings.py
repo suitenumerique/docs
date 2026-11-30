@@ -882,8 +882,14 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
-    USER_OIDC_ESSENTIAL_CLAIMS = values.ListValue(
-        default=[], environ_name="USER_OIDC_ESSENTIAL_CLAIMS", environ_prefix=None
+    OIDC_USERINFO_ESSENTIAL_CLAIMS = values.ListValue(
+        default=values.ListValue(  # retrocompatibility
+            default=[],
+            environ_name="USER_OIDC_ESSENTIAL_CLAIMS",
+            environ_prefix=None,
+        ),
+        environ_name="OIDC_USERINFO_ESSENTIAL_CLAIMS",
+        environ_prefix=None,
     )
 
     OIDC_USERINFO_FULLNAME_FIELDS = values.ListValue(

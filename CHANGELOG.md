@@ -18,6 +18,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) enforce essential claims under setting django-lasuite reads
 - 🐛(frontend) keep the skeleton until a big doc is rendered #2858
 - 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
 - 🐛(frontend) hide the block menu separator on blocks without colors #3021
