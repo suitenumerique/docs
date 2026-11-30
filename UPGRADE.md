@@ -32,6 +32,15 @@ the following command inside your docker container:
      `email_conflict` once accounts created the first one.
   3. Run it without `--dry-run`, then again: a second run must only report the
      email conflicts.
+- The frontend container can send a Content-Security-Policy with the pages:
+  set `FRONTEND_CSP_POLICY` from the base policy of
+  [the frontend container variables](documentation/env.md#impress-frontend-container)
+  with the hosts of your instance (in `frontend.envVars` with the helm chart).
+  It is sent report-only first: check the browser console for violations,
+  then enforce it with `FRONTEND_CSP_MODE=enforce` (quote `"off"` in YAML).
+  The image now renders its nginx configuration into `/tmp` at startup, from
+  `/docker-entrypoint.sh`: keep it when you override the entrypoint or the
+  command of the container, and keep `/tmp` writable.
 
 ## [6.1.1] - 2026-11-24
 
