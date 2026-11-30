@@ -1,4 +1,14 @@
-{{- $envVars := include "impress.common.env" (list . .Values.frontend) -}}
+{{- $cspEnvVars := dict -}}
+{{- with .Values.frontend.contentSecurityPolicy -}}
+{{- /* an unquoted `off` is the boolean false in YAML */ -}}
+{{- if or .mode (kindIs "bool" .mode) }}{{- $_ := set $cspEnvVars "FRONTEND_CSP_MODE" (toString .mode) -}}{{- end -}}
+{{- if .policy }}{{- $_ := set $cspEnvVars "FRONTEND_CSP_POLICY" .policy -}}{{- end -}}
+{{- end -}}
+{{- /* frontend.envVars wins over contentSecurityPolicy, even empty or a secretKeyRef */ -}}
+{{- range $name, $value := .Values.frontend.envVars | default dict -}}
+{{- $_ := set $cspEnvVars $name $value -}}
+{{- end -}}
+{{- $envVars := include "impress.common.env" (list . (dict "envVars" $cspEnvVars)) -}}
 {{- $fullName := include "impress.frontend.fullname" . -}}
 {{- $component := "frontend" -}}
 apiVersion: apps/v1

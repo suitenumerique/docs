@@ -150,8 +150,28 @@ services:
     image: nginx:1.25
     ports:
       - "3000:3000"
+    environment:
+      NGINX_ENVSUBST_FILTER: ^FRONTEND_CSP_
+      FRONTEND_CSP_MODE: report-only
+      # The base policy of documentation/env.md, plus the dev hosts of the
+      # API (8071), the media and Keycloak (8083) and yhub (3002)
+      FRONTEND_CSP_POLICY: >-
+        default-src 'self';
+        script-src 'self' 'wasm-unsafe-eval';
+        style-src 'self' 'unsafe-inline';
+        img-src 'self' data: blob: https: http://localhost:8071 http://localhost:8083;
+        media-src 'self' blob: https: http://localhost:8083;
+        font-src 'self';
+        connect-src 'self' data: blob: https: wss: http://localhost:8071 http://localhost:8083 http://localhost:3002 ws://localhost:3002;
+        frame-src 'self' https: http://localhost:8083;
+        worker-src 'self' blob: data:;
+        manifest-src 'self';
+        object-src 'none';
+        base-uri 'self';
+        form-action 'self' http://localhost:8071 http://localhost:8083;
+        frame-ancestors 'none'
     volumes:
-      - ./src/frontend/apps/impress/conf/default.conf:/etc/nginx/conf.d/impress.conf
+      - ./src/frontend/apps/impress/conf/default.conf.template:/etc/nginx/templates/impress.conf.template
       - ./src/frontend/apps/impress/out:/app
     depends_on:
       keycloak:

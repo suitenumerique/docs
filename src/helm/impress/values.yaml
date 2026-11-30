@@ -653,6 +653,12 @@ frontend:
   #   - configMapRef:
   #       name: my-environment-variables
 
+  ## @param frontend.contentSecurityPolicy.mode CSP mode (`FRONTEND_CSP_MODE`): `report-only`, `enforce` or `off`, empty for the image default, `report-only`
+  ## @param frontend.contentSecurityPolicy.policy Content-Security-Policy of the pages (`FRONTEND_CSP_POLICY`), empty sends no header
+  contentSecurityPolicy:
+    mode: ""
+    policy: ""
+
   ## @param frontend.podAnnotations Annotations to add to the frontend Pod
   podAnnotations: {}
 
