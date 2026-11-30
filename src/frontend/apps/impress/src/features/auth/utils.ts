@@ -1,3 +1,4 @@
+import { Analytics } from '@/libs';
 import { safeLocalStorage, safeSessionStorage } from '@/utils/storages';
 
 import {
@@ -65,5 +66,7 @@ export const resetSilent = () => {
 };
 
 export const gotoLogout = () => {
+  // On a shared computer, the next person must not inherit the identity
+  Analytics.reset();
   window.location.replace(LOGOUT_URL);
 };

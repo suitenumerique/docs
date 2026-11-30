@@ -8,17 +8,9 @@ import { useAuthQuery } from '../api';
 const regexpUrlsAuth = [/\/docs\/$/g, /\/docs$/g, /^\/$/g];
 
 export const useAuth = () => {
-  const {
-    data: user,
-    error,
-    isError,
-    isFetched,
-    isLoading,
-    isSuccess,
-  } = useAuthQuery();
+  const { data: user, error, isError, isFetched, isLoading } = useAuthQuery();
   const { pathname } = useRouter();
   const { trackEvent } = useAnalytics();
-  const [hasTracked, setHasTracked] = useState(isFetched);
   const isAuthLoading = isLoading;
 
   const hasInitiallyLoaded = useRef(false);
@@ -33,16 +25,21 @@ export const useAuth = () => {
     setPathAllowed(!regexpUrlsAuth.some((regexp) => !!pathname.match(regexp)));
   }, [pathname]);
 
+  // Analytics only identifies a user once, and replays it to the analytics
+  // registered later
+  const userId = user?.id;
+  const userEmail = user?.email;
   useEffect(() => {
-    if (!hasTracked && user && isSuccess) {
-      trackEvent({
-        eventName: 'user',
-        id: user?.id || '',
-        email: user?.email || '',
-      });
-      setHasTracked(true);
+    if (!userId) {
+      return;
     }
-  }, [hasTracked, isSuccess, user, trackEvent]);
+
+    trackEvent({
+      eventName: 'user',
+      id: userId,
+      email: userEmail || '',
+    });
+  }, [userId, userEmail, trackEvent]);
 
   return {
     user,

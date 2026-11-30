@@ -1,6 +1,8 @@
 import fetchMock from 'fetch-mock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { Analytics } from '@/libs';
+
 import { SILENT_LOGIN_RETRY } from '../conf';
 import { gotoLogout, gotoSilentLogin } from '../utils';
 
@@ -27,8 +29,12 @@ describe('utils', () => {
     localStorage.clear();
   });
 
-  it('checks logout redirects to logout URL', async () => {
+  it('checks logout resets the analytics and redirects to logout URL', async () => {
+    const resetSpy = vi.spyOn(Analytics, 'reset');
+
     gotoLogout();
+
+    expect(resetSpy).toHaveBeenCalledTimes(1);
 
     expect(mockReplace).toHaveBeenCalledWith(
       'http://test.jest/api/v1.0/logout/',

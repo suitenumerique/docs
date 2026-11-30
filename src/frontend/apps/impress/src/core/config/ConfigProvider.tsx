@@ -1,7 +1,7 @@
 import { Loader } from '@gouvfr-lasuite/ui-components';
 import Head from 'next/head';
 import Script from 'next/script';
-import { PropsWithChildren, useEffect, useRef } from 'react';
+import { PropsWithChildren, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Box } from '@/components';
@@ -28,6 +28,8 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
   const { AnalyticsProvider } = useAnalytics();
   const { i18n } = useTranslation();
   const languageSynchronized = useRef(false);
+  const analyticsRegistering = useRef(false);
+  const [isAnalyticsReady, setIsAnalyticsReady] = useState(false);
   const favicon = conf?.theme_customization?.favicon;
 
   useEffect(() => {
@@ -77,17 +79,37 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
     void sweepLocalDocs(conf.COLLABORATION_LOCAL_DOC_RETENTION_DAYS);
   }, [conf?.COLLABORATION_LOCAL_DOC_RETENTION_DAYS]);
 
+  /**
+   * The app waits for the analytics: PostHog must be initialised on the
+   * first page to identify the user and evaluate the feature flags, and
+   * registering it later would remount the app under its provider.
+   */
+  const isConfLoaded = !!conf;
+  const posthogKey = conf?.POSTHOG_KEY;
+  const posthogHost = conf?.POSTHOG_HOST;
   useEffect(() => {
-    if (!conf?.POSTHOG_KEY || !conf?.POSTHOG_HOST) {
+    if (!isConfLoaded || analyticsRegistering.current) {
       return;
     }
 
-    const key = conf.POSTHOG_KEY;
-    const host = conf.POSTHOG_HOST;
-    void import('@/services').then(({ PostHogAnalytic }) => {
-      new PostHogAnalytic({ key, host });
-    });
-  }, [conf?.POSTHOG_KEY, conf?.POSTHOG_HOST]);
+    analyticsRegistering.current = true;
+
+    if (!posthogKey || !posthogHost) {
+      setIsAnalyticsReady(true);
+      return;
+    }
+
+    void import('@/services')
+      .then(({ PostHogAnalytic }) => {
+        new PostHogAnalytic({ key: posthogKey, host: posthogHost });
+      })
+      .catch((error) => {
+        console.error('Failed to load PostHog', error);
+      })
+      .finally(() => {
+        setIsAnalyticsReady(true);
+      });
+  }, [isConfLoaded, posthogKey, posthogHost]);
 
   useEffect(() => {
     const frontendVersion = process.env.NEXT_PUBLIC_APP_VERSION;
@@ -118,7 +140,7 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
     }
   }, [conf?.RELEASE_VERSION]);
 
-  if (!conf) {
+  if (!conf || !isAnalyticsReady) {
     return (
       <Box $height="100vh" $width="100vw" $align="center" $justify="center">
         <Loader />
