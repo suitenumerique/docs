@@ -226,8 +226,6 @@
 | `frontend.envVars.FROM_CONFIGMAP.configMapKeyRef.key`  | Key within a ConfigMap when configuring env vars from a ConfigMap                                                |                            |
 | `frontend.envVars.FROM_SECRET.secretKeyRef.name`       | Name of a Secret when configuring env vars from a Secret                                                         |                            |
 | `frontend.envVars.FROM_SECRET.secretKeyRef.key`        | Key within a Secret when configuring env vars from a Secret                                                      |                            |
-| `frontend.contentSecurityPolicy.mode`                  | CSP mode (`FRONTEND_CSP_MODE`): `report-only`, `enforce` or `off`, empty for the image default, `report-only`    | `""`                       |
-| `frontend.contentSecurityPolicy.policy`                | Content-Security-Policy of the pages (`FRONTEND_CSP_POLICY`), empty sends no header                              | `""`                       |
 | `frontend.podAnnotations`                              | Annotations to add to the frontend Pod                                                                           | `{}`                       |
 | `frontend.dpAnnotations`                               | Annotations to add to the frontend Deployment                                                                    | `{}`                       |
 | `frontend.service.type`                                | frontend Service type                                                                                            | `ClusterIP`                |
