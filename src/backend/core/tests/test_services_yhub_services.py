@@ -388,6 +388,43 @@ def test_get_ydoc_unreadable_answer(mock_request):
 
 
 @patch("requests.request")
+def test_get_authors(mock_request):
+    """
+    Should return every id the activity is attributed to, read from one entry
+    per run of changes by the same author.
+    """
+    author = str(uuid4())
+    mock_request.return_value.ok = True
+    mock_request.return_value.json.return_value = {
+        "activity": [
+            {"from": 1, "to": 2, "by": author},
+            {"from": 3, "to": 4, "by": "anonymous"},
+            {"from": 5, "to": 6, "by": [author, "system"]},
+            {"from": 7, "to": 8, "by": None},
+        ]
+    }
+
+    assert YHubService().get_authors(DOCUMENT, 1, 8) == {author, "anonymous", "system"}
+    args, _kwargs = mock_request.call_args
+    assert args == (
+        "get",
+        f"http://yhub:3002/collaboration/activity/v1/docs/{DOCUMENT.id!s}"
+        "?from=1&to=8&group=true&groupByUser=true&versions=false"
+        "&groupMaxGap=9007199254740991&groupMaxDuration=9007199254740991",
+    )
+
+
+@patch("requests.request")
+def test_get_authors_unreadable_answer(mock_request):
+    """An answer without an activity should raise, never look authorless."""
+    mock_request.return_value.ok = True
+    mock_request.return_value.json.return_value = {"unexpected": "payload"}
+
+    with pytest.raises(APIError):
+        YHubService().get_authors(DOCUMENT, 1, 8)
+
+
+@patch("requests.request")
 def test_request_error_reports_what_yhub_said(mock_request):
     """The message yhub puts in its json error should travel with the status."""
     mock_request.return_value.ok = False

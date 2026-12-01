@@ -10,6 +10,7 @@ from core.models import Document, RoleChoices, get_trashbin_cutoff
 
 ACTION_FOR_METHOD_TO_PERMISSION = {
     "abilities": {"GET": "retrieve"},
+    "authors": {"GET": "versions_list"},
     "children": {"GET": "children_list", "POST": "children_create"},
 }
 
