@@ -514,6 +514,31 @@ def test_process_reconciliation_updates_accesses(
     assert "Your accounts have been merged" in email_content
 
 
+def test_process_reconciliation_without_notification(
+    user_reconciliation_users_and_docs, django_capture_on_commit_callbacks
+):
+    """Processed with notify=False, a reconciliation should merge without email."""
+    user_1, user_2, _userdocs_u1, _userdocs_u2 = user_reconciliation_users_and_docs
+    rec = models.UserReconciliation.objects.create(
+        active_email=user_1.email,
+        inactive_email=user_2.email,
+        active_user=user_1,
+        inactive_user=user_2,
+        active_email_checked=True,
+        inactive_email_checked=True,
+        status="ready",
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        rec.process_reconciliation_request(notify=False)
+
+    rec.refresh_from_db()
+    assert rec.status == "done"
+    assert models.DocumentAccess.objects.filter(user=user_2).count() == 0
+    # pylint: disable-next=no-member
+    assert len(mail.outbox) == 0
+
+
 def test_process_reconciliation_updates_linktraces(
     user_reconciliation_users_and_docs,
 ):
