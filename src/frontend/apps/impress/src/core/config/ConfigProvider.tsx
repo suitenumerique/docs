@@ -1,7 +1,7 @@
 import { Loader } from '@gouvfr-lasuite/ui-components';
 import Head from 'next/head';
 import Script from 'next/script';
-import { PropsWithChildren, useEffect, useRef, useState } from 'react';
+import { PropsWithChildren, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Box } from '@/components';
@@ -12,7 +12,11 @@ import {
   useCustomTranslations,
   useSynchronizedLanguage,
 } from '@/features/language';
-import { useAnalytics } from '@/libs';
+import { useAnalytics, useRegisterAnalytics } from '@/libs';
+import {
+  loadPostHog,
+  setPostHogCapturePageview,
+} from '@/services/Posthog/loadPostHog';
 import { useSentryStore } from '@/stores/useSentryStore';
 import { isFrontendBehindBackend } from '@/utils/version';
 
@@ -28,8 +32,6 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
   const { AnalyticsProvider } = useAnalytics();
   const { i18n } = useTranslation();
   const languageSynchronized = useRef(false);
-  const analyticsRegistering = useRef(false);
-  const [isAnalyticsReady, setIsAnalyticsReady] = useState(false);
   const favicon = conf?.theme_customization?.favicon;
 
   useEffect(() => {
@@ -79,42 +81,24 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
     void sweepLocalDocs(conf.COLLABORATION_LOCAL_DOC_RETENTION_DAYS);
   }, [conf?.COLLABORATION_LOCAL_DOC_RETENTION_DAYS]);
 
-  /**
-   * The app waits for the analytics: PostHog must be initialised on the
-   * first page to identify the user and evaluate the feature flags, and
-   * registering it later would remount the app under its provider.
-   */
-  const isConfLoaded = !!conf;
+  useEffect(() => {
+    setPostHogCapturePageview(conf?.POSTHOG_CAPTURE_PAGEVIEW);
+  }, [conf?.POSTHOG_CAPTURE_PAGEVIEW]);
+
   const posthogKey = conf?.POSTHOG_KEY;
   const posthogHost = conf?.POSTHOG_HOST;
-  const posthogCapturePageview = conf?.POSTHOG_CAPTURE_PAGEVIEW;
-  useEffect(() => {
-    if (!isConfLoaded || analyticsRegistering.current) {
-      return;
-    }
-
-    analyticsRegistering.current = true;
-
-    if (!posthogKey || !posthogHost) {
-      setIsAnalyticsReady(true);
-      return;
-    }
-
-    void import('@/services')
-      .then(({ PostHogAnalytic }) => {
-        new PostHogAnalytic({
-          key: posthogKey,
-          host: posthogHost,
-          capturePageview: posthogCapturePageview,
-        });
-      })
-      .catch((error) => {
-        console.error('Failed to load PostHog', error);
-      })
-      .finally(() => {
-        setIsAnalyticsReady(true);
-      });
-  }, [isConfLoaded, posthogKey, posthogHost, posthogCapturePageview]);
+  const loadAnalytics = useMemo(
+    () =>
+      posthogKey && posthogHost
+        ? (signal: AbortSignal) =>
+            loadPostHog({ key: posthogKey, host: posthogHost }, signal)
+        : undefined,
+    [posthogKey, posthogHost],
+  );
+  const isAnalyticsReady = useRegisterAnalytics({
+    isConfLoaded: !!conf,
+    load: loadAnalytics,
+  });
 
   useEffect(() => {
     const frontendVersion = process.env.NEXT_PUBLIC_APP_VERSION;

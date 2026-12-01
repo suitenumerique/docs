@@ -1,1 +1,1 @@
-export * from './PosthogAnalytic';
+export * from './Posthog/PosthogAnalytic';

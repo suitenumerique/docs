@@ -8,7 +8,7 @@ import { APIError, errorCauses, fetchAPI } from '@/api';
 import type { Theme } from '@/cunningham/';
 import type { FooterType } from '@/features/footer';
 import { HeaderType } from '@/features/left-panel/types';
-import type { PostHogConf } from '@/services/PosthogAnalytic';
+import type { PostHogConf } from '@/services/Posthog/PosthogAnalytic';
 
 type Imagetype = React.ComponentProps<typeof Image>;
 

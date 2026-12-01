@@ -1,4 +1,12 @@
-import { JSX, PropsWithChildren, ReactNode, useSyncExternalStore } from 'react';
+import {
+  JSX,
+  PropsWithChildren,
+  ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 type AnalyticEventClick = {
   eventName: 'click';
@@ -156,4 +164,68 @@ export const useAnalytics = () => {
     isFeatureFlagActivated,
     trackEvent,
   };
+};
+
+/**
+ * Past this delay the app renders without the analytics, so a stalled
+ * download cannot hide the app.
+ */
+export const ANALYTICS_LOADING_TIMEOUT_MS = 3000;
+
+/**
+ * Loads and registers an analytic. Once the signal is aborted, the app has
+ * rendered without it: registering it then would remount the app under its
+ * provider.
+ */
+export type AnalyticsLoader = (signal: AbortSignal) => Promise<void>;
+
+interface RegisterAnalyticsProps {
+  isConfLoaded: boolean;
+  /** Undefined while there is nothing to load */
+  load?: AnalyticsLoader;
+}
+
+/**
+ * The app waits for its analytics: they must identify the user and evaluate
+ * the feature flags from the first page.
+ *
+ * @returns true once the app can render
+ */
+export const useRegisterAnalytics = ({
+  isConfLoaded,
+  load,
+}: RegisterAnalyticsProps) => {
+  const [isAnalyticsReady, setIsAnalyticsReady] = useState(false);
+  const isLoading = useRef(false);
+
+  useEffect(() => {
+    if (!isConfLoaded || isLoading.current) {
+      return;
+    }
+
+    // Not latched: a refreshed config can still bring an analytic
+    if (!load) {
+      setIsAnalyticsReady(true);
+      return;
+    }
+
+    isLoading.current = true;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+      setIsAnalyticsReady(true);
+    }, ANALYTICS_LOADING_TIMEOUT_MS);
+
+    void load(controller.signal)
+      .catch((error) => {
+        console.error('Failed to load the analytics', error);
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        setIsAnalyticsReady(true);
+      });
+  }, [isConfLoaded, load]);
+
+  return isAnalyticsReady;
 };
