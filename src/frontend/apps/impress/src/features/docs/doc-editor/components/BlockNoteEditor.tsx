@@ -1,13 +1,15 @@
 import { syntaxHighlighter } from '@blocknote/code-block';
 import {
   BlockNoteSchema,
+  type ExtensionFactoryInstance,
+  type UserStore,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   withPageBreak,
 } from '@blocknote/core';
 import { CommentsExtension } from '@blocknote/core/comments';
 import * as localesBN from '@blocknote/core/locales';
-import { YVersioningExtension, withCollaboration } from '@blocknote/core/y';
+import { withCollaboration } from '@blocknote/core/y';
 import {
   createReactDiagramBlockSpec,
   locales as diagramLocales,
@@ -38,7 +40,6 @@ import { useTranslation } from 'react-i18next';
 
 import { Box } from '@/components';
 import { useConfig } from '@/core';
-import { collaborationHttpTarget } from '@/core/config/hooks/useCollaborationUrl';
 import { useCunninghamTheme } from '@/cunningham';
 import {
   DocsCommentsStyle,
@@ -49,15 +50,16 @@ import {
 } from '@/docs/doc-comments';
 import { DocsFindReplaceStyle } from '@/docs/doc-find-replace/styles';
 import { type Doc } from '@/docs/doc-management/types';
-import { useDocUserStore, userColorsForId } from '@/docs/doc-share';
 import { avatarUrlFromName, useAuth } from '@/features/auth';
-import { userColorForeground } from '@/features/auth/userColors';
+import {
+  userColorForeground,
+  userColorsForId,
+} from '@/features/auth/userColors';
 import { useRightPanelStore } from '@/features/right-panel/stores/useRightPanelStore';
 import { useAnalytics } from '@/libs/Analytics';
 
 import { authorOnlyAttribution } from '../authorOnlyAttribution';
 import { AI_FEATURE_FLAG, DEFAULT_LOCALE } from '../conf';
-import { createDocsVersionStorage } from '../createDocsVersionStorage';
 import {
   useHeadings,
   useScrollToBlockAnchor,
@@ -66,7 +68,6 @@ import {
   useUploadStatus,
 } from '../hook';
 import { useEditorStore } from '../stores';
-import { useVersioningSidebarStore } from '../stores/useVersioningSidebarStore';
 import { DocsEditorStyle } from '../styles';
 import { type DocsBlockNoteEditor } from '../types';
 import { sanitizeColor } from '../utils';
@@ -75,8 +76,6 @@ import BlockNoteAI from './AI';
 import { BlockNoteSuggestionMenu } from './BlockNoteSuggestionMenu';
 import { BlockNoteToolbar } from './BlockNoteToolBar/BlockNoteToolbar';
 import { DocsSideMenu } from './DocsSideMenu/DocsSideMenu';
-import { VersioningComponentsProvider } from './VersioningComponentsProvider';
-import { VersioningSidebarPanel } from './VersioningSidebarPanel';
 import { commentEditorSchema } from './commentEditorSchema';
 import {
   CalloutBlock,
@@ -100,7 +99,6 @@ import XLMultiColumn from './xl-multi-column';
 
 const localesBNMultiColumn = XLMultiColumn?.locales;
 const withMultiColumn = XLMultiColumn?.withMultiColumn;
-const MIN_VERSION_GRANULARITY_MS = 5 * 60_000;
 
 const baseBlockNoteSchema = withPageBreak(
   BlockNoteSchema.create({
@@ -150,10 +148,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
   const refEditorContainer = useRef<HTMLDivElement>(null);
 
   const { i18n, t } = useTranslation();
-  const {
-    isOpen: isVersioningSidebarOpen,
-    setIsOpen: setIsVersioningSidebarOpen,
-  } = useVersioningSidebarStore();
   const langLocalesBN =
     !i18n.resolvedLanguage || !(i18n.resolvedLanguage in localesBN)
       ? DEFAULT_LOCALE
@@ -184,10 +178,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
     doc.abilities?.ai_proxy
   );
   const aiExtension = useAI?.(doc.id, aiBlockNoteAllowed);
-  const versionGranularityMs = Math.max(
-    conf?.COLLABORATION_VERSION_GRANULARITY_MS ?? MIN_VERSION_GRANULARITY_MS,
-    MIN_VERSION_GRANULARITY_MS,
-  );
 
   const collabName = user?.full_name || user?.email;
   const cursorName =
@@ -205,8 +195,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
     canSeeComment,
     user,
   );
-  // Resolve author ids stored in the document (versioning, suggestions) to users.
-  const docUserStore = useDocUserStore(doc.id);
 
   // Comment sidebar
   const { threadsSidebarTarget, filter: threadsSidebarFilter } =
@@ -224,32 +212,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
     }
   }, [canSeeComment, collabName, themeTokens?.font?.families?.base, user?.id]);
 
-  const collabTarget = useMemo(() => {
-    if (!provider.serverUrl) {
-      return undefined;
-    }
-    return collaborationHttpTarget(provider.serverUrl);
-  }, [provider.serverUrl]);
-
-  const versioningExtension = useMemo(() => {
-    if (!collabTarget) {
-      return undefined;
-    }
-    const storage = createDocsVersionStorage({
-      target: collabTarget,
-      docId: doc.id,
-      fragment: provider.doc.get('document-store'),
-      activityParams: {
-        group: true,
-        groupByUser: false,
-        groupMaxGap: versionGranularityMs,
-        groupMaxDuration: versionGranularityMs,
-        limit: 50,
-      },
-    });
-    return YVersioningExtension({ storage });
-  }, [collabTarget, doc.id, provider.doc, versionGranularityMs]);
-
   const editor: DocsBlockNoteEditor = useCreateBlockNote(
     withCollaboration({
       collaboration: {
@@ -260,7 +222,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
           name: cursorName,
           color: userColorsForId(user?.id ?? 'anonymous').color,
         },
-        resolveUsers: docUserStore,
         /**
          * We render the cursor with a custom element to:
          * - fix rendering issue with the default cursor
@@ -307,9 +268,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
       },
       dictionary: {
         ...localesBN[langLocalesBN as keyof typeof localesBN],
-        suggestion_changes: authorOnlyAttribution(
-          localesBN[langLocalesBN as keyof typeof localesBN].suggestion_changes,
-        ),
         math: mathLocales[langLocalesBNMathDiagram as keyof typeof mathLocales],
         diagram:
           diagramLocales[
@@ -366,7 +324,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
         // Highlights the source of code blocks and of the math / diagram
         // blocks' editable LaTeX / Mermaid popups.
         syntaxHighlighter,
-        ...(versioningExtension ? [versioningExtension] : []),
         CommentsExtension({
           threadStore,
           resolveUsers,
@@ -401,7 +358,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
     [
       aiExtension,
       cursorName,
-      docUserStore,
       langLocalesBN,
       langLocalesBNMultiColumn,
       langLocalesBNAI,
@@ -410,7 +366,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
       uploadFile,
       threadStore,
       resolveUsers,
-      versioningExtension,
     ],
   );
 
@@ -433,11 +388,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
   }, [setEditor, editor]);
 
   return (
-    <Box
-      ref={refEditorContainer}
-      $height="100%"
-      style={{ position: 'relative' }}
-    >
+    <Box ref={refEditorContainer} $height="100%">
       <DocsEditorStyle />
       <DocsCommentsStyle
         canSeeComment={canSeeComment}
@@ -474,34 +425,38 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
             />,
             threadsSidebarTarget,
           )}
-        {isVersioningSidebarOpen && (
-          <VersioningComponentsProvider>
-            <VersioningSidebarPanel
-              key={doc.id}
-              onClose={() => setIsVersioningSidebarOpen(false)}
-            />
-          </VersioningComponentsProvider>
-        )}
       </BlockNoteView>
     </Box>
   );
 };
 
-interface BlockNoteReaderProps {
+interface UseBlockNoteReaderProps {
   docId: Doc['id'];
   initialContent: Y.Node;
-  isMainEditor?: boolean;
+  /** Resolves the author ids of the attributions shown by the reader. */
+  resolveUsers?: UserStore;
+  extensions?: ExtensionFactoryInstance[];
 }
 
-export const BlockNoteReader = ({
+/**
+ * A read-only editor on a Yjs fragment, without any provider: a document the
+ * user may only read, or a past version of it.
+ */
+export const useBlockNoteReader = ({
   docId,
   initialContent,
-  isMainEditor = true,
-}: BlockNoteReaderProps) => {
+  resolveUsers,
+  extensions,
+}: UseBlockNoteReaderProps) => {
   const { user } = useAuth();
-  const { setEditor } = useEditorStore();
+  const { i18n } = useTranslation();
   const { threadStore } = useComments(docId, false, user);
-  const editor = useCreateBlockNote(
+  const langLocalesBN =
+    !i18n.resolvedLanguage || !(i18n.resolvedLanguage in localesBN)
+      ? DEFAULT_LOCALE
+      : i18n.resolvedLanguage;
+
+  return useCreateBlockNote(
     withCollaboration({
       collaboration: {
         fragment: initialContent,
@@ -511,6 +466,13 @@ export const BlockNoteReader = ({
           color: '',
         },
         provider: undefined,
+        resolveUsers,
+      },
+      dictionary: {
+        ...localesBN[langLocalesBN as keyof typeof localesBN],
+        suggestion_changes: authorOnlyAttribution(
+          localesBN[langLocalesBN as keyof typeof localesBN].suggestion_changes,
+        ),
       },
       setIdAttribute: true,
       schema: blockNoteSchema,
@@ -522,10 +484,23 @@ export const BlockNoteReader = ({
             return Promise.resolve([]);
           },
         }),
+        ...(extensions ?? []),
       ],
     }),
-    [initialContent, threadStore],
+    [initialContent, threadStore, resolveUsers, extensions, langLocalesBN],
   );
+};
+
+interface BlockNoteReaderViewProps {
+  editor: DocsBlockNoteEditor;
+  isMainEditor?: boolean;
+}
+
+export const BlockNoteReaderView = ({
+  editor,
+  isMainEditor = true,
+}: BlockNoteReaderViewProps) => {
+  const { setEditor } = useEditorStore();
 
   useEffect(() => {
     if (!isMainEditor) {
@@ -535,9 +510,6 @@ export const BlockNoteReader = ({
     setEditor(editor);
 
     return () => {
-      if (!isMainEditor) {
-        return;
-      }
       setEditor(undefined);
     };
   }, [setEditor, editor, isMainEditor]);
@@ -563,4 +535,18 @@ export const BlockNoteReader = ({
       </BlockNoteView>
     </Box>
   );
+};
+
+interface BlockNoteReaderProps {
+  docId: Doc['id'];
+  initialContent: Y.Node;
+}
+
+export const BlockNoteReader = ({
+  docId,
+  initialContent,
+}: BlockNoteReaderProps) => {
+  const editor = useBlockNoteReader({ docId, initialContent });
+
+  return <BlockNoteReaderView editor={editor} />;
 };
