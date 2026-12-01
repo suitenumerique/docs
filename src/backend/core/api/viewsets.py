@@ -20,7 +20,7 @@ from django.core.validators import URLValidator
 from django.db import DatabaseError, connection, transaction
 from django.db import models as db
 from django.db.models.expressions import RawSQL
-from django.db.models.functions import Greatest, Left, Length
+from django.db.models.functions import Greatest
 from django.http import Http404, StreamingHttpResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -74,7 +74,14 @@ from core.services.search_indexers import (
     get_document_indexer,
     get_visited_document_ids_of,
 )
-from core.services.yhub_services import YHubError, YHubService
+from core.services.yhub_services import (
+    MAX_SAFE_INTEGER,
+    YHubError,
+    YHubService,
+)
+from core.services.yhub_services import (
+    ServiceUnavailableError as YHubServiceUnavailableError,
+)
 from core.tasks.access import reset_service_connections_on_commit
 from core.tasks.documents import sync_service_restorations_in_cascade
 from core.tasks.mail import send_ask_for_access_mail, send_mention_notification_mail
@@ -757,6 +764,71 @@ class DocumentViewSet(
         document = self.get_object()
         serializer = self.get_serializer(document)
         return drf.response.Response(serializer.data)
+
+    @drf.decorators.action(detail=True, methods=["get"], url_path="authors")
+    def authors(self, request, *args, **kwargs):
+        """
+        Return the users who edited the document between two moments (`from`
+        and `to`, unix milliseconds): the authors of one page of its history.
+
+        They are read from the history itself, on the collaboration server: not
+        all of them are members (link-reach editors edit too), and an access or
+        a link trace says nothing of having edited. Like the history, the window
+        starts no earlier than the access of the user: the authors of what came
+        before are not theirs to know.
+        """
+        document = self.get_object()
+
+        bounds = {}
+        for bound in ("from", "to"):
+            try:
+                bounds[bound] = int(request.query_params[bound])
+            except KeyError, ValueError:
+                bounds[bound] = -1
+            # yhub refuses a timestamp beyond what javascript counts exactly
+            if not 0 <= bounds[bound] <= MAX_SAFE_INTEGER:
+                raise drf.exceptions.ValidationError(
+                    {bound: ["A timestamp in milliseconds is required."]}
+                )
+
+        # `versions_list` implies an access: the history starts at the oldest one
+        access = document.get_first_access(request.user)
+        history_start = int(access.created_at.timestamp() * 1000)
+        from_ms = max(bounds["from"], history_start)
+        if from_ms > bounds["to"]:
+            return drf.response.Response([])
+
+        try:
+            author_ids = YHubService().get_authors(document, from_ms, bounds["to"])
+        except YHubError as err:
+            logger.error(
+                "could not fetch the authors of document %s with error: %s",
+                document.id,
+                err,
+            )
+            exception = drf.exceptions.APIException(
+                "Failed to fetch the document authors"
+            )
+            # an unreachable or saturated server is worth retrying, unlike a bug
+            if isinstance(err, YHubServiceUnavailableError) or (
+                getattr(err, "status_code", None) == 503
+            ):
+                exception.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            raise exception from err
+
+        user_ids = set()
+        for author_id in author_ids:
+            # `anonymous` and `system` are no users
+            try:
+                user_ids.add(uuid.UUID(author_id))
+            except ValueError:
+                continue
+
+        users = models.User.objects.filter(id__in=user_ids).order_by("id")
+
+        return drf.response.Response(
+            serializers.UserLightSerializer(users, many=True).data
+        )
 
     def _apply_uploaded_file_conversion(self, serializer):
         """
@@ -2985,18 +3057,7 @@ class DocumentAccessViewSet(
     def get_user_access(self, request, *args, **kwargs):
         """Retrieve the access related to the current user and return it."""
 
-        document = self.document
-        user = request.user
-        access = (
-            self.get_queryset()
-            .filter(
-                db.Q(user=user) | db.Q(team__in=user.teams),
-                document__path=Left(db.Value(document.path), Length("document__path")),
-                document__ancestors_deleted_at__isnull=True,
-            )
-            .order_by("created_at")
-            .first()
-        )
+        access = self.document.get_first_access(request.user, self.get_queryset())
 
         if not access:
             raise drf.exceptions.PermissionDenied()
