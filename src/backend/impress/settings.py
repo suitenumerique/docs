@@ -1219,9 +1219,26 @@ class Base(Configuration):
             },
         },
     }
-    # Personal data, which the access logs already hold
-    DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
     DJANGO_STRUCTLOG_CELERY_ENABLED = True
+    # Off by default: the IP address is personal data, which the access logs
+    # already hold. When on, django-ipware finds it with the two settings below.
+    DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = values.BooleanValue(
+        default=False,
+        environ_name="DJANGO_STRUCTLOG_IP_LOGGING_ENABLED",
+        environ_prefix=None,
+    )
+    # Unlike NUM_PROXIES, django-ipware only counts the proxies listed in
+    # X-Forwarded-For, not the last one (REMOTE_ADDR): behind a single proxy that
+    # writes the client address there, it is 0. Unset, it takes the left-most
+    # address, which the client chooses.
+    IPWARE_META_PROXY_COUNT = values.PositiveIntegerValue(
+        default=None, environ_name="IPWARE_META_PROXY_COUNT", environ_prefix=None
+    )
+    # When False, the addresses a client prepends to X-Forwarded-For are skipped
+    # instead of making the whole header refused
+    IPWARE_STRICT = values.BooleanValue(
+        default=True, environ_name="IPWARE_STRICT", environ_prefix=None
+    )
 
     MALWARE_DETECTION = {
         "BACKEND": values.Value(

@@ -146,6 +146,40 @@ def test_logging_request_user_from_session(console_logs):
     assert console_logs[-1]["user_id"] == str(user.pk)
 
 
+def test_logging_request_ip_disabled_by_default(client, console_logs):
+    """The IP address of a request should not be logged by default."""
+    client.get("/api/v1.0/unknown/", REMOTE_ADDR="203.0.113.7")
+
+    assert all("ip" not in line for line in console_logs)
+
+
+def test_logging_request_ip_enabled(client, console_logs, settings):
+    """The IP address of a request should be logged when enabled."""
+    settings.DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = True
+
+    client.get("/api/v1.0/unknown/", REMOTE_ADDR="203.0.113.7")
+
+    assert [line["ip"] for line in console_logs] == ["203.0.113.7", "203.0.113.7"]
+
+
+def test_logging_request_ip_behind_proxy(client, console_logs, settings):
+    """
+    Behind a proxy writing the client address in X-Forwarded-For, the logged IP
+    should be that address, whatever the client put in front of it.
+    """
+    settings.DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = True
+    settings.IPWARE_META_PROXY_COUNT = 0
+    settings.IPWARE_STRICT = False
+
+    client.get(
+        "/api/v1.0/unknown/",
+        REMOTE_ADDR="10.42.3.4",
+        HTTP_X_FORWARDED_FOR="198.51.100.66, 192.0.2.9, 203.0.113.7",
+    )
+
+    assert [line["ip"] for line in console_logs] == ["203.0.113.7", "203.0.113.7"]
+
+
 def test_logging_request_api_error_anonymous(console_logs):
     """A request refused for lack of authentication should be logged with its error code."""
     APIClient().get("/api/v1.0/users/me/")

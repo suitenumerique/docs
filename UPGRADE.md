@@ -24,6 +24,9 @@ the following command inside your docker container:
   `user_id` and the `duration_ms`; the tasks that a request sends keep its
   `request_id`. They replace the `request.summary` and `django.request` logs,
   so `LOGGING_LEVEL_REQUEST_SUMMARY` is no longer read.
+  The client IP address is only logged with
+  `DJANGO_STRUCTLOG_IP_LOGGING_ENABLED`: see `IPWARE_META_PROXY_COUNT` behind
+  a proxy.
 
 ## [6.1.1] - 2026-11-24
 
