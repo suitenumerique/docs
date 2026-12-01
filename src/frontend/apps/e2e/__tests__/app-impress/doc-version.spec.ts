@@ -1,96 +1,192 @@
-import { expect, test } from '@playwright/test';
+import { Locator, expect, test } from '@playwright/test';
 
 import {
   createDoc,
+  getOtherBrowserName,
   goToGridDoc,
   mockedDocument,
   overrideConfig,
   verifyDocName,
 } from './utils-common';
-import { openSuggestionMenu, writeInEditor } from './utils-editor';
+import { writeInEditor } from './utils-editor';
+import { connectOtherUserToDoc, updateShareLink } from './utils-share';
 
 const COLLABORATION_VERSION_GRANULARITY_MS = 2000;
+// The `timezoneId` of the browsers, see playwright.config.ts
+const TIME_ZONE = 'Europe/Paris';
+
+/**
+ * The date of a version as the list shows it (`02 December · 14:05`),
+ * whatever minute between `from` and `to` it was saved at.
+ */
+const versionDates = (from: number, to: number) => {
+  const format = (time: number, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: TIME_ZONE,
+      ...options,
+    }).format(time);
+  const dates = new Set<string>();
+  for (let time = from; time < to + 60_000; time += 60_000) {
+    const at = Math.min(time, to);
+    const day = format(at, { day: '2-digit' });
+    const month = format(at, { month: 'long' });
+    const hour = format(at, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    dates.add(`${day} ${month} · ${hour}`);
+  }
+  return new RegExp(`^(${[...dates].join('|')})$`);
+};
+
+/** The colour of the dot next to an author in a row of the list. */
+const authorColor = (row: Locator, author: RegExp) =>
+  row
+    .getByText(author)
+    .evaluate(
+      (name) =>
+        getComputedStyle(name.previousElementSibling as Element)
+          .backgroundColor,
+    );
 
 test.describe('Doc Version', () => {
-  test('it displays the doc versions', async ({ page, browserName }) => {
+  test('it browses, compares and restores the versions', async ({
+    page,
+    browserName,
+  }) => {
+    // Three versions apart in time, and a second browser
+    test.slow();
+
     await overrideConfig(page, {
       COLLABORATION_VERSION_GRANULARITY_MS: `${COLLABORATION_VERSION_GRANULARITY_MS}`,
     });
 
     await page.goto('/');
 
-    await createDoc(page, 'doc-version', browserName, 1);
+    const start = Date.now();
+    const [docTitle] = await createDoc(page, 'doc-version', browserName, 1);
 
-    // Initially, there is no version
+    await page.getByRole('button', { name: 'Share' }).click();
+    await updateShareLink(page, 'Connected', 'Editing');
+    await page.getByRole('button', { name: 'close' }).click();
+
+    // Three versions: mine, one of a non-member through the link, mine
+    const editor = await writeInEditor({ page, text: 'Hello World' });
+    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
+    const firstVersionAt = Date.now();
+
+    const otherBrowserName = getOtherBrowserName(browserName);
+    const { otherPage, cleanup } = await connectOtherUserToDoc({
+      otherBrowserName,
+      docUrl: page.url(),
+      docTitle,
+    });
+    await writeInEditor({ page: otherPage, text: 'Written by another user' });
+    await expect(editor.getByText('Written by another user')).toBeVisible();
+    await cleanup();
+    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
+    const secondVersionAt = Date.now();
+
+    await writeInEditor({ page, text: 'Last change' });
+    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
+
     await page.getByLabel('Open the document options').click();
     await page.getByRole('menuitem', { name: 'History' }).click();
-    await expect(page.getByText('History', { exact: true })).toBeVisible();
 
     const modal = page.getByRole('dialog', { name: 'Version history' });
-    const panel = modal.getByLabel('Version list');
+    const rows = modal.getByLabel('Version list').getByRole('listitem');
+    const versionButton = (index: number) =>
+      rows
+        .nth(index)
+        .getByRole('button', { name: /^Show the (current )?version/ });
+    await expect(rows).toHaveCount(3);
 
-    await modal.getByRole('button', { name: 'close' }).click();
+    // The keyboard hint shows briefly, the arrows browse at once
+    const hint = modal.getByText('Use ↑ and ↓ to browse versions');
+    await expect(hint).toBeVisible();
+    await expect(versionButton(0)).toBeFocused();
+    await expect(hint).toBeHidden();
 
-    await writeInEditor({ page, text: 'Hello World' });
+    // The dates and the authors of each version
+    const me = new RegExp(`${process.env.FIRST_NAME} ${browserName}`, 'i');
+    const other = new RegExp(
+      `${process.env.FIRST_NAME} ${otherBrowserName}`,
+      'i',
+    );
+    await expect(rows.nth(0).getByText('Current')).toBeVisible();
+    await expect(rows.nth(0).getByText(me)).toBeVisible();
+    await expect(
+      rows.nth(1).getByText(versionDates(firstVersionAt, secondVersionAt)),
+    ).toBeVisible();
+    await expect(rows.nth(1).getByText(other)).toBeVisible();
+    await expect(rows.nth(1).getByText(me)).toHaveCount(0);
+    await expect(
+      rows.nth(2).getByText(versionDates(start, firstVersionAt)),
+    ).toBeVisible();
+    await expect(rows.nth(2).getByText(me)).toBeVisible();
 
-    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
+    // The preview follows the version selected
+    await expect(modal.getByText('Last change')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(versionButton(1)).toBeFocused();
+    await expect(modal.getByText('Written by another user')).toBeVisible();
+    await expect(modal.getByText('Last change')).toBeHidden();
+    await page.keyboard.press('ArrowDown');
+    await expect(modal.getByText('Hello World')).toBeVisible();
+    await expect(modal.getByText('Written by another user')).toBeHidden();
+    await page.keyboard.press('ArrowUp');
+    await expect(modal.getByText('Written by another user')).toBeVisible();
 
-    // Write more
-    await writeInEditor({ page, text: 'It will create a version' });
+    // Only what a version changed is highlighted, in the colour of its author
+    const showChanges = modal.getByRole('button', { name: 'Show changes' });
+    await showChanges.click();
+    await expect(showChanges).toHaveAttribute('aria-pressed', 'true');
+    const insertions = modal.getByRole('insertion');
+    const otherColor = await authorColor(rows.nth(1), other);
+    await expect(
+      insertions.filter({ hasText: 'Written by another user' }).first(),
+    ).toHaveCSS('color', otherColor);
+    await expect(insertions.filter({ hasText: 'Hello World' })).toHaveCount(0);
 
-    const { suggestionMenu } = await openSuggestionMenu({ page });
-    await suggestionMenu.getByText('Add a callout block').click();
+    await versionButton(2).click();
+    const myColor = await authorColor(rows.nth(2), me);
+    expect(myColor).not.toBe(otherColor);
+    await expect(
+      insertions.filter({ hasText: 'Hello World' }).first(),
+    ).toHaveCSS('color', myColor);
 
-    const calloutBlock = page
-      .locator('div[data-content-type="callout"]')
-      .first();
+    await showChanges.click();
+    await expect(insertions).toHaveCount(0);
 
-    await expect(calloutBlock).toBeVisible();
+    // Restore the first version
+    await rows
+      .nth(2)
+      .getByRole('button', { name: /Open the options of the version/ })
+      .click();
+    await page.getByRole('menuitem', { name: 'Restore this version' }).click();
+    const confirmation = page.getByRole('dialog', {
+      name: 'Restore this version?',
+    });
+    await expect(
+      confirmation.getByText(
+        'Your current version will be saved in the history before restoring.',
+      ),
+    ).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Restore' }).click();
+    await expect(modal).toBeHidden();
 
-    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
+    await expect(editor.getByText('Hello World')).toBeVisible();
+    await expect(editor.getByText('Written by another user')).toBeHidden();
+    await expect(editor.getByText('Last change')).toBeHidden();
 
-    // Write more
-    await writeInEditor({ page, text: 'It will create a second version' });
-
-    await page.waitForTimeout(COLLABORATION_VERSION_GRANULARITY_MS + 10);
-
+    // The state before the restore stays in the history
     await page.getByLabel('Open the document options').click();
     await page.getByRole('menuitem', { name: 'History' }).click();
-
-    await expect(panel).toBeVisible();
-    await expect(page.getByText('History', { exact: true })).toBeVisible();
-    await expect(page.getByRole('status')).toBeHidden();
-    const items = panel.locator('.version-item');
-    await expect(items).toHaveCount(3);
-    await items.nth(2).click();
-
-    await expect(modal.getByText('Hello World')).toBeVisible();
-    await expect(modal.getByText('It will create a version')).toBeHidden();
-    await expect(
-      modal.locator('div[data-content-type="callout"]').first(),
-    ).toBeHidden();
-
-    await items.nth(1).click();
-
-    await expect(modal.getByText('Hello World')).toBeVisible();
-    await expect(modal.getByText('It will create a version')).toBeVisible();
-    await expect(
-      modal.locator('div[data-content-type="callout"]').first(),
-    ).toBeVisible();
-    await expect(
-      modal.getByText('It will create a second version'),
-    ).toBeHidden();
-
-    await items.nth(0).click();
-
-    await expect(modal.getByText('Hello World')).toBeVisible();
-    await expect(modal.getByText('It will create a version')).toBeVisible();
-    await expect(
-      modal.locator('div[data-content-type="callout"]').first(),
-    ).toBeVisible();
-    await expect(
-      modal.getByText('It will create a second version'),
-    ).toBeVisible();
+    await expect(rows).toHaveCount(4);
+    await expect(modal.getByText('Last change')).toBeHidden();
+    await versionButton(1).click();
+    await expect(modal.getByText('Last change')).toBeVisible();
   });
 
   test('it does not display the doc versions if not allowed', async ({
@@ -113,7 +209,10 @@ test.describe('Doc Version', () => {
     await expect(page.getByRole('menuitem', { name: 'History' })).toBeHidden();
   });
 
-  test('it restores the doc version', async ({ page, browserName }) => {
+  test('it restores a version without its comments', async ({
+    page,
+    browserName,
+  }) => {
     await overrideConfig(page, {
       COLLABORATION_VERSION_GRANULARITY_MS: `${COLLABORATION_VERSION_GRANULARITY_MS}`,
     });
@@ -158,14 +257,22 @@ test.describe('Doc Version', () => {
 
     await expect(modal.getByText('World')).toBeHidden();
 
-    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await panel
+      .getByRole('listitem')
+      .nth(2)
+      .getByRole('button', { name: /Open the options of the version/ })
+      .click();
+    await page.getByRole('menuitem', { name: 'Restore this version' }).click();
+
+    const confirmation = page.getByRole('dialog', {
+      name: 'Restore this version?',
+    });
     await expect(
-      page.getByText(
-        "The current document will be replaced, but you'll still find it in the version history.",
+      confirmation.getByText(
+        'Your current version will be saved in the history before restoring.',
       ),
     ).toBeVisible();
-
-    await page.getByLabel('Restore', { exact: true }).click();
+    await confirmation.getByRole('button', { name: 'Restore' }).click();
 
     const mainEditor = page.getByLabel('Document editor');
 

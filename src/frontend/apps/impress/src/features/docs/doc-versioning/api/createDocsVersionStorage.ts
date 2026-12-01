@@ -4,6 +4,7 @@ import {
   type VersionStorage,
 } from '@blocknote/core/extensions';
 import { collectFragmentIds } from '@blocknote/core/y';
+import { QueryClient, QueryKey } from '@tanstack/react-query';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 
@@ -14,8 +15,30 @@ import {
   fetchCollaborationAPI,
 } from '@/api';
 
+export const KEY_DOC_VERSION = 'doc-version';
+
 const TIMEOUT_MS = 30_000;
 const DEFAULT_LIMIT = 50;
+/**
+ * How long a version must stay selected before it is fetched: browsing with
+ * the arrow keys only fetches the version the user stops on.
+ */
+const SETTLE_DELAY_MS = 200;
+
+/** Resolves after `delay`, or rejects as soon as the selection is superseded. */
+const settle = (delay: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(resolve, delay);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason as Error);
+      },
+      { once: true },
+    );
+  });
 
 /** One `activity` entry, as the collaboration server answers it in json. */
 interface ActivityEntry {
@@ -27,7 +50,39 @@ interface ActivityEntry {
 }
 
 /**
- * Version history for the editor's sidebar, read from the collaboration server.
+ * Authors whose changes are never grouped with others: `system` is what the
+ * imported past of a legacy document is attributed to, one entry per save the
+ * former backend made, which must stay one version each.
+ */
+const UNGROUPED_AUTHORS = ['system'];
+
+/** Version ids are `{from}-{to}`, the bounds of an activity entry. */
+export const parseVersionId = (id: string) => {
+  const range = /^(\d+)-(\d+)$/.exec(id);
+  const from = Number(range?.[1]);
+  const to = Number(range?.[2]);
+  if (
+    !Number.isSafeInteger(from) ||
+    !Number.isSafeInteger(to) ||
+    from > to ||
+    !Number.isSafeInteger(to + 1)
+  ) {
+    throw new Error('Invalid version timestamp');
+  }
+  return { from, to };
+};
+
+/**
+ * The id of the document just before a version: the baseline the oldest
+ * version is compared with, nothing being listed before it.
+ */
+export const getVersionIdBefore = (id: string) => {
+  const before = Math.max(0, parseVersionId(id).from - 1);
+  return `${before}-${before}`;
+};
+
+/**
+ * Version history, read from the collaboration server.
  *
  * It replaces BlockNote's `createYHubVersionStorage`, which cannot be used here:
  * its client asks for `application/x-lib0any` and offers no way to change that,
@@ -35,17 +90,28 @@ interface ActivityEntry {
  * through `fetchCollaborationAPI` instead, so only json crosses the network, with
  * the binary fields in base64, and the session cookie goes with it.
  *
- * Only continuous history, previews, comparisons and restore are exposed: without
- * `create`, `rename` and `remove`, the sidebar offers no named versions.
+ * Only continuous history, previews, comparisons and restore are exposed: no
+ * `create`, `rename` and `remove`, so no named versions.
  */
 export const createDocsVersionStorage = (options: {
   target: CollaborationTarget;
   docId: string;
+  /** The live document fragment: restored, and checked to receive the restore. */
   fragment: Y.Node;
-  /** Activity grouping and filters; `limit` is the page size. */
-  activityParams?: CollaborationQuery;
+  /** Changes closer than this become one version, never longer than this. */
+  granularityMs: number;
+  /** Keeps the versions already fetched: the past of a document never changes. */
+  queryClient: QueryClient;
+  settleDelayMs?: number;
 }): VersionStorage<Uint8Array, Y.ContentMap> => {
-  const { target, docId, fragment } = options;
+  const {
+    target,
+    docId,
+    fragment,
+    granularityMs,
+    queryClient,
+    settleDelayMs = SETTLE_DELAY_MS,
+  } = options;
   const liveDoc: unknown = fragment.doc;
   if (!(liveDoc instanceof Y.Doc)) {
     throw new Error(
@@ -122,24 +188,30 @@ export const createDocsVersionStorage = (options: {
     return { ok: true, value: fromBase64(value) };
   }
 
+  /**
+   * A read of the past, from the cache or else fetched once the selection
+   * settles. Not `fetchQuery`: a request shared by two selections would be
+   * aborted with the first one.
+   */
+  async function cached<T>(
+    key: QueryKey,
+    signal: AbortSignal,
+    load: () => Promise<VersionResult<T>>,
+  ): Promise<VersionResult<T>> {
+    const hit = queryClient.getQueryData<T>(key);
+    if (hit !== undefined) {
+      return { ok: true, value: hit };
+    }
+    await settle(settleDelayMs, signal);
+    const result = await load();
+    if (result.ok) {
+      queryClient.setQueryData(key, result.value);
+    }
+    return result;
+  }
+
   const getActivity = async (query: CollaborationQuery, signal: AbortSignal) =>
     call<{ activity: ActivityEntry[] }>('activity', { query, signal });
-
-  /** Version ids are `{from}-{to}`, the bounds of an activity entry. */
-  const parseId = (id: string) => {
-    const range = /^(\d+)-(\d+)$/.exec(id);
-    const from = Number(range?.[1]);
-    const to = Number(range?.[2]);
-    if (
-      !Number.isSafeInteger(from) ||
-      !Number.isSafeInteger(to) ||
-      from > to ||
-      !Number.isSafeInteger(to + 1)
-    ) {
-      throw new Error('Invalid version timestamp');
-    }
-    return { from, to };
-  };
 
   const toSnapshot = (entry: ActivityEntry): VersionSnapshot => ({
     id: `${entry.from}-${entry.to}`,
@@ -157,7 +229,6 @@ export const createDocsVersionStorage = (options: {
   return {
     // The newest entry is the current state: no separate local capture.
     showCurrentVersion: false,
-    historyIncludesBeginning: true,
 
     async list(signal, cursor) {
       const query: CollaborationQuery = cursor
@@ -166,37 +237,20 @@ export const createDocsVersionStorage = (options: {
             order: 'desc',
             limit: DEFAULT_LIMIT,
             customAttributions: true,
-            ...options.activityParams,
             versions: true,
+            // A version is a moment of the document, whoever edited it.
+            group: true,
+            groupByUser: false,
+            groupMaxGap: granularityMs,
+            groupMaxDuration: granularityMs,
+            groupExclude: UNGROUPED_AUTHORS.join(','),
           };
       const limit = Number(query.limit);
-      if (!Number.isSafeInteger(limit) || limit <= 0) {
-        throw new Error('Activity limit must be a positive integer');
-      }
 
-      // One extra entry tells whether there is a next page. The first page also
-      // asks for the very first change, so the list always reaches the beginning.
-      const [page, beginning] = await Promise.all([
-        getActivity({ ...query, limit: limit + 1 }, signal),
-        cursor
-          ? undefined
-          : getActivity(
-              {
-                from: 0,
-                order: 'asc',
-                limit: 1,
-                group: false,
-                versions: true,
-                customAttributions: true,
-              },
-              signal,
-            ),
-      ]);
+      // One extra entry tells whether there is a next page.
+      const page = await getActivity({ ...query, limit: limit + 1 }, signal);
       if (!page.ok) {
         return page;
-      }
-      if (beginning && !beginning.ok) {
-        return beginning;
       }
 
       const entries = page.value.activity.slice(0, limit);
@@ -213,47 +267,57 @@ export const createDocsVersionStorage = (options: {
         nextCursor = next.toString();
       }
 
-      const snapshots = entries.map(toSnapshot);
-      const first = beginning?.value.activity[0];
-      if (first) {
-        // The empty document just before the first change.
-        const before = Math.max(0, first.from - 1);
-        snapshots.push(
-          toSnapshot({ ...first, from: before, to: before, version: null }),
-        );
-      }
-
-      return { ok: true, value: { snapshots, nextCursor } };
+      return {
+        ok: true,
+        value: { snapshots: entries.map(toSnapshot), nextCursor },
+      };
     },
 
     async getContent(id, signal) {
-      const content = await binary('changeset', 'ydoc', {
-        query: { ydoc: true, to: parseId(id).to },
+      const { to } = parseVersionId(id);
+      return cached(
+        [KEY_DOC_VERSION, docId, 'content', to],
         signal,
-      });
-      return content.ok
-        ? { ok: true, value: Y.convertUpdateFormatV1ToV2(content.value) }
-        : content;
+        async () => {
+          const content = await binary('changeset', 'ydoc', {
+            query: { ydoc: true, to },
+            signal,
+          });
+          return content.ok
+            ? { ok: true, value: Y.convertUpdateFormatV1ToV2(content.value) }
+            : content;
+        },
+      );
     },
 
     async getAttributions(selection, baselineId, _capturedAt, signal) {
-      const attributions = await binary('changeset', 'attributions', {
-        query: {
-          from: parseId(baselineId).to + 1,
-          to:
-            selection.type === 'current' ? undefined : parseId(selection.id).to,
-          attributions: true,
-        },
-        signal,
-      });
-      return attributions.ok
-        ? { ok: true, value: Y.decodeContentMap(attributions.value) }
-        : attributions;
+      const from = parseVersionId(baselineId).to + 1;
+      // Up to Current, the changes go on as the document is edited
+      const to =
+        selection.type === 'current'
+          ? undefined
+          : parseVersionId(selection.id).to;
+      const load = async (): Promise<VersionResult<Y.ContentMap>> => {
+        const attributions = await binary('changeset', 'attributions', {
+          query: { from, to, attributions: true },
+          signal,
+        });
+        return attributions.ok
+          ? { ok: true, value: Y.decodeContentMap(attributions.value) }
+          : attributions;
+      };
+      return to === undefined
+        ? load()
+        : cached(
+            [KEY_DOC_VERSION, docId, 'attributions', from, to],
+            signal,
+            load,
+          );
     },
 
     async restore(id) {
       // No finite `to`: the IDs must cover the latest available editor state.
-      const from = parseId(id).to + 1;
+      const from = parseVersionId(id).to + 1;
       // changeset retains deleted descendants inside this window, but collects
       // older deleted content. Unlike gc=false, it respects the access-date ray.
       const retained = await binary('changeset', 'ydoc', {
