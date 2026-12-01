@@ -16,6 +16,23 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- To move from ProConnect to accounts, `python manage.py migrate_users_to_accounts`
+  replaces the ProConnect subs of the users by accounts subs (django-lasuite,
+  settings `OIDC_OP_USERS_IMPORT_ENDPOINT` and `OIDC_OP_URL`). Docs leaves out
+  the inactive users, and merges each user whose accounts sub is already held by
+  another user, as the "Merge into another user" admin action does but without
+  emailing the person: into that holder when it is active, which keeps the sub;
+  otherwise the inactive holder is merged into the user, which takes the sub.
+  The users logged as `email_conflict` need nothing: their first login through
+  accounts finds them by email (`OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION`)
+  and stores their accounts sub. Run it as follows:
+  1. `--dry-run` first, and read the warnings and the counts.
+  2. In the admin, merge the active users sharing an email (duplicate email
+     filter): a dry run cannot see that the second one will be an
+     `email_conflict` once accounts created the first one.
+  3. Run it without `--dry-run`, then again: a second run must only report the
+     email conflicts.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.

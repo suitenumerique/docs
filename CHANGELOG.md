@@ -13,6 +13,7 @@ and this project adheres to
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
+- ✨(backend) merge the duplicates when migrating the users to accounts #3105
 
 ### Changed
 
