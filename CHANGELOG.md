@@ -23,6 +23,7 @@ and this project adheres to
 - 🐛(frontend) keep the skeleton until a big doc is rendered #2858
 - 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
 - 🐛(frontend) hide the block menu separator on blocks without colors #3021
+- 🐛(backend) read waffle flags by their name so the cache is flushed #2975
 
 ## [v6.1.1] - 2026-11-24
 
