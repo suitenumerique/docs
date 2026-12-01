@@ -139,6 +139,13 @@ def log_request_duration(request, log_kwargs, **kwargs):  # pylint: disable=unus
     log_kwargs["duration_ms"] = round((time.monotonic() - request.started_at) * 1000)
 
 
+@receiver(structlog_signals.bind_extra_request_finished_metadata)
+@receiver(structlog_signals.bind_extra_request_failed_metadata)
+def log_request_user_agent(request, log_kwargs, **kwargs):  # pylint: disable=unused-argument
+    """Log the user agent with the end of the request, request_started being off by default."""
+    log_kwargs["user_agent"] = request.META.get("HTTP_USER_AGENT")
+
+
 def get_error_codes(data):
     """Return the codes of the DRF errors held by an API response, in order, once each."""
     if isinstance(data, ErrorDetail):

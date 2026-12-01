@@ -1,10 +1,12 @@
 """Log formatting of the backend: every log is written as a JSON line with its context."""
 
 import contextvars
+import logging
 import re
 import uuid
 
 import structlog
+from configurations import values
 
 # Not a structlog context variable: django-structlog clears those when the view
 # returns, before uvicorn has sent the response and written its access log
@@ -109,6 +111,16 @@ CONSOLE_FORMATTER = {
         structlog.dev.ConsoleRenderer(),
     ],
 }
+
+
+class LogLevelValue(values.Value):
+    """A logging level, named in the environment ("INFO") and given as its number."""
+
+    def to_python(self, value):
+        level = logging.getLevelNamesMapping().get(value.strip().upper())
+        if level is None:
+            raise ValueError(f"Cannot interpret logging level {value!r}")
+        return level
 
 
 def configure_structlog():

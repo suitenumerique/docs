@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 from core import factories
 from core.api import viewsets
-from core.logs import RequestIdMiddleware, asgi_request_id
+from core.logs import LogLevelValue, RequestIdMiddleware, asgi_request_id
 from core.tasks.mail import send_mention_notification_mail
 
 from impress.celery_app import app as celery_app
@@ -67,19 +67,12 @@ def test_logging_extra_fields(console_logs):
 
 
 def test_logging_request(client, console_logs):
-    """A request should be logged when it starts and ends."""
-    client.get("/api/v1.0/unknown/", HTTP_X_REQUEST_ID="ingress-42")
+    """A request should be logged when it ends, its start being at debug level."""
+    client.get(
+        "/api/v1.0/unknown/", HTTP_X_REQUEST_ID="ingress-42", HTTP_USER_AGENT="Firefox"
+    )
 
     assert console_logs == [
-        {
-            "event": "request_started",
-            "level": "info",
-            "logger": "django_structlog.middlewares.request",
-            "request": "GET /api/v1.0/unknown/",
-            "request_id": "ingress-42",
-            "user_agent": None,
-            "user_id": None,
-        },
         {
             "event": "request_finished",
             "level": "warning",
@@ -88,10 +81,49 @@ def test_logging_request(client, console_logs):
             "duration_ms": mock.ANY,
             "request": "GET /api/v1.0/unknown/",
             "request_id": "ingress-42",
+            "user_agent": "Firefox",
             "user_id": None,
         },
     ]
-    assert isinstance(console_logs[1]["duration_ms"], int)
+    assert isinstance(console_logs[0]["duration_ms"], int)
+
+
+def test_logging_request_started(client, console_logs, settings):
+    """The start of a request should be logged at the level set for it."""
+    settings.DJANGO_STRUCTLOG_STATUS_START_LOG_LEVEL = logging.INFO
+
+    client.get(
+        "/api/v1.0/unknown/", HTTP_X_REQUEST_ID="ingress-42", HTTP_USER_AGENT="Firefox"
+    )
+
+    assert console_logs[0] == {
+        "event": "request_started",
+        "level": "info",
+        "logger": "django_structlog.middlewares.request",
+        "request": "GET /api/v1.0/unknown/",
+        "request_id": "ingress-42",
+        "user_agent": "Firefox",
+        "user_id": None,
+    }
+    assert [line["event"] for line in console_logs] == [
+        "request_started",
+        "request_finished",
+    ]
+
+
+@pytest.mark.parametrize(
+    "name, level",
+    [("DEBUG", logging.DEBUG), ("info", logging.INFO), (" Warning ", logging.WARNING)],
+)
+def test_logging_log_level_value(name, level):
+    """A logging level should be read from the environment by its name."""
+    assert LogLevelValue(logging.DEBUG).to_python(name) == level
+
+
+def test_logging_log_level_value_unknown():
+    """An unknown logging level should be refused."""
+    with pytest.raises(ValueError, match="Cannot interpret logging level 'LOUD'"):
+        LogLevelValue(logging.DEBUG).to_python("LOUD")
 
 
 def test_logging_request_authorization_code(client, console_logs):
@@ -99,7 +131,6 @@ def test_logging_request_authorization_code(client, console_logs):
     client.get("/api/v1.0/unknown/?code=secret-code&state=abc")
 
     assert [line["request"] for line in console_logs] == [
-        "GET /api/v1.0/unknown/?code=[redacted]&state=abc",
         "GET /api/v1.0/unknown/?code=[redacted]&state=abc",
     ]
     assert "secret-code" not in str(console_logs)
@@ -121,6 +152,7 @@ def test_logging_request_user(client, console_logs):
         "request": "GET /api/v1.0/users/me/",
         "request_id": "ingress-42",
         "session_hash": mock.ANY,
+        "user_agent": None,
         "user_id": str(user.pk),
     }
 
@@ -164,7 +196,7 @@ def test_logging_request_ip_enabled(client, console_logs, settings):
 
     client.get("/api/v1.0/unknown/", REMOTE_ADDR="203.0.113.7")
 
-    assert [line["ip"] for line in console_logs] == ["203.0.113.7", "203.0.113.7"]
+    assert [line["ip"] for line in console_logs] == ["203.0.113.7"]
 
 
 def test_logging_request_ip_behind_proxy(client, console_logs, settings):
@@ -182,7 +214,7 @@ def test_logging_request_ip_behind_proxy(client, console_logs, settings):
         HTTP_X_FORWARDED_FOR="198.51.100.66, 192.0.2.9, 203.0.113.7",
     )
 
-    assert [line["ip"] for line in console_logs] == ["203.0.113.7", "203.0.113.7"]
+    assert [line["ip"] for line in console_logs] == ["203.0.113.7"]
 
 
 def test_logging_request_api_error_anonymous(console_logs):
@@ -198,6 +230,7 @@ def test_logging_request_api_error_anonymous(console_logs):
         "error_codes": ["not_authenticated"],
         "request": "GET /api/v1.0/users/me/",
         "request_id": mock.ANY,
+        "user_agent": None,
         "user_id": None,
     }
 
@@ -223,6 +256,7 @@ def test_logging_request_api_error_validation(console_logs):
         "request": f"PATCH /api/v1.0/users/{user.pk}/",
         "request_id": mock.ANY,
         "session_hash": mock.ANY,
+        "user_agent": None,
         "user_id": str(user.pk),
     }
     assert "not-a-language" not in str(console_logs)
@@ -241,8 +275,8 @@ def test_logging_request_exception(client, console_logs):
     ):
         client.get("/api/v1.0/users/me/", HTTP_X_REQUEST_ID="ingress-42")
 
-    # After the login and the start of the request
-    assert console_logs[2:] == [
+    # After the login
+    assert console_logs[1:] == [
         {
             "event": "request_failed",
             "level": "error",
@@ -252,10 +286,11 @@ def test_logging_request_exception(client, console_logs):
             "request": "GET /api/v1.0/users/me/",
             "request_id": "ingress-42",
             "session_hash": mock.ANY,
+            "user_agent": None,
             "user_id": str(user.pk),
         },
     ]
-    assert console_logs[2]["exception"].endswith("\nValueError: unknown user")
+    assert console_logs[1]["exception"].endswith("\nValueError: unknown user")
 
 
 def test_logging_heartbeat(client, console_logs):
@@ -489,7 +524,7 @@ def test_logging_request_id_shared_with_django(console_logs):
     request_id = asyncio.run(serve())
 
     assert messages[0]["status"] == 404
-    assert [line["request_id"] for line in console_logs] == [request_id, request_id]
+    assert [line["request_id"] for line in console_logs] == [request_id]
 
 
 def test_logging_uvicorn_color_message(console_logs):

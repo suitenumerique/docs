@@ -19,10 +19,12 @@ the following command inside your docker container:
 - The backend writes its logs as JSON lines (`event`, `level`, `logger`,
   `timestamp`, plus the context of the log) instead of plain text: update the
   log queries and dashboards that parse the text format. Each request is logged
-  as `request_started` then `request_finished` (or `request_failed`), with its
-  `request_id` (the `X-Request-ID` header, generated when absent), the
-  `user_id` and the `duration_ms`; the tasks that a request sends keep its
-  `request_id`. They replace the `request.summary` and `django.request` logs,
+  as `request_finished` (or `request_failed`), with its `request_id` (the
+  `X-Request-ID` header, generated when absent), the `user_id`, the
+  `user_agent` and the `duration_ms`; the tasks that a request sends keep its
+  `request_id`. Its start, `request_started`, is at debug level unless
+  `LOGGING_LEVEL_REQUEST_STARTED` raises it, e.g. to follow requests that
+  never finish. They replace the `request.summary` and `django.request` logs,
   so `LOGGING_LEVEL_REQUEST_SUMMARY` is no longer read.
   The messages of uvicorn, its access log included, are JSON lines too, with
   the same `request_id`.

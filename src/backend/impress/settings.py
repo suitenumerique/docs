@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.1/ref/settings/
 """
 
+import logging
 import os
 import stat
 import tempfile
@@ -27,7 +28,12 @@ from lasuite.oidc_login.enums import OIDCUserEndpointFormat
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
 
-from core.logs import CONSOLE_FORMATTER, JSON_FORMATTER, configure_structlog
+from core.logs import (
+    CONSOLE_FORMATTER,
+    JSON_FORMATTER,
+    LogLevelValue,
+    configure_structlog,
+)
 
 # pylint: disable=too-many-lines
 
@@ -1231,6 +1237,12 @@ class Base(Configuration):
         },
     }
     DJANGO_STRUCTLOG_CELERY_ENABLED = True
+    # request_finished holds all request_started holds: the start of a request
+    # only matters when it never finishes (worker killed, request hanging), which
+    # an incident may call for without turning the whole root logger to DEBUG
+    DJANGO_STRUCTLOG_STATUS_START_LOG_LEVEL = LogLevelValue(
+        logging.DEBUG, environ_name="LOGGING_LEVEL_REQUEST_STARTED", environ_prefix=None
+    )
     # Off by default: the IP address is personal data, which the access logs
     # already hold. When on, django-ipware finds it with the two settings below.
     DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = values.BooleanValue(
