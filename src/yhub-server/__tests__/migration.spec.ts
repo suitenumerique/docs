@@ -198,7 +198,7 @@ describe('isPermanentFailure', () => {
 });
 
 describe('maybeMigrate — the lazy seed', () => {
-  it('seeds an unknown room from the newest legacy object', async () => {
+  it('seeds an unknown room from the newest legacy object, as a row', async () => {
     const update = makeUpdate('hello world');
     routeS3({ get: () => ({ Body: s3Body(update) }) });
     const { maybeMigrate } = await load();
@@ -206,15 +206,19 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    expect(yhub.stream.addMessage).toHaveBeenCalledTimes(1);
-    const [ref, message] = mockCalls(yhub.stream.addMessage)[0] as [
-      unknown,
-      any,
-    ];
+    // never on the stream, which yhub stamps with insertAt/deleteAt when read
+    expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+    expect(yhub.persistence.store).toHaveBeenCalledTimes(1);
+    const [ref, row] = mockCalls(yhub.persistence.store)[0] as [unknown, any];
     expect(ref).toEqual(docRef());
-    expect(message.type).toBe('ydoc:update:v1');
-    expect(Buffer.from(message.update)).toEqual(Buffer.from(update));
-    expect(message.contentmap).toBeInstanceOf(Uint8Array);
+    // the current redis clock: not 0, which is fullMigrate's row and which
+    // ydocExists cannot see
+    expect(row.lastClock).toBe('1700000000000-0');
+    expect(Buffer.from(row.nongcDoc)).toEqual(Buffer.from(update));
+    expect(row.gcDoc).toBeInstanceOf(Uint8Array);
+    expect(Y.decodeContentIds(row.contentids)).toEqual(
+      Y.createContentIdsFromUpdate(update),
+    );
 
     const get = s3send.mock.calls.find(([c]: any) => c.kind === 'get')![0];
     expect(get.input).toEqual({ Bucket: 'legacy-media', Key: 'doc-1/file' });
@@ -227,11 +231,97 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    const { contentmap } = mockCalls(yhub.stream.addMessage)[0][1] as any;
+    const { contentmap } = mockCalls(yhub.persistence.store)[0][1] as any;
     const { inserts } = attrsOf(contentmap);
     expect(inserts).toContainEqual(['insert', 'system']);
     expect(inserts).toContainEqual(['insert:migration', 's3']);
     expect(inserts.map(([name]) => name)).not.toContain('insertAt');
+  });
+
+  it('records the seeded ids, so the first editor is not credited with the legacy deletes', async () => {
+    // legacy content with a deletion in its history, as almost every document has
+    const legacy = new Y.Doc();
+    legacy.get('t', 'text').insert(0, 'hello world');
+    legacy.get('t', 'text').delete(0, 6);
+    const legacyUpdate = Y.encodeStateAsUpdate(legacy);
+    routeS3({ get: () => ({ Body: s3Body(legacyUpdate) }) });
+    const { maybeMigrate } = await load();
+    const yhub = makeYhub();
+    await maybeMigrate(yhub, docRef());
+    const row = mockCalls(yhub.persistence.store)[0][1] as any;
+
+    // the real `getDoc` of @y/hub over an in-memory room: the seed's row
+    // persisted, then whatever the editor sends on the stream
+    const { YHub } = await vi.importActual<any>('@y/hub');
+    const messages: any[] = [];
+    const room = {
+      persistence: {
+        retrieveDoc: async () => ({
+          lastClock: row.lastClock,
+          contentmap: [row.contentmap],
+          contentids: [row.contentids],
+        }),
+      },
+    };
+    const getDoc = (): Promise<any> =>
+      (YHub.prototype.getDoc as any).call(
+        room,
+        docRef(),
+        { contentmap: true, contentids: true },
+        {
+          cachedMessages: {
+            messages,
+            lastClock: messages.at(-1)?.redisClock ?? row.lastClock,
+          },
+        },
+      );
+
+    // a row is read back as written: the seed has no time, so no activity entry
+    const serverDoc = await getDoc();
+    const seeded = attrsOf(serverDoc.contentmap);
+    expect(seeded.inserts).toContainEqual(['insert', 'system']);
+    expect(seeded.deletes).toContainEqual(['delete', 'system']);
+    expect(seeded.inserts.map(([name]) => name)).not.toContain('insertAt');
+    expect(seeded.deletes.map(([name]) => name)).not.toContain('deleteAt');
+
+    // an editor connects: it receives the document, then answers the server's
+    // sync step 1 with its sync step 2, which re-sends every delete it knows
+    const client = new Y.Doc();
+    Y.applyUpdate(client, legacyUpdate);
+    const step2 = Y.encodeStateAsUpdate(
+      client,
+      Y.encodeStateVectorFromUpdate(legacyUpdate),
+    );
+
+    // what @y/hub's websocket handler does with that answer (server.js, sync
+    // step 2): drop the deletes the room already accepted, attribute the rest
+    let contentids = Y.createContentIdsFromUpdate(step2);
+    contentids = Y.createContentIds(
+      contentids.inserts,
+      Y.diffIdSet(
+        contentids.deletes,
+        Y.decodeContentIds(serverDoc.contentids).deletes,
+      ),
+    );
+    if (!contentids.inserts.isEmpty() || !contentids.deletes.isEmpty()) {
+      messages.push({
+        type: 'ydoc:update:v1',
+        // @y/hub's createContentMap (y-utils.js) for userid 'editor-1'
+        contentmap: Y.encodeContentMap(
+          Y.createContentMapFromContentIds(
+            contentids,
+            [Y.createContentAttribute('insert', 'editor-1')],
+            [Y.createContentAttribute('delete', 'editor-1')],
+          ),
+        ),
+        update: step2,
+        redisClock: '1700000001000-0',
+      });
+    }
+
+    // the attributions compaction persists and `activity` reports
+    const { deletes } = attrsOf((await getDoc()).contentmap);
+    expect(deletes).not.toContainEqual(['delete', 'editor-1']);
   });
 
   it('does not seed a room yhub already persisted', async () => {
@@ -243,7 +333,7 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+    expect(yhub.persistence.store).not.toHaveBeenCalled();
     expect(s3send).not.toHaveBeenCalled();
   });
 
@@ -260,7 +350,7 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+    expect(yhub.persistence.store).not.toHaveBeenCalled();
   });
 
   it('ignores non-content messages when probing the stream', async () => {
@@ -276,7 +366,7 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    expect(yhub.stream.addMessage).toHaveBeenCalledTimes(1);
+    expect(yhub.persistence.store).toHaveBeenCalledTimes(1);
   });
 
   it.each(['NoSuchKey', 'NoSuchVersion', 'NotFound'])(
@@ -287,7 +377,7 @@ describe('maybeMigrate — the lazy seed', () => {
       const yhub = makeYhub();
 
       await expect(maybeMigrate(yhub, docRef())).resolves.toBeUndefined();
-      expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+      expect(yhub.persistence.store).not.toHaveBeenCalled();
     },
   );
 
@@ -298,7 +388,7 @@ describe('maybeMigrate — the lazy seed', () => {
 
     const err = await maybeMigrate(yhub, docRef()).catch((e) => e);
     expect(isPermanentFailure(err)).toBe(true);
-    expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+    expect(yhub.persistence.store).not.toHaveBeenCalled();
   });
 
   it('caches a permanent failure: a second access does not re-fetch S3', async () => {
@@ -344,7 +434,7 @@ describe('maybeMigrate — the lazy seed', () => {
     ]);
 
     expect(s3send.mock.calls.filter(([c]) => c.kind === 'get')).toHaveLength(1);
-    expect(yhub.stream.addMessage).toHaveBeenCalledTimes(1);
+    expect(yhub.persistence.store).toHaveBeenCalledTimes(1);
   });
 
   it('releases its own migrate lock with a compare-and-delete', async () => {
@@ -370,7 +460,7 @@ describe('maybeMigrate — the lazy seed', () => {
 
     await maybeMigrate(yhub, docRef());
 
-    expect(yhub.stream.addMessage).toHaveBeenCalledTimes(1);
+    expect(yhub.persistence.store).toHaveBeenCalledTimes(1);
     // acquired nothing, so it must not touch the other replica's lock
     expect(redis.eval).not.toHaveBeenCalled();
   });
@@ -385,7 +475,7 @@ describe('maybeMigrate — the lazy seed', () => {
     await maybeMigrate(yhub, docRef());
 
     expect(s3send).not.toHaveBeenCalled();
-    expect(yhub.stream.addMessage).not.toHaveBeenCalled();
+    expect(yhub.persistence.store).not.toHaveBeenCalled();
   });
 });
 

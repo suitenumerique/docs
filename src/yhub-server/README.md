@@ -603,7 +603,7 @@ the process, and **never** with a document or a user:
 | `yhub_compute_threads`, `yhub_compute_threads_busy` | | Live threads of the compute pool, out of `YHUB_COMPUTE_THREADS`, and those computing a task |
 | `yhub_compute_queued_tasks` | | Compute tasks waiting for a free thread, out of `YHUB_COMPUTE_MAX_QUEUE` |
 | `yhub_doc_updates_total` | | Compactions that found new content, i.e. `content-updated` notifications |
-| `yhub_seed_duration_seconds` | `result` (`seeded`, `empty`, `failed`) | Soft migrations, from the S3 read to the stream write |
+| `yhub_seed_duration_seconds` | `result` (`seeded`, `empty`, `failed`) | Soft migrations, from the S3 read to the postgres write |
 | `yhub_seeds_inflight`, `yhub_seed_rejected_total` | | Soft migrations running, and refused because the replica was at its maximum |
 | `nodejs_*`, `process_*` | | The node runtime. `nodejs_eventloop_lag_seconds` is the one to watch: one thread serves every socket of a replica |
 
@@ -870,8 +870,8 @@ documents into yhub lazily, on first access:
    (existing docs 10 min, empty docs 60 s, failures 5 min).
 2. If the room is unknown, the legacy object is fetched from S3 whole,
    whatever its size (10 s timeout for the request and its body), decoded,
-   diffed through yhub's compute pool and appended to the room's stream —
-   attributed to the `system` identity with a `migration=s3` custom
+   and stored as a postgres row at the current clock — not appended to the
+   stream — attributed to the `system` identity with a `migration=s3` custom
    attribution. This completes before the websocket upgrade resolves, so the
    initial sync always includes the seeded content. First access to an
    unmigrated document is therefore slower by one S3 round-trip plus one
@@ -880,7 +880,12 @@ documents into yhub lazily, on first access:
    **A seed carries no timestamp.** Its contentmap has `insert`/`delete` and
    `migration=s3` but deliberately no `insertAt`/`deleteAt`: a lazy seed is not
    an editing event, and the only honest timestamps for legacy content are the
-   S3 version times that the full migration writes. Stamping the seed too would
+   S3 version times that the full migration writes. This is why it is a row:
+   yhub stamps every stream message with its stream time when it reads it, and
+   an empty contentmap is no way out either — the row's `contentids` are what
+   the websocket's sync step 2 diffs the client's deletes against, so without
+   them the first editor would be credited with every legacy delete. Stamping
+   the seed would
    put a second `insertAt` on the same ids — persisted contentmaps are merged,
    not de-duplicated — and `activity` would report whichever the (unordered)
    row scan happened to put last. The practical consequence: seeded content
@@ -1000,7 +1005,7 @@ The media bucket is versioned, so `{docid}/file` keeps every snapshot Django
 ever wrote — that is the version history the backend used to expose at
 `/documents/{id}/versions/`, and which nothing writes to any more. The lazy seed
 above replays only the newest one, so a soft-migrated document lands in yhub as a
-single `system` change stamped with the migration time and its past is gone.
+single `system` change with no timestamp and its past is gone.
 
 This is what makes the backfill user-visible rather than housekeeping. The
 frontend's version history is built from `activity`, so until a document has been

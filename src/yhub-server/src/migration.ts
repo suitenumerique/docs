@@ -454,16 +454,19 @@ const migrate = async (yhub: YHub, docRef: DocRef): Promise<Verdict> => {
         asTagged(err).permanent = true;
         throw err;
       }
-      await yhub.stream.addMessage(docRef, {
-        type: 'ydoc:update:v1',
-        // Deliberately no insertAt/deleteAt. A lazy seed is not an editing
-        // event: stamping it would put a second, meaningless timestamp on
-        // content that the full migration attributes to its real S3 version
-        // time — and persisted contentmaps are merged, not de-duplicated, so
-        // both would survive on the same ids and the activity API would report
-        // whichever the row order happened to put last. Content seeded this way
-        // carries an author but no timestamp, so it produces no activity entry
-        // until fullMigrate supplies the history.
+      // Stored as a row, not sent on the stream: yhub stamps every stream
+      // message with insertAt/deleteAt at read time, and a lazy seed is not an
+      // editing event (it would show in the activity and fall inside rollback
+      // windows). A row keeps its contentmap as written: an author, no time, so
+      // no activity entry until fullMigrate supplies the history. Its
+      // contentids are what the websocket's sync step 2 diffs against, so the
+      // first editor is not credited with the legacy deletes. The clock is
+      // `now`, like yhub's own unsafePersistDoc: not 0, which is fullMigrate's
+      // row (ON CONFLICT DO NOTHING) and which ydocExists cannot see.
+      await yhub.persistence.store(docRef, {
+        lastClock: `${await yhub.stream.getTime()}-0`,
+        gcDoc: await yhub.computePool.mergeUpdates(true, [update], { docRef }),
+        nongcDoc: update,
         contentmap: Y.encodeContentMap(
           Y.createContentMapFromContentIds(
             contentids,
@@ -477,7 +480,7 @@ const migrate = async (yhub: YHub, docRef: DocRef): Promise<Verdict> => {
             ],
           ),
         ),
-        update,
+        contentids: Y.encodeContentIds(contentids),
       });
       migrationLog.info(
         {
