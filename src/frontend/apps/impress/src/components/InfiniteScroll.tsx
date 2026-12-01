@@ -3,7 +3,9 @@ import { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InView } from 'react-intersection-observer';
 
-import { Box, BoxType, Icon } from '@/components';
+import { Box, BoxType } from '@/components';
+
+import { Loading } from './Loading';
 
 interface InfiniteScrollProps extends BoxType {
   hasMore: boolean;
@@ -35,21 +37,25 @@ export const InfiniteScroll = ({
       className={`--docs--infinite-scroll ${boxProps.className || ''}`}
     >
       {children}
-      <InView onChange={loadMore}>
-        {!isLoading && hasMore && (
+      {isLoading && (
+        <Loading loaderProps={{ size: 'small' }} $margin={{ vertical: 'sm' }} />
+      )}
+      {/* Loads on scroll; the button only serves the keyboard and screen readers */}
+      {!isLoading && hasMore && (
+        <InView as="div" onChange={loadMore}>
           <Button
             onClick={() => void next()}
             color="brand"
-            variant="bordered"
-            icon={<Icon iconName="arrow_downward" />}
+            variant="tertiary"
+            className="sr-only"
           >
             {buttonLabel ??
               t('Load more', {
                 description: 'Button to load the next items of a list',
               })}
           </Button>
-        )}
-      </InView>
+        </InView>
+      )}
     </Box>
   );
 };
