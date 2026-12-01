@@ -1,4 +1,3 @@
-import { Router } from 'next/router';
 import posthog from 'posthog-js';
 import { PostHogProvider as PHProvider } from 'posthog-js/react';
 import { JSX, PropsWithChildren, ReactNode, useEffect } from 'react';
@@ -37,7 +36,8 @@ const initPostHog = ({ key, host }: PostHogConf) => {
         });
       }
     },
-    capture_pageview: false,
+    // The first page of a visit, then each change of path
+    capture_pageview: 'history_change',
     capture_pageleave: true,
     capture_performance: { web_vitals: false },
   });
@@ -99,16 +99,6 @@ export class PostHogAnalytic extends AbstractAnalytic {
 
 export function PostHogProvider({ children }: PropsWithChildren) {
   const isOffline = useIsOffline((state) => state.isOffline);
-
-  useEffect(() => {
-    const handleRouteChange = () => posthog.capture('$pageview');
-
-    Router.events.on('routeChangeComplete', handleRouteChange);
-
-    return () => {
-      Router.events.off('routeChangeComplete', handleRouteChange);
-    };
-  }, []);
 
   // Disable PostHog when offline to prevent retry requests
   useEffect(() => {

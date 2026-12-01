@@ -86,6 +86,15 @@ describe('PostHogAnalytic', () => {
     );
   });
 
+  test('captures the pageview of the first page and of each path', () => {
+    new PostHogAnalytic(conf);
+
+    expect(posthogState.initMock).toHaveBeenCalledWith(
+      'key',
+      expect.objectContaining({ capture_pageview: 'history_change' }),
+    );
+  });
+
   test('keeps the flags off until they are loaded, and notifies', () => {
     const notifySpy = vi.spyOn(Analytics, 'notifyChange');
     new PostHogAnalytic(conf);
