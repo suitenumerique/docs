@@ -40,6 +40,9 @@ from core.services.jwt_services import Audiences, JWKSClient, JWTService
 
 logger = logging.getLogger(__name__)
 
+# What yhub takes as "no limit" for a window (JavaScript's Number.MAX_SAFE_INTEGER)
+MAX_SAFE_INTEGER = 2**53 - 1
+
 
 class YHubError(Exception):
     """Base exception for yhub related errors."""
@@ -274,6 +277,36 @@ class YHubService:
             ) from err
 
         return update if len(update) > self.empty_update_max_bytes else None
+
+    def get_authors(self, document, from_ms, to_ms):
+        """
+        Return the ids the changes of a document between two moments (unix
+        milliseconds, both included) are attributed to: the users who edited
+        it, `anonymous` and `system` included.
+
+        yhub has no list of authors, its activity is the closest: grouped by
+        user with no gap nor duration to split them, it answers one entry per
+        run of changes by the same author.
+        """
+        url = self.build_url("activity", document)
+        response = self.request(
+            "get",
+            f"{url}?from={from_ms}&to={to_ms}"
+            "&group=true&groupByUser=true&versions=false"
+            f"&groupMaxGap={MAX_SAFE_INTEGER}&groupMaxDuration={MAX_SAFE_INTEGER}",
+        )
+
+        activity = self.json_body(response).get("activity")
+        if not isinstance(activity, list):
+            raise APIError(f"The yhub API answered no readable activity on {url}")
+
+        authors = set()
+        for entry in activity:
+            by = entry.get("by") if isinstance(entry, dict) else None
+            authors.update(
+                author for author in (by if isinstance(by, list) else [by]) if author
+            )
+        return authors
 
     def create_ydoc(self, document, update):
         """
