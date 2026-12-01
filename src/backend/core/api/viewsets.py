@@ -3251,6 +3251,7 @@ class ConfigView(drf.views.APIView):
             "FRONTEND_SILENT_LOGIN_ENABLED",
             "FRONTEND_THEME",
             "MEDIA_BASE_URL",
+            "POSTHOG_CAPTURE_PAGEVIEW",
             "POSTHOG_KEY",
             "POSTHOG_HOST",
             "LANGUAGES",

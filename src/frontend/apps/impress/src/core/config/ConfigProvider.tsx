@@ -87,6 +87,7 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
   const isConfLoaded = !!conf;
   const posthogKey = conf?.POSTHOG_KEY;
   const posthogHost = conf?.POSTHOG_HOST;
+  const posthogCapturePageview = conf?.POSTHOG_CAPTURE_PAGEVIEW;
   useEffect(() => {
     if (!isConfLoaded || analyticsRegistering.current) {
       return;
@@ -101,7 +102,11 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
 
     void import('@/services')
       .then(({ PostHogAnalytic }) => {
-        new PostHogAnalytic({ key: posthogKey, host: posthogHost });
+        new PostHogAnalytic({
+          key: posthogKey,
+          host: posthogHost,
+          capturePageview: posthogCapturePageview,
+        });
       })
       .catch((error) => {
         console.error('Failed to load PostHog', error);
@@ -109,7 +114,7 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
       .finally(() => {
         setIsAnalyticsReady(true);
       });
-  }, [isConfLoaded, posthogKey, posthogHost]);
+  }, [isConfLoaded, posthogKey, posthogHost, posthogCapturePageview]);
 
   useEffect(() => {
     const frontendVersion = process.env.NEXT_PUBLIC_APP_VERSION;

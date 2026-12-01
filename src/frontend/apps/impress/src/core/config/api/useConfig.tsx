@@ -69,6 +69,7 @@ export interface ConfigResponse {
   LANGUAGES: [string, string][];
   LANGUAGE_CODE: string;
   MEDIA_BASE_URL?: string;
+  POSTHOG_CAPTURE_PAGEVIEW?: PostHogConf['capturePageview'];
   POSTHOG_KEY?: PostHogConf['key'];
   POSTHOG_HOST?: PostHogConf['host'];
   RELEASE_VERSION: string;

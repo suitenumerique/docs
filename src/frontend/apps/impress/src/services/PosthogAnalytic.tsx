@@ -15,6 +15,7 @@ export const FLAGS_LOADING_TIMEOUT_MS = 3000;
 export interface PostHogConf {
   key: string;
   host: string;
+  capturePageview?: boolean;
 }
 
 /**
@@ -23,7 +24,11 @@ export interface PostHogConf {
  */
 export const ANALYTICS_ATTRIBUTE = 'data-analytics';
 
-const initPostHog = ({ key, host }: PostHogConf) => {
+// The first page of a visit, then each change of path
+const toCapturePageview = (capturePageview = true) =>
+  capturePageview ? 'history_change' : false;
+
+const initPostHog = ({ key, host, capturePageview }: PostHogConf) => {
   if (posthog.__loaded) {
     return;
   }
@@ -43,8 +48,7 @@ const initPostHog = ({ key, host }: PostHogConf) => {
         });
       }
     },
-    // The first page of a visit, then each change of path
-    capture_pageview: 'history_change',
+    capture_pageview: toCapturePageview(capturePageview),
     capture_pageleave: false,
     /**
      * Every event is billed: only what we chose is captured, whatever the
@@ -115,6 +119,12 @@ export class PostHogAnalytic extends AbstractAnalytic {
 
   public reset(): void {
     posthog.reset();
+  }
+
+  public setCapturePageview(capturePageview?: boolean): void {
+    posthog.set_config({
+      capture_pageview: toCapturePageview(capturePageview),
+    });
   }
 }
 

@@ -38,6 +38,7 @@ pytestmark = pytest.mark.django_db
     FRONTEND_JS_URL="http://testjs/",
     FRONTEND_THEME="test-theme",
     MEDIA_BASE_URL="http://testserver/",
+    POSTHOG_CAPTURE_PAGEVIEW=False,
     POSTHOG_KEY="132456",
     POSTHOG_HOST="https://eu.i.posthog-test.com",
     RELEASE="1.0.0",
@@ -88,6 +89,7 @@ def test_api_config(is_authenticated):
         ],
         "LANGUAGE_CODE": "en-us",
         "MEDIA_BASE_URL": "http://testserver/",
+        "POSTHOG_CAPTURE_PAGEVIEW": False,
         "POSTHOG_KEY": "132456",
         "POSTHOG_HOST": "https://eu.i.posthog-test.com",
         "REACTIONS_MAX_PER_COMMENT": 15,
@@ -255,6 +257,11 @@ def test_api_config_cacheable(is_authenticated, settings):
 def test_api_config_cache_max_age_default(settings):
     """By default the configuration can be kept for 5 minutes."""
     assert settings.API_CONFIG_CACHE_MAX_AGE == 300
+
+
+def test_api_config_posthog_capture_pageview_default(settings):
+    """Pageviews are sent unless an instance turns them off."""
+    assert settings.POSTHOG_CAPTURE_PAGEVIEW is True
 
 
 def test_api_config_language_independent(settings):

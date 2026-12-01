@@ -17,6 +17,7 @@ const posthogState = vi.hoisted(() => {
     identifyMock: vi.fn(),
     resetMock: vi.fn(),
     isFeatureEnabledMock: vi.fn(),
+    setConfigMock: vi.fn(),
   };
 });
 
@@ -29,6 +30,7 @@ vi.mock('posthog-js', () => {
     },
     identify: posthogState.identifyMock,
     reset: posthogState.resetMock,
+    set_config: posthogState.setConfigMock,
     get flagsEndpointWasHit() {
       return posthogState.loaded;
     },
@@ -110,6 +112,29 @@ describe('PostHogAnalytic', () => {
         disable_surveys: true,
       }),
     );
+  });
+
+  test('does not capture the pageviews when the instance turns them off', () => {
+    new PostHogAnalytic({ ...conf, capturePageview: false });
+
+    expect(posthogState.initMock).toHaveBeenCalledWith(
+      'key',
+      expect.objectContaining({ capture_pageview: false }),
+    );
+  });
+
+  test('switches the pageviews when the setting changes', () => {
+    const analytic = new PostHogAnalytic(conf);
+
+    analytic.setCapturePageview(false);
+    expect(posthogState.setConfigMock).toHaveBeenLastCalledWith({
+      capture_pageview: false,
+    });
+
+    analytic.setCapturePageview(true);
+    expect(posthogState.setConfigMock).toHaveBeenLastCalledWith({
+      capture_pageview: 'history_change',
+    });
   });
 
   test('reads a flag without sending a $feature_flag_called event', () => {

@@ -717,6 +717,12 @@ class Base(Configuration):
     POSTHOG_HOST = values.Value(
         "https://eu.i.posthog.com", environ_name="POSTHOG_HOST", environ_prefix=None
     )
+    # Pageviews are billed events: an instance can stop sending them
+    POSTHOG_CAPTURE_PAGEVIEW = values.BooleanValue(
+        default=True,
+        environ_name="POSTHOG_CAPTURE_PAGEVIEW",
+        environ_prefix=None,
+    )
 
     # Celery
     CELERY_BROKER_URL = values.Value("redis://redis:6379/0")
