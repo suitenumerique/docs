@@ -16,6 +16,7 @@ const posthogState = vi.hoisted(() => {
     initMock: vi.fn(),
     identifyMock: vi.fn(),
     resetMock: vi.fn(),
+    isFeatureEnabledMock: vi.fn(),
   };
 });
 
@@ -34,7 +35,10 @@ vi.mock('posthog-js', () => {
     featureFlags: {
       getFlags: () => Object.keys(posthogState.flags),
     },
-    isFeatureEnabled: (flag: string) => posthogState.flags[flag],
+    isFeatureEnabled: (flag: string, options?: unknown) => {
+      posthogState.isFeatureEnabledMock(flag, options);
+      return posthogState.flags[flag];
+    },
     onFeatureFlags: (callback: () => void) => {
       posthogState.flagsCallbacks.push(callback);
       return () => {};
@@ -86,13 +90,36 @@ describe('PostHogAnalytic', () => {
     );
   });
 
-  test('captures the pageview of the first page and of each path', () => {
+  test('captures the pageviews and only the clicks on marked elements', () => {
     new PostHogAnalytic(conf);
 
     expect(posthogState.initMock).toHaveBeenCalledWith(
       'key',
-      expect.objectContaining({ capture_pageview: 'history_change' }),
+      expect.objectContaining({
+        person_profiles: 'identified_only',
+        capture_pageview: 'history_change',
+        capture_pageleave: false,
+        autocapture: {
+          dom_event_allowlist: ['click'],
+          css_selector_allowlist: ['[data-analytics]'],
+        },
+        rageclick: false,
+        capture_heatmaps: false,
+        capture_dead_clicks: false,
+        disable_session_recording: true,
+        disable_surveys: true,
+      }),
     );
+  });
+
+  test('reads a flag without sending a $feature_flag_called event', () => {
+    const analytic = new PostHogAnalytic(conf);
+    loadFlags({ my_flag: false });
+
+    expect(analytic.isFeatureFlagActivated('my_flag')).toBe(false);
+    expect(posthogState.isFeatureEnabledMock).toHaveBeenCalledWith('my_flag', {
+      send_event: false,
+    });
   });
 
   test('keeps the flags off until they are loaded, and notifies', () => {

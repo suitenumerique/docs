@@ -17,6 +17,12 @@ export interface PostHogConf {
   host: string;
 }
 
+/**
+ * Autocapture only records the clicks on the elements marked with this
+ * attribute, e.g. `data-analytics="share-button"`, or inside them.
+ */
+export const ANALYTICS_ATTRIBUTE = 'data-analytics';
+
 const initPostHog = ({ key, host }: PostHogConf) => {
   if (posthog.__loaded) {
     return;
@@ -24,7 +30,8 @@ const initPostHog = ({ key, host }: PostHogConf) => {
 
   posthog.init(key, {
     api_host: host,
-    person_profiles: 'always',
+    // No paid person profile for the anonymous readers of public docs
+    person_profiles: 'identified_only',
     loaded: (posthogInstance) => {
       if (process.env.NODE_ENV === 'development') {
         posthogInstance.debug();
@@ -38,8 +45,22 @@ const initPostHog = ({ key, host }: PostHogConf) => {
     },
     // The first page of a visit, then each change of path
     capture_pageview: 'history_change',
-    capture_pageleave: true,
-    capture_performance: { web_vitals: false },
+    capture_pageleave: false,
+    /**
+     * Every event is billed: only what we chose is captured, whatever the
+     * settings of the PostHog project enable.
+     */
+    autocapture: {
+      dom_event_allowlist: ['click'],
+      css_selector_allowlist: [`[${ANALYTICS_ATTRIBUTE}]`],
+    },
+    rageclick: false,
+    capture_heatmaps: false,
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_performance: false,
+    disable_session_recording: true,
+    disable_surveys: true,
   });
 };
 
@@ -88,7 +109,7 @@ export class PostHogAnalytic extends AbstractAnalytic {
 
     return !(
       posthog.featureFlags.getFlags().includes(flagName) &&
-      posthog.isFeatureEnabled(flagName) === false
+      posthog.isFeatureEnabled(flagName, { send_event: false }) === false
     );
   }
 
