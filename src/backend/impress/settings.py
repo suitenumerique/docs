@@ -1217,6 +1217,16 @@ class Base(Configuration):
                 "handlers": ["null"],
                 "propagate": False,
             },
+            # The logs of the server itself, written like the others instead of
+            # with the handlers uvicorn installs before loading the application
+            "uvicorn": {
+                "handlers": ["console"],
+                "propagate": False,
+            },
+            "uvicorn.access": {
+                "handlers": ["console"],
+                "propagate": False,
+            },
         },
     }
     DJANGO_STRUCTLOG_CELERY_ENABLED = True

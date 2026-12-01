@@ -11,8 +11,11 @@ import os
 
 from configurations.asgi import get_asgi_application
 
+from core.logs import RequestIdMiddleware
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impress.settings")
 os.environ.setdefault("DJANGO_CONFIGURATION", "Development")
 os.environ.setdefault("PYTHON_SERVER_MODE", "async")
 
-application = get_asgi_application()
+# The request id is kept for the logs uvicorn writes about the request
+application = RequestIdMiddleware(get_asgi_application())
