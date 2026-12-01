@@ -447,36 +447,22 @@ const migrate = async (yhub: YHub, docRef: DocRef): Promise<Verdict> => {
       // Decode before writing anything: a legacy object that is not a valid
       // Yjs update fails here, on this thread, and is the one failure we know
       // no retry can fix — so it is marked as such.
-      let contentids;
       try {
-        contentids = Y.createContentIdsFromUpdate(update);
+        // validate before writing: a legacy object that is not a valid Yjs
+        // update fails here and is marked permanent (no retry can fix it)
+        Y.createContentIdsFromUpdate(update);
       } catch (err) {
         asTagged(err).permanent = true;
         throw err;
       }
       await yhub.stream.addMessage(docRef, {
         type: 'ydoc:update:v1',
-        // Deliberately no insertAt/deleteAt. A lazy seed is not an editing
-        // event: stamping it would put a second, meaningless timestamp on
-        // content that the full migration attributes to its real S3 version
-        // time — and persisted contentmaps are merged, not de-duplicated, so
-        // both would survive on the same ids and the activity API would report
-        // whichever the row order happened to put last. Content seeded this way
-        // carries an author but no timestamp, so it produces no activity entry
-        // until fullMigrate supplies the history.
-        contentmap: Y.encodeContentMap(
-          Y.createContentMapFromContentIds(
-            contentids,
-            [
-              Y.createContentAttribute('insert', 'system'),
-              Y.createContentAttribute('insert:migration', 's3'),
-            ],
-            [
-              Y.createContentAttribute('delete', 'system'),
-              Y.createContentAttribute('delete:migration', 's3'),
-            ],
-          ),
-        ),
+        // Empty contentmap: a lazy seed is not an editing event and must not
+        // create an activity entry. yhub 0.11+ stamps every stream message with
+        // insertAt = redisClockMs, so a contentmap with real ids would produce a
+        // fake timestamp. An empty contentmap has nothing to stamp; the content
+        // ids are unattributed until fullMigrate assigns proper S3 timestamps.
+        contentmap: Y.encodeContentMap(Y.createContentMap()),
         update,
       });
       migrationLog.info(

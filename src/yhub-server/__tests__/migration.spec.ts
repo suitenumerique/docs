@@ -220,7 +220,7 @@ describe('maybeMigrate — the lazy seed', () => {
     expect(get.input).toEqual({ Bucket: 'legacy-media', Key: 'doc-1/file' });
   });
 
-  it('attributes the seed to system/s3 and stamps no timestamp', async () => {
+  it('writes an empty contentmap so 0.11+ stampContentMap adds no fake timestamp', async () => {
     routeS3({ get: () => ({ Body: s3Body(makeUpdate()) }) });
     const { maybeMigrate } = await load();
     const yhub = makeYhub();
@@ -228,10 +228,11 @@ describe('maybeMigrate — the lazy seed', () => {
     await maybeMigrate(yhub, docRef());
 
     const { contentmap } = mockCalls(yhub.stream.addMessage)[0][1] as any;
-    const { inserts } = attrsOf(contentmap);
-    expect(inserts).toContainEqual(['insert', 'system']);
-    expect(inserts).toContainEqual(['insert:migration', 's3']);
-    expect(inserts.map(([name]) => name)).not.toContain('insertAt');
+    const { inserts, deletes } = attrsOf(contentmap);
+    // Empty contentmap: no ids to stamp, so no insertAt/deleteAt is ever added.
+    // fullMigrate will attribute the content properly once it replays S3 history.
+    expect(inserts).toHaveLength(0);
+    expect(deletes).toHaveLength(0);
   });
 
   it('does not seed a room yhub already persisted', async () => {
