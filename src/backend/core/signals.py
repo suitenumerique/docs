@@ -5,15 +5,18 @@ Declare and configure the signals for the impress core application
 import time
 from functools import partial
 
+from django.contrib.auth import signals as auth_signals
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import signals
 from django.dispatch import receiver
 
+import structlog
 from django_structlog import signals as structlog_signals
 from rest_framework.exceptions import ErrorDetail
 
 from core import models
+from core.authentication.sessions import hash_session_key
 from core.tasks.access import reset_service_connections_on_commit
 from core.tasks.search import (
     trigger_batch_document_indexer,
@@ -159,3 +162,42 @@ def log_api_error_codes(response, log_kwargs, **kwargs):  # pylint: disable=unus
         codes := get_error_codes(getattr(response, "data", None))
     ):
         log_kwargs["error_codes"] = codes
+
+
+auth_logger = structlog.get_logger("core.authentication")
+
+
+@receiver(auth_signals.user_logged_in)
+def log_user_logged_in(sender, request, user, **kwargs):  # pylint: disable=unused-argument
+    """Log a login with the session it opens, which the next requests carry."""
+    session = getattr(request, "session", None)
+    session_key = session.session_key if session is not None else None
+    auth_logger.info(
+        "user_logged_in",
+        user_id=str(user.pk),
+        new_session_hash=hash_session_key(session_key) if session_key else None,
+        silent=bool(session is not None and session.get("silent")),
+    )
+
+
+@receiver(auth_signals.user_logged_out)
+def log_user_logged_out(sender, request, user, **kwargs):  # pylint: disable=unused-argument
+    """
+    Log a logout with the path that caused it. An OIDC callback carrying an error
+    logs out the user it finds logged in: its error is logged too.
+    """
+    error = request.GET.get("error") if request is not None else None
+    auth_logger.info(
+        "user_logged_out",
+        user_id=str(user.pk) if user is not None else None,
+        path=request.path if request is not None else None,
+        **({"error": error} if error else {}),
+    )
+
+
+@receiver(auth_signals.user_login_failed)
+def log_user_login_failed(sender, credentials, request=None, **kwargs):  # pylint: disable=unused-argument
+    """Log a failed login, never its credentials."""
+    auth_logger.warning(
+        "user_login_failed", path=request.path if request is not None else None
+    )

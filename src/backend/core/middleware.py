@@ -12,6 +12,8 @@ import structlog
 from django_structlog.app_settings import app_settings as structlog_settings
 from django_structlog.middlewares import RequestMiddleware
 
+from core.authentication import sessions
+
 # Where the Prometheus metrics are served when PROMETHEUS_METRICS_ENABLED is set.
 # Defined here rather than next to the view so that this module, which is always
 # loaded, does not import prometheus_client when the metrics are disabled.
@@ -76,6 +78,27 @@ class AnonymousIdMiddleware(MiddlewareMixin):
             samesite="Lax",
         )
         return response
+
+
+class SessionLogMiddleware(MiddlewareMixin):
+    """
+    Follow the session of each request in the logs.
+
+    The request logs get a hash of the session cookie, taken from the cookie
+    alone: the session is not read for it. Reading the user then logs why a
+    request bringing a session cookie ends anonymous (core.authentication.sessions).
+    Installed right after the authentication middleware, whose user it replaces.
+    """
+
+    def process_request(self, request):
+        """Bind the session hash and load the user through get_user."""
+        session_key = request.COOKIES.get(settings.SESSION_COOKIE_NAME)
+        if not session_key:
+            return
+        structlog.contextvars.bind_contextvars(
+            session_hash=sessions.hash_session_key(session_key)
+        )
+        request.user = SimpleLazyObject(lambda: sessions.get_user(request))
 
 
 class RequestLogMiddleware(RequestMiddleware):

@@ -10,6 +10,7 @@ and this project adheres to
 
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔊(backend) log the client IP address with the requests, opt-in
+- 🔊(backend) log the logins, logouts and lost sessions
 
 ### Changed
 

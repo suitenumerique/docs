@@ -120,6 +120,7 @@ def test_logging_request_user(client, console_logs):
         "duration_ms": mock.ANY,
         "request": "GET /api/v1.0/users/me/",
         "request_id": "ingress-42",
+        "session_hash": mock.ANY,
         "user_id": str(user.pk),
     }
 
@@ -221,6 +222,7 @@ def test_logging_request_api_error_validation(console_logs):
         "error_codes": ["invalid_choice"],
         "request": f"PATCH /api/v1.0/users/{user.pk}/",
         "request_id": mock.ANY,
+        "session_hash": mock.ANY,
         "user_id": str(user.pk),
     }
     assert "not-a-language" not in str(console_logs)
@@ -239,7 +241,8 @@ def test_logging_request_exception(client, console_logs):
     ):
         client.get("/api/v1.0/users/me/", HTTP_X_REQUEST_ID="ingress-42")
 
-    assert console_logs[1:] == [
+    # After the login and the start of the request
+    assert console_logs[2:] == [
         {
             "event": "request_failed",
             "level": "error",
@@ -248,10 +251,11 @@ def test_logging_request_exception(client, console_logs):
             "exception": mock.ANY,
             "request": "GET /api/v1.0/users/me/",
             "request_id": "ingress-42",
+            "session_hash": mock.ANY,
             "user_id": str(user.pk),
         },
     ]
-    assert console_logs[1]["exception"].endswith("\nValueError: unknown user")
+    assert console_logs[2]["exception"].endswith("\nValueError: unknown user")
 
 
 def test_logging_heartbeat(client, console_logs):
