@@ -1,89 +1,37 @@
-import { Loader } from '@gouvfr-lasuite/ui-components';
-import * as Y from '@y/y';
-import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Box, Text, TextErrors } from '@/components';
-import { BlockNoteReader } from '@/docs/doc-editor/components/BlockNoteEditor';
+import { BlockNoteReaderView } from '@/docs/doc-editor/components/BlockNoteEditor';
 import { DocEditorContainer } from '@/docs/doc-editor/components/DocEditor';
 import { DocEditorErrorBoundary } from '@/docs/doc-editor/components/DocEditorErrorBoundary';
-import { Doc, base64ToBlocknoteXmlFragment } from '@/docs/doc-management';
 
-import { useDocVersion } from '../api/useDocVersion';
-import { DocVersion } from '../types';
+import { type VersionHistory } from '../hooks/useVersionHistory';
 
 import { DocVersionHeader } from './DocVersionHeader';
 
 interface DocVersionEditorProps {
-  docId: Doc['id'];
-  versionId: DocVersion['id'];
+  history: VersionHistory;
 }
 
-export const DocVersionEditor = ({
-  docId,
-  versionId,
-}: DocVersionEditorProps) => {
+/**
+ * The preview of the version history: the editor the versioning controller
+ * shows the versions in.
+ */
+export const DocVersionEditor = ({ history }: DocVersionEditorProps) => {
   const { t } = useTranslation();
-  const {
-    data: version,
-    isLoading,
-    isError,
-    error,
-  } = useDocVersion({
-    docId,
-    versionId,
-  });
+  const { editor, controller } = history;
 
-  const { replace } = useRouter();
-  const [initialContent, setInitialContent] = useState<Y.Node>();
-
-  // Reset initialContent when versionId changes to avoid conflicts between versions
+  // Opened once the view above is mounted: the controller forks its binding.
   useEffect(() => {
-    setInitialContent(undefined);
-  }, [versionId]);
-
-  useEffect(() => {
-    if (!version?.ydoc || isLoading || initialContent) {
+    if (!controller) {
       return;
     }
 
-    setInitialContent(base64ToBlocknoteXmlFragment(version.ydoc));
-  }, [versionId, version?.ydoc, isLoading, initialContent]);
+    controller.open();
+    void controller.list();
 
-  if (isError && error) {
-    if (error.status === 404) {
-      void replace(`/404`);
-      return null;
-    }
-
-    return (
-      <Box $margin="large" className="--docs--doc-version-editor-error">
-        <TextErrors
-          causes={error.cause}
-          icon={
-            error.status === 502 ? (
-              <Text
-                className="material-icons"
-                $theme="danger"
-                aria-hidden={true}
-              >
-                wifi_off
-              </Text>
-            ) : undefined
-          }
-        />
-      </Box>
-    );
-  }
-
-  if (isLoading || !version || !initialContent) {
-    return (
-      <Box $align="center" $justify="center" $height="100%">
-        <Loader />
-      </Box>
-    );
-  }
+    return () => controller.close();
+  }, [controller]);
 
   return (
     <DocEditorContainer
@@ -92,7 +40,6 @@ export const DocVersionEditor = ({
       readOnly={true}
     >
       <DocEditorErrorBoundary
-        key={versionId}
         description={t(
           'This version cannot be displayed. Select another one to restore.',
           {
@@ -102,16 +49,7 @@ export const DocVersionEditor = ({
         )}
         hideRefresh
       >
-        <BlockNoteReader
-          initialContent={initialContent}
-          /**
-           * The version, not the document: this identifies the thread store the
-           * preview reads, and a read-only view of an older state has no business
-           * sharing the live one.
-           */
-          docId={versionId}
-          isMainEditor={false}
-        />
+        <BlockNoteReaderView editor={editor} isMainEditor={false} />
       </DocEditorErrorBoundary>
     </DocEditorContainer>
   );
