@@ -454,7 +454,9 @@ if (process.env.IS_INSTANCE === 'true') {
         .getByRole('textbox', { name: 'Ask anything...' })
         .press('Enter');
 
-      await expect(editor.getByText(currentConfig.AI_BOT.name)).toBeVisible();
+      await expect(
+        editor.getByText(currentConfig.AI_BOT.name || 'Docs AI'),
+      ).toBeVisible();
       await expect(editor.getByText('Bonjour le monde')).toBeVisible();
       await page
         .locator('p.bn-mt-suggestion-menu-item-title')

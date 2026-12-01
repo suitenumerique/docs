@@ -16,8 +16,6 @@ import tempfile
 import tomllib
 from socket import gethostbyname, gethostname
 
-from django.utils.translation import gettext_lazy as _
-
 import dj_database_url
 import posthog
 import sentry_sdk
@@ -1050,9 +1048,11 @@ class Base(Configuration):
         environ_name="OPENAI_SDK_BASE_URL",
         environ_prefix=None,
     )
+    # No default name: the frontend translates it, so that the config does not
+    # depend on the language and can be shared by a cache.
     AI_BOT = values.DictValue(
         default={
-            "name": _("Docs AI"),
+            "name": None,
             "color": "#8bc6ff",
         },
         environ_name="AI_BOT",
