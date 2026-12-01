@@ -39,6 +39,7 @@ dependencies = [
     "django-redis==7.0.0",
     "django-silk==5.6.0",
     "django-storages[s3]==1.14.6",
+    "django-structlog==10.1.0",
     "django-timezone-field>=5.1",
     "django<6.0.0",
     "django-treebeard<5.0.0",
@@ -69,6 +70,7 @@ dependencies = [
     "requests==2.34.2",
     "sentry-sdk==2.71.0",
     "servestatic[brotli,minify]==4.4.0",
+    "structlog==26.1.0",
     "uvicorn==0.54.0",
 ]
 

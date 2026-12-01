@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.1/ref/settings/
 """
 
+import logging
 import os
 import stat
 import tempfile
@@ -27,7 +28,16 @@ from lasuite.oidc_login.enums import OIDCUserEndpointFormat
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
 
+from core.logs import (
+    CONSOLE_FORMATTER,
+    JSON_FORMATTER,
+    LogLevelValue,
+    configure_structlog,
+)
+
 # pylint: disable=too-many-lines
+
+configure_structlog()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -372,11 +382,14 @@ class Base(Configuration):
         "django.middleware.common.CommonMiddleware",
         "django.middleware.csrf.CsrfViewMiddleware",
         "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "core.middleware.SessionLogMiddleware",
         "core.middleware.AnonymousIdMiddleware",
         "core.middleware.SaveRawBodyMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
         "csp.middleware.CSPMiddleware",
         "waffle.middleware.WaffleMiddleware",
+        # After DockerflowMiddleware, which answers the heartbeats without logging them here
+        "core.middleware.RequestLogMiddleware",
     ]
 
     AUTHENTICATION_BACKENDS = [
@@ -395,6 +408,7 @@ class Base(Configuration):
         "corsheaders",
         "django_filters",
         "dockerflow.django",
+        "django_structlog",
         "rest_framework",
         "parler",
         "treebeard",
@@ -721,6 +735,8 @@ class Base(Configuration):
     # Celery
     CELERY_BROKER_URL = values.Value("redis://redis:6379/0")
     CELERY_BROKER_TRANSPORT_OPTIONS = values.DictValue({})
+    # Keep the LOGGING handlers in the workers instead of Celery's own
+    CELERY_WORKER_HIJACK_ROOT_LOGGER = False
     # Files read by the probes of the worker container (impress/celery_probes.py)
     WORKER_HEARTBEAT_FILE = values.Value(
         "/tmp/celery_worker_heartbeat",  # noqa: S108
@@ -1163,15 +1179,15 @@ class Base(Configuration):
         "version": 1,
         "disable_existing_loggers": False,
         "formatters": {
-            "simple": {
-                "format": "{asctime} {name} {levelname} {message}",
-                "style": "{",
-            },
+            "json": JSON_FORMATTER,
         },
         "handlers": {
             "console": {
                 "class": "logging.StreamHandler",
-                "formatter": "simple",
+                "formatter": "json",
+            },
+            "null": {
+                "class": "logging.NullHandler",
             },
         },
         # Override root logger to send it to console
@@ -1182,8 +1198,8 @@ class Base(Configuration):
             ),
         },
         "loggers": {
+            # No handler of their own: the root logger writes them, only once
             "core": {
-                "handlers": ["console"],
                 "level": values.Value(
                     "INFO",
                     environ_name="LOGGING_LEVEL_LOGGERS_APP",
@@ -1192,7 +1208,6 @@ class Base(Configuration):
                 "propagate": True,
             },
             "docs.security": {
-                "handlers": ["console"],
                 "level": values.Value(
                     "INFO",
                     environ_name="LOGGING_LEVEL_LOGGERS_SECURITY",
@@ -1200,15 +1215,53 @@ class Base(Configuration):
                 ),
                 "propagate": True,
             },
+            # Replaced by the request logs of django-structlog
             "request.summary": {
-                "level": values.Value(
-                    "WARNING",
-                    environ_name="LOGGING_LEVEL_REQUEST_SUMMARY",
-                    environ_prefix=None,
-                )
+                "handlers": ["null"],
+                "propagate": False,
+            },
+            "django.request": {
+                "handlers": ["null"],
+                "propagate": False,
+            },
+            # The logs of the server itself, written like the others instead of
+            # with the handlers uvicorn installs before loading the application
+            "uvicorn": {
+                "handlers": ["console"],
+                "propagate": False,
+            },
+            "uvicorn.access": {
+                "handlers": ["console"],
+                "propagate": False,
             },
         },
     }
+    DJANGO_STRUCTLOG_CELERY_ENABLED = True
+    # request_finished holds all request_started holds: the start of a request
+    # only matters when it never finishes (worker killed, request hanging), which
+    # an incident may call for without turning the whole root logger to DEBUG
+    DJANGO_STRUCTLOG_STATUS_START_LOG_LEVEL = LogLevelValue(
+        logging.DEBUG, environ_name="LOGGING_LEVEL_REQUEST_STARTED", environ_prefix=None
+    )
+    # Off by default: the IP address is personal data, which the access logs
+    # already hold. When on, django-ipware finds it with the two settings below.
+    DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = values.BooleanValue(
+        default=False,
+        environ_name="DJANGO_STRUCTLOG_IP_LOGGING_ENABLED",
+        environ_prefix=None,
+    )
+    # Unlike NUM_PROXIES, django-ipware only counts the proxies listed in
+    # X-Forwarded-For, not the last one (REMOTE_ADDR): behind a single proxy that
+    # writes the client address there, it is 0. Unset, it takes the left-most
+    # address, which the client chooses.
+    IPWARE_META_PROXY_COUNT = values.PositiveIntegerValue(
+        default=None, environ_name="IPWARE_META_PROXY_COUNT", environ_prefix=None
+    )
+    # When False, the addresses a client prepends to X-Forwarded-For are skipped
+    # instead of making the whole header refused
+    IPWARE_STRICT = values.BooleanValue(
+        default=True, environ_name="IPWARE_STRICT", environ_prefix=None
+    )
 
     MALWARE_DETECTION = {
         "BACKEND": values.Value(
@@ -1538,6 +1591,9 @@ class Base(Configuration):
 
             # Ignore the logs added by the DockerflowMiddleware
             ignore_logger("request.summary")
+            # Like django.request for the Django integration: its errors are already reported
+            ignore_logger("django_structlog.middlewares.request")
+            ignore_logger("django_structlog.celery.receivers")
 
         if (
             cls.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION
@@ -1666,6 +1722,16 @@ class Development(Base):
     )
     CORS_EXPOSE_HEADERS = ["ETag"]
     DEBUG = True
+
+    # Lines readable in a terminal, instead of the JSON of the deployed logs
+    LOGGING = {
+        **Base.LOGGING,
+        "formatters": {"console": CONSOLE_FORMATTER},
+        "handlers": {
+            **Base.LOGGING["handlers"],
+            "console": {"class": "logging.StreamHandler", "formatter": "console"},
+        },
+    }
 
     USE_SWAGGER = True
     CACHES = {

@@ -1,6 +1,9 @@
 """Fixtures for tests in the impress core application"""
 
 import base64
+import json
+import logging
+import re
 from contextlib import contextmanager
 from unittest import mock
 
@@ -9,6 +12,7 @@ from django.db import transaction
 
 import pytest
 import responses
+import structlog
 
 from core import factories
 from core.services.yhub_services import YHubService
@@ -24,6 +28,24 @@ VIA = [USER, TEAM]
 def clear_cache():
     """Fixture to clear the cache before each test."""
     cache.clear()
+
+
+@pytest.fixture
+def console_logs():
+    """Collect the lines written by the console handler, as formatted in production."""
+    handler = logging.getHandlerByName("console")
+    lines = []
+    # Forget the context that a previous test of this process left behind
+    structlog.contextvars.clear_contextvars()
+
+    def emit(record):
+        line = json.loads(handler.format(record))
+        # The timestamp changes on each run
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z", line.pop("timestamp"))
+        lines.append(line)
+
+    with mock.patch.object(handler, "emit", side_effect=emit):
+        yield lines
 
 
 @pytest.fixture(autouse=True)

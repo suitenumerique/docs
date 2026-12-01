@@ -6,6 +6,13 @@ from secrets import compare_digest
 from django.conf import settings
 from django.http import HttpResponse
 from django.utils.deprecation import MiddlewareMixin
+from django.utils.functional import SimpleLazyObject
+
+import structlog
+from django_structlog.app_settings import app_settings as structlog_settings
+from django_structlog.middlewares import RequestMiddleware
+
+from core.authentication import sessions
 
 # Where the Prometheus metrics are served when PROMETHEUS_METRICS_ENABLED is set.
 # Defined here rather than next to the view so that this module, which is always
@@ -71,6 +78,69 @@ class AnonymousIdMiddleware(MiddlewareMixin):
             samesite="Lax",
         )
         return response
+
+
+class SessionLogMiddleware(MiddlewareMixin):
+    """
+    Follow the session of each request in the logs.
+
+    The request logs get a hash of the session cookie, taken from the cookie
+    alone: the session is not read for it. Reading the user then logs why a
+    request bringing a session cookie ends anonymous (core.authentication.sessions).
+    Installed right after the authentication middleware, whose user it replaces.
+    """
+
+    def process_request(self, request):
+        """Bind the session hash and load the user through get_user."""
+        session_key = request.COOKIES.get(settings.SESSION_COOKIE_NAME)
+        if not session_key:
+            return
+        structlog.contextvars.bind_contextvars(
+            session_hash=sessions.hash_session_key(session_key)
+        )
+        request.user = SimpleLazyObject(lambda: sessions.get_user(request))
+
+
+class RequestLogMiddleware(RequestMiddleware):
+    """
+    The request logs of django-structlog, without making a response vary on the
+    cookie when its user does not come from the session.
+
+    To log the user id, django-structlog reads the user, then wraps it so that
+    reading it later marks the session as read again. It wraps any user, even
+    one the session did not give, such as the anonymous user that DRF sets on a
+    view without authentication: the AnonymousIdMiddleware then reads it, and
+    the public configuration (ConfigView) gets "Vary: Cookie", which keeps it
+    out of the shared caches.
+    """
+
+    @staticmethod
+    def bind_user_id(request):
+        """Bind the id of the user, leaving the session as unread as it was."""
+        user_id_field = structlog_settings.USER_ID_FIELD
+        if not user_id_field or not hasattr(request, "user"):
+            return
+
+        session = getattr(request, "session", None)
+        session_was_accessed = session.accessed if session is not None else None
+
+        user = request.user
+        if user is not None:
+            user_id = getattr(user, user_id_field, None)
+            if isinstance(user_id, uuid.UUID):
+                user_id = str(user_id)
+            structlog.contextvars.bind_contextvars(user_id=user_id)
+
+        if session_was_accessed is False and session.accessed:
+            # Reading the user read the session: whoever reads the user next
+            # depends on the session, and must mark it as read
+            session.accessed = False
+
+            def get_user():
+                session.accessed = True
+                return user
+
+            request.user = SimpleLazyObject(get_user)
 
 
 class SaveRawBodyMiddleware(MiddlewareMixin):

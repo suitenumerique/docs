@@ -9,10 +9,14 @@ and this project adheres to
 ### Added
 
 - ✨(backend) allow OIDC back-channel logout configuration #2953
+- 🔊(backend) log the client IP address with the requests, opt-in
+- 🔊(backend) log the logins, logouts and lost sessions
 
 ### Changed
 
 - 💄(frontend) use the theme font in the editor #3020
+- 🔊(backend) log as JSON with django-structlog
+- 🔊(backend) log the uvicorn messages as JSON with the request id
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
 
