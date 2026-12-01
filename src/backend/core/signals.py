@@ -2,12 +2,16 @@
 Declare and configure the signals for the impress core application
 """
 
+import time
 from functools import partial
 
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import signals
 from django.dispatch import receiver
+
+from django_structlog import signals as structlog_signals
+from rest_framework.exceptions import ErrorDetail
 
 from core import models
 from core.tasks.access import reset_service_connections_on_commit
@@ -118,3 +122,40 @@ def invalidate_bulk_changed_caches(user_ids, removed_document_ids):
         "id", "path"
     ):
         document.invalidate_nb_accesses_cache()
+
+
+@receiver(structlog_signals.bind_extra_request_metadata)
+def start_request_timer(request, **kwargs):  # pylint: disable=unused-argument
+    """Record when the request started, to log its duration when it finishes."""
+    request.started_at = time.monotonic()
+
+
+@receiver(structlog_signals.bind_extra_request_finished_metadata)
+def log_request_duration(request, log_kwargs, **kwargs):  # pylint: disable=unused-argument
+    """Log the duration of the request with its end."""
+    log_kwargs["duration_ms"] = round((time.monotonic() - request.started_at) * 1000)
+
+
+def get_error_codes(data):
+    """Return the codes of the DRF errors held by an API response, in order, once each."""
+    if isinstance(data, ErrorDetail):
+        return [data.code]
+    if isinstance(data, dict):
+        data = data.values()
+    elif not isinstance(data, list):
+        return []
+    codes = []
+    for value in data:
+        for code in get_error_codes(value):
+            if code not in codes:
+                codes.append(code)
+    return codes
+
+
+@receiver(structlog_signals.bind_extra_request_finished_metadata)
+def log_api_error_codes(response, log_kwargs, **kwargs):  # pylint: disable=unused-argument
+    """Log the codes of the API errors, never their messages, which can hold user data."""
+    if response.status_code >= 400 and (
+        codes := get_error_codes(getattr(response, "data", None))
+    ):
+        log_kwargs["error_codes"] = codes

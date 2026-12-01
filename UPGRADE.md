@@ -16,6 +16,15 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- The backend writes its logs as JSON lines (`event`, `level`, `logger`,
+  `timestamp`, plus the context of the log) instead of plain text: update the
+  log queries and dashboards that parse the text format. Each request is logged
+  as `request_started` then `request_finished` (or `request_failed`), with its
+  `request_id` (the `X-Request-ID` header, generated when absent), the
+  `user_id` and the `duration_ms`; the tasks that a request sends keep its
+  `request_id`. They replace the `request.summary` and `django.request` logs,
+  so `LOGGING_LEVEL_REQUEST_SUMMARY` is no longer read.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.

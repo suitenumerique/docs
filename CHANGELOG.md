@@ -13,6 +13,7 @@ and this project adheres to
 ### Changed
 
 - 💄(frontend) use the theme font in the editor #3020
+- 🔊(backend) log as JSON with django-structlog
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
 
