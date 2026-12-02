@@ -10,6 +10,7 @@ and this project adheres to
 
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - ✨(frontend) mark the current user in mention suggestions #3032
+- ✨(backend) add posthog_alias_emails to merge the PostHog persons by email
 
 ### Changed
 
