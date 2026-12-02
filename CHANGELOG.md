@@ -26,6 +26,7 @@ and this project adheres to
 - ♻️(frontend) replace toast but the new ui-kit one
 - ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
 - ✨(backend) order the documents by the latest update of their subtree #1157
+- ✨(frontend) move a doc up the list when one of its sub-docs changes #1157
 
 ### Fixed
 
