@@ -548,7 +548,11 @@ class DocumentViewSet(
     17. **Abilities**: Get only the abilities of the current user on a document.
         Example: GET /documents/{id}/abilities/
 
-    ### Ordering: created_at, updated_at, is_favorite, title
+    ### Ordering: created_at, updated_at, subtree_updated_at, is_favorite, title
+
+        By default, documents are ordered by descending `subtree_updated_at`: the
+        latest update of the document or of any of its descendants, so that a tree
+        moves up when one of its sub-documents changes.
 
         Example:
         - Ascending: GET /api/v1.0/documents/?ordering=created_at
@@ -575,8 +579,8 @@ class DocumentViewSet(
     """
 
     metadata_class = DocumentMetadata
-    ordering = ["-updated_at"]
-    ordering_fields = ["created_at", "updated_at", "title"]
+    ordering = ["-subtree_updated_at"]
+    ordering_fields = ["created_at", "updated_at", "subtree_updated_at", "title"]
     pagination_class = Pagination
     permission_classes = [
         permissions.DocumentPermission,
@@ -916,7 +920,7 @@ class DocumentViewSet(
         queryset = self.queryset.filter(path_list)
         queryset = queryset.filter(id__in=favorite_documents_ids)
         queryset = queryset.filter(ancestors_deleted_at__isnull=True)
-        queryset = queryset.order_by("-updated_at")
+        queryset = queryset.order_by("-subtree_updated_at")
         queryset = queryset.annotate_user_roles(user).annotate_user_has_link_trace(user)
         queryset = queryset.annotate(
             is_favorite=db.Value(True, output_field=db.BooleanField())
@@ -1780,7 +1784,11 @@ class DocumentViewSet(
 
         duplicated_root.delete()
 
-    @drf.decorators.action(detail=False, methods=["get"], url_path="search")
+    # Every matching document is listed, sub-documents included: each one by its
+    # own update date, like the search indexer does
+    @drf.decorators.action(
+        detail=False, methods=["get"], url_path="search", ordering=["-updated_at"]
+    )
     @utils.conditional_refresh_oidc_token
     def search(self, request, *args, **kwargs):
         """

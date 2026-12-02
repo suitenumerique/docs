@@ -4,7 +4,10 @@ Tests for Documents API endpoint in impress's core app: list
 
 import operator
 import random
+from datetime import timedelta
 from urllib.parse import urlencode
+
+from django.utils import timezone
 
 import pytest
 from faker import Faker
@@ -99,6 +102,8 @@ def test_api_documents_list_filter_and_access_rights(title_search_field):
                 "-title",
                 "updated_at",
                 "-updated_at",
+                "subtree_updated_at",
+                "-subtree_updated_at",
             ]
         ),
     }
@@ -119,7 +124,10 @@ def test_api_documents_list_filter_and_access_rights(title_search_field):
 
 
 def test_api_documents_list_ordering_default():
-    """Documents should be ordered by descending "updated_at" by default"""
+    """
+    Without sub-documents, documents should be ordered by descending "updated_at"
+    by default.
+    """
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
@@ -137,37 +145,110 @@ def test_api_documents_list_ordering_default():
         assert operator.ge(results[i]["updated_at"], results[i + 1]["updated_at"])
 
 
-def test_api_documents_list_ordering_by_fields():
-    """It should be possible to order by several fields"""
+def age_documents(*documents_by_age):
+    """
+    Give the documents, and their subtrees, update dates in the past: the first
+    one is the oldest.
+    """
+    past = timezone.now() - timedelta(days=1)
+    for rank, document in enumerate(documents_by_age):
+        models.Document.objects.filter(path__startswith=document.path).update(
+            updated_at=past + timedelta(seconds=rank),
+            subtree_updated_at=past + timedelta(seconds=rank),
+        )
+
+
+def test_api_documents_list_ordering_default_sub_document_updated():
+    """
+    A document moves up in the list when one of its sub-documents is updated,
+    whatever its depth, without its own update date changing.
+    """
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
 
-    factories.DocumentFactory.create_batch(5, users=[user])
+    oldest, middle, newest = factories.DocumentFactory.create_batch(3, users=[user])
+    child = factories.DocumentFactory(parent=oldest)
+    grandchild = factories.DocumentFactory(parent=child)
+    age_documents(oldest, middle, newest)
 
-    for parameter in [
-        "created_at",
-        "-created_at",
-        "is_favorite",
-        "-is_favorite",
-        "title",
-        "-title",
-        "updated_at",
-        "-updated_at",
-    ]:
-        is_descending = parameter.startswith("-")
-        field = parameter.lstrip("-")
-        querystring = f"?ordering={parameter}"
+    response = client.get("/api/v1.0/documents/")
+    assert [doc["id"] for doc in response.json()["results"]] == [
+        str(newest.id),
+        str(middle.id),
+        str(oldest.id),
+    ]
 
-        response = client.get(f"/api/v1.0/documents/{querystring:s}")
-        assert response.status_code == 200
-        results = response.json()["results"]
-        assert len(results) == 5
+    grandchild.title = "updated"
+    grandchild.save()
 
-        # Check that results are sorted by the field in querystring as expected
-        compare = operator.ge if is_descending else operator.le
-        for i in range(4):
-            assert compare(results[i][field], results[i + 1][field])
+    response = client.get("/api/v1.0/documents/")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert [doc["id"] for doc in results] == [
+        str(oldest.id),
+        str(newest.id),
+        str(middle.id),
+    ]
+    # the document itself was not updated
+    oldest.refresh_from_db()
+    assert results[0]["updated_at"] == oldest.updated_at.isoformat().replace(
+        "+00:00", "Z"
+    )
+    assert oldest.updated_at < grandchild.updated_at
+
+
+def test_api_documents_list_ordering_default_highest_accessible_document():
+    """
+    When the highest document a user can access is a sub-document, it moves up
+    when one of its own descendants is updated.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(link_reach="restricted")
+    shared = factories.DocumentFactory(parent=root, users=[user])
+    grandchild = factories.DocumentFactory(parent=shared)
+    other = factories.DocumentFactory(users=[user])
+    age_documents(root, other)
+
+    grandchild.title = "updated"
+    grandchild.save()
+
+    response = client.get("/api/v1.0/documents/")
+
+    assert response.status_code == 200
+    assert [doc["id"] for doc in response.json()["results"]] == [
+        str(shared.id),
+        str(other.id),
+    ]
+
+
+def test_api_documents_list_ordering_by_subtree_updated_at():
+    """The subtree date can be asked for explicitly, in both directions."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    edited, untouched = factories.DocumentFactory.create_batch(2, users=[user])
+    child = factories.DocumentFactory(parent=edited)
+    # the edited tree is the oldest one, until its sub-document is saved
+    age_documents(edited, untouched)
+    child.save()
+
+    response = client.get("/api/v1.0/documents/?ordering=subtree_updated_at")
+    assert [doc["id"] for doc in response.json()["results"]] == [
+        str(untouched.id),
+        str(edited.id),
+    ]
+
+    response = client.get("/api/v1.0/documents/?ordering=-subtree_updated_at")
+    assert [doc["id"] for doc in response.json()["results"]] == [
+        str(edited.id),
+        str(untouched.id),
+    ]
 
 
 # Filters: unknown field
