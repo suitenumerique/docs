@@ -264,10 +264,10 @@ describe('createDocsVersionStorage', () => {
       expect(fetchMock).toHaveBeenCalledTimes(3);
       const [changeset, rollback, current] = fetchMock.mock.calls;
       expect(String(changeset[0])).toBe(
-        'https://example.test/collaboration/changeset/v1/org-name/doc-id?from=251&ydoc=true',
+        'https://example.test/collaboration/changeset/v1/org-name/doc-id?yjs=14&from=251&ydoc=true',
       );
       expect(String(rollback[0])).toBe(
-        'https://example.test/collaboration/rollback/v1/org-name/doc-id',
+        'https://example.test/collaboration/rollback/v1/org-name/doc-id?yjs=14',
       );
       expect(rollback[1]).toMatchObject({
         method: 'POST',
@@ -283,7 +283,7 @@ describe('createDocsVersionStorage', () => {
         deletes: editorIds,
       });
       expect(String(current[0])).toBe(
-        'https://example.test/collaboration/ydoc/v1/org-name/doc-id',
+        'https://example.test/collaboration/ydoc/v1/org-name/doc-id?yjs=14',
       );
       for (const [, init] of fetchMock.mock.calls) {
         expect(init?.signal).toBeInstanceOf(AbortSignal);

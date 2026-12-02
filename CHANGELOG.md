@@ -11,6 +11,7 @@ and this project adheres to
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - ✨(frontend) show the authors and the changes of each version #3038
+- 🐛(yhub) refuse the outdated clients that crash on yjs 14 documents #3038
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076

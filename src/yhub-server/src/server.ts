@@ -86,6 +86,17 @@ const errCode = (err: unknown): string | undefined =>
     ? (err as { code: string }).code
     : undefined;
 
+// The oldest Yjs a browser may read the documents with, announced in the `yjs`
+// query parameter. A Yjs 13 bundle still open in a tab since the upgrade cannot
+// read what Yjs 14 writes, and its editor crashes on it: it is refused before it
+// receives any content, and keeps its edits locally until a reload brings the
+// current bundle. 426 is a permanent refusal for its fallback, retried slowly,
+// and not an access refusal that would refetch the document.
+const MIN_CLIENT_YJS_VERSION = 14;
+
+const readsCurrentFormat = (yjs: string | undefined) =>
+  Number(yjs) >= MIN_CLIENT_YJS_VERSION;
+
 // First access to a room yhub does not know: seed it from the legacy Django S3
 // store before admitting the caller. Awaited inside the upgrade handler, so the
 // post-upgrade initial sync (which merges postgres and the stream from clock 0)
@@ -143,6 +154,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
     // read off the path here, where the request still exists, and carried on the
     // identity. `/collaboration/{name}/{version}/...` → index 2.
     const endpoint = req.getUrl().split('/')[2] ?? '';
+    const yjs = req.getQuery('yjs');
 
     if (authorization !== '') {
       // backend-to-server call: RS256 JWT signed by Django, verified against
@@ -190,6 +202,17 @@ const auth = createAuthPlugin<AppAuthInfo>({
       }
       // admin tokens act as the "system" user (no per-user admin identities yet)
       return { userid: 'system', admin: true, endpoint };
+    }
+    // an admin token is the backend, never a bundle left open in a tab; the
+    // public global routes carry no document, and their callers (the backend
+    // reading the JWKS, the kubernetes probes) announce no Yjs
+    if (
+      !Object.hasOwn(publicGlobalPermissions.endpoint || {}, endpoint) &&
+      !readsCurrentFormat(yjs)
+    ) {
+      throw apiError(426, 'Outdated client, reload the page', {
+        code: 'client-outdated',
+      });
     }
     // No origin check here: `server.cors` below is the allowlist, and yhub applies it to the
     // websocket upgrade and to every REST request before this runs. Checking it a second time

@@ -284,9 +284,11 @@ describe('the authenticate cookie gate', () => {
   const request = (
     headers: Record<string, string>,
     url = '/collaboration/ydoc/v1/docs/00000000-0000-4000-8000-000000000000/',
+    query: Record<string, string> = { yjs: '14' },
   ) => ({
     getHeader: (name: string) => headers[name] ?? '',
     getUrl: () => url,
+    getQuery: (key: string) => query[key],
   });
 
   const bootGate = async (): Promise<{
@@ -312,6 +314,42 @@ describe('the authenticate cookie gate', () => {
 
     expect(user).toMatchObject({ userid: 'anonymous' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each<Record<string, string>>([{}, { yjs: '13' }, { yjs: 'latest' }])(
+    'refuses a browser that does not read Yjs 14 documents (%o), before any backend call',
+    async (query) => {
+      const { authenticate, fetchMock } = await bootGate();
+
+      await expect(
+        authenticate(
+          request({ cookie: 'docs_sessionid=abc' }, undefined, query),
+        ),
+      ).rejects.toMatchObject({ status: 426 });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['ping', 'ready', 'jwks'])(
+    'does not ask the callers of the public %s route which Yjs they read',
+    async (endpoint) => {
+      const { authenticate } = await bootGate();
+
+      const user = await authenticate(
+        request({}, `/collaboration/${endpoint}/v1`, {}),
+      );
+
+      expect(user).toMatchObject({ userid: 'anonymous' });
+    },
+  );
+
+  it('does not ask the backend’s admin token which Yjs it reads', async () => {
+    const { authenticate } = await bootGate();
+
+    // past the gate, the token itself is what fails
+    await expect(
+      authenticate(request({ authorization: 'Bearer x' }, undefined, {})),
+    ).rejects.toMatchObject({ status: 401 });
   });
 
   it('still asks the backend who a caller carrying the session cookie is', async () => {
