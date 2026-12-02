@@ -1442,7 +1442,7 @@ def test_api_documents_move_num_queries(django_assert_num_queries):
     )
     target = factories.DocumentFactory(parent=other_branch)
 
-    with django_assert_num_queries(12):
+    with django_assert_num_queries(14):
         response = client.post(
             f"/api/v1.0/documents/{document.id!s}/move/",
             data={"target_document_id": str(target.id), "position": "last-child"},

@@ -120,10 +120,10 @@ def test_api_document_favorite_list_with_favorite_children():
     assert content[2]["id"] == str(children[0].id)
 
 
-def test_api_document_favorite_list_sorted_by_updated_at():
+def test_api_document_favorite_list_sorted_by_subtree_updated_at():
     """
     Authenticated users should receive their favorite documents including children
-    sorted by last updated_at timestamp.
+    sorted by the last update of the document or of one of its descendants.
     """
     user = factories.UserFactory()
     client = APIClient()
@@ -144,10 +144,10 @@ def test_api_document_favorite_list_sorted_by_updated_at():
     now = timezone.now()
 
     models.Document.objects.filter(pk=children[0].pk).update(
-        updated_at=now + timedelta(seconds=2)
+        subtree_updated_at=now + timedelta(seconds=2)
     )
     models.Document.objects.filter(pk=children[1].pk).update(
-        updated_at=now + timedelta(seconds=3)
+        subtree_updated_at=now + timedelta(seconds=3)
     )
 
     response = client.get("/api/v1.0/documents/favorites/")
@@ -210,10 +210,10 @@ def test_api_documents_favorite_list_invalid_ordering_should_do_nothing():
     now = timezone.now()
 
     models.Document.objects.filter(pk=documents[0].pk).update(
-        updated_at=now + timedelta(seconds=2)
+        subtree_updated_at=now + timedelta(seconds=2)
     )
     models.Document.objects.filter(pk=documents[1].pk).update(
-        updated_at=now + timedelta(seconds=3)
+        subtree_updated_at=now + timedelta(seconds=3)
     )
 
     response = client.get("/api/v1.0/documents/favorites/?ordering=foo")
@@ -226,6 +226,35 @@ def test_api_documents_favorite_list_invalid_ordering_should_do_nothing():
     assert content[0]["id"] == str(documents[1].id)
     assert content[1]["id"] == str(documents[0].id)
     assert content[2]["id"] == str(documents[2].id)
+
+
+def test_api_document_favorite_list_sub_document_updated():
+    """A favorite document moves up when one of its sub-documents is updated."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    edited, untouched = factories.DocumentFactory.create_batch(
+        2, users=[user], favorited_by=[user]
+    )
+    child = factories.DocumentFactory(parent=edited)
+    # the edited tree is the oldest one, until its sub-document is saved
+    past = timezone.now() - timedelta(days=1)
+    models.Document.objects.update(updated_at=past, subtree_updated_at=past)
+    models.Document.objects.filter(pk=untouched.pk).update(
+        updated_at=past + timedelta(seconds=1),
+        subtree_updated_at=past + timedelta(seconds=1),
+    )
+
+    child.save()
+
+    response = client.get("/api/v1.0/documents/favorites/")
+
+    assert response.status_code == 200
+    assert [doc["id"] for doc in response.json()["results"]] == [
+        str(edited.id),
+        str(untouched.id),
+    ]
 
 
 def test_api_document_favorite_list_with_deleted_child():
