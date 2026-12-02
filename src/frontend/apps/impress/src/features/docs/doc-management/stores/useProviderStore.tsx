@@ -3,6 +3,7 @@ import { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
 import { create } from 'zustand';
 
+import { COLLABORATION_CLIENT_PARAMS } from '@/api';
 import { collaborationHttpTarget } from '@/core/config/hooks/useCollaborationUrl';
 import { Base64 } from '@/docs/doc-management';
 
@@ -44,9 +45,38 @@ interface UseCollaborationStore {
 const RECONNECT_JITTER_MAX_MS = 3000;
 const hasContent = (doc: Y.Doc) => doc.get('document-store').length > 0;
 
+/** The collaboration server's answer to a bundle that reads too old a Yjs. */
+const OUTDATED_CLIENT_STATUS = 426;
+const OUTDATED_RELOAD_KEY = 'collaboration-outdated-reload';
+
+/**
+ * Whether this tab may reload to get a bundle the collaboration server
+ * accepts: once per bundle, so that a reload serving the same bundle again
+ * (a frontend not deployed yet, a cached one) does not loop.
+ */
+const claimOutdatedReload = () => {
+  try {
+    if (
+      sessionStorage.getItem(OUTDATED_RELOAD_KEY) ===
+      COLLABORATION_CLIENT_PARAMS.yjs
+    ) {
+      return false;
+    }
+    sessionStorage.setItem(
+      OUTDATED_RELOAD_KEY,
+      COLLABORATION_CLIENT_PARAMS.yjs,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 let lostConnectionTimeout: ReturnType<typeof setTimeout>;
 let fallbackTimeout: ReturnType<typeof setTimeout>;
 let fallback: HttpFallback | undefined;
+/** The server refused this bundle (426): resuming would only be refused again. */
+let isOutdatedClient = false;
 
 const defaultValues: Omit<
   UseCollaborationStore,
@@ -112,23 +142,44 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
         maxBackoffTime: 30000,
         resyncInterval: 20000,
         awareness,
+        params: COLLABORATION_CLIENT_PARAMS,
       });
 
       const target = collaborationHttpTarget(wsUrl);
       const carriesAwareness = !readOnly && httpAwareness;
       const pollInterval = Math.max(5000, httpSyncInterval ?? 10000);
       const send: typeof fetch = (input, init) => fetch(input, init);
+      const fallbackQuery = new URLSearchParams({
+        branch: 'main',
+        gc: 'true',
+        awareness: String(carriesAwareness),
+        ...COLLABORATION_CLIENT_PARAMS,
+      });
       fallback = target
         ? new HttpFallback(
             doc,
-            `${target.serverUrl}/ydoc/v1/${target.org}/${storeId}?branch=main&gc=true&awareness=${carriesAwareness}`,
+            `${target.serverUrl}/ydoc/v1/${target.org}/${storeId}?${fallbackQuery.toString()}`,
             carriesAwareness ? awareness : undefined,
             () => set({ isSynced: true, isReady: true }),
-            () => {
+            (status) => {
               provider.shouldConnect = false;
               provider.disconnect();
               clearTimeout(lostConnectionTimeout);
               clearTimeout(fallbackTimeout);
+              if (status === OUTDATED_CLIENT_STATUS) {
+                // Not a permanent close: refetching the document and
+                // reconnecting would only be refused again, in a loop. The
+                // edits stay in the local copy, saved before the reload.
+                isOutdatedClient = true;
+                set({ isConnected: false, hasLostConnection: false });
+                if (claimOutdatedReload()) {
+                  void (async () => {
+                    await get().persistence?.destroy();
+                    window.location.reload();
+                  })();
+                }
+                return;
+              }
               set({
                 isConnected: false,
                 hasLostConnection: false,
@@ -223,6 +274,7 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
       clearTimeout(fallbackTimeout);
       fallback?.destroy();
       fallback = undefined;
+      isOutdatedClient = false;
       void persistence?.destroy();
       if (provider) {
         provider.destroy();
@@ -251,7 +303,7 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
       }
       clearTimeout(lostConnectionTimeout);
       set({ isPausedForInactivity: false });
-      if (get().isPermanentlyClosed) {
+      if (get().isPermanentlyClosed || isOutdatedClient) {
         return;
       }
       get().provider?.connect();
@@ -263,6 +315,7 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
     },
     reconnect: () => {
       const { provider } = get();
+      isOutdatedClient = false;
       set({ isPermanentlyClosed: false });
       if (!provider) {
         return;

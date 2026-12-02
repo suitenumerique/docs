@@ -79,7 +79,8 @@ describe('useProviderStore', () => {
       'ws://localhost/collaboration/ws/v1/docs',
       'doc-id',
       expect.any(Y.Doc),
-      expect.anything(),
+      // the collaboration server refuses a bundle that does not read Yjs 14
+      expect.objectContaining({ params: { yjs: '14' } }),
     );
     expect(useProviderStore.getState().provider).toBe(provider);
   });
@@ -148,11 +149,61 @@ describe('useProviderStore', () => {
     expect(provider.connect).toHaveBeenCalled();
   });
 
+  it('reloads once to get a bundle the server accepts, without reconnecting in a loop', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    sessionStorage.clear();
+    const send = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 426 }),
+    );
+    vi.stubGlobal('fetch', send);
+
+    // the upgrade is refused too: the socket never opens, the fallback starts
+    provider.close(1006);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(provider.shouldConnect).toBe(false);
+    expect(useProviderStore.getState().isPermanentlyClosed).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // the reload served the same bundle: refused again, it stays put
+    useProviderStore.getState().destroyProvider();
+    provider = new FakeProvider();
+    useProviderStore
+      .getState()
+      .createProvider('ws://localhost/collaboration/ws/v1/docs', 'doc-id');
+    provider.close(1006);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not treat a client-initiated close as a lost connection', () => {
     provider.close(null);
     vi.advanceTimersByTime(3000);
     expect(useProviderStore.getState().hasLostConnection).toBe(false);
     expect(useProviderStore.getState().isPermanentlyClosed).toBe(false);
+  });
+
+  it('does not reconnect a client refused as outdated when the tab resumes', async () => {
+    // the reload was already spent on this bundle
+    sessionStorage.setItem('collaboration-outdated-reload', '14');
+    const send = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 426 }),
+    );
+    vi.stubGlobal('fetch', send);
+    provider.close(1006);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    useProviderStore.getState().pauseForInactivity();
+    useProviderStore.getState().resumeFromInactivity();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(provider.connect).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('reopens the connection through reconnect', () => {
@@ -204,6 +255,7 @@ describe('useProviderStore', () => {
     provider.close(1006);
     await vi.advanceTimersByTimeAsync(0);
     expect(send.mock.calls[0]?.[0]).toContain('awareness=false');
+    expect(send.mock.calls[0]?.[0]).toContain('yjs=14');
     const request = send.mock.calls[0]?.[1] as RequestInit;
     expect(request.method).toBe('PATCH');
     expect(decodeAny(request.body as Uint8Array)).not.toHaveProperty(

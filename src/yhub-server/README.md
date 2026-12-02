@@ -246,6 +246,19 @@ answer 401 for them, and the identity is resolved locally instead. Browsers
 still send their other cookies (csrf, consent, …) on that header, which is why
 the check is on the session cookie rather than on the header being present.
 
+### Outdated clients (`yjs` query parameter)
+
+A browser must announce, with `?yjs=14` on the websocket upgrade and on every
+REST call, that it reads the Yjs 14 document format; `authenticate` refuses any
+other with a `426` (`client-outdated`), before any backend call. A frontend
+bundle built on Yjs 13, still open in a tab after the upgrade, cannot read
+what Yjs 14 writes and its editor crashes on it: refused, it keeps its edits
+in its local copy and syncs them once a reload brings the current bundle.
+From Yjs 14 on, a bundle refused this way saves its local copy and reloads by
+itself, once per bundle so that a reload serving it again does not loop. The
+backend's admin token is not asked. Any other client of this server (the load
+test swarm, a script) has to send the parameter too.
+
 ### Origins and cors
 
 `COLLABORATION_SERVER_ORIGIN` is the list of origins a browser may reach this

@@ -27,7 +27,7 @@ export class HttpFallback {
     private url: string,
     private awareness: Awareness | undefined,
     private onSync: () => void,
-    private onRefused: () => void,
+    private onRefused: (status: number) => void,
     private readOnly = awareness === undefined,
     private pollInterval = POLL_INTERVAL_MS,
     private send: typeof fetch = fetch,
@@ -74,9 +74,10 @@ export class HttpFallback {
     });
     controller.signal.throwIfAborted();
     if (!response.ok) {
-      if ([401, 403, 404].includes(response.status)) {
+      // 426: this bundle is too old for the documents the server holds
+      if ([401, 403, 404, 426].includes(response.status)) {
         this.disconnect();
-        this.onRefused();
+        this.onRefused(response.status);
       }
       throw new Error(
         `Collaboration HTTP ${method} failed: ${response.status}`,

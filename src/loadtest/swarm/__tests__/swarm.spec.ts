@@ -154,7 +154,7 @@ describe('Swarm', () => {
     // the upgrade carried the session cookie, the origin and the room
     expect(server.upgrades).toHaveLength(6);
     expect(server.upgrades[0]).toEqual({
-      path: '/collaboration/ws/v1/docs/pub1',
+      path: '/collaboration/ws/v1/docs/pub1?yjs=14',
       cookie: 'docs_sessionid=k1',
       origin: `http://${new URL(server.url).host}`,
     });
