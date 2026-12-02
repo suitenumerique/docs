@@ -75,6 +75,8 @@ const claimOutdatedReload = () => {
 let lostConnectionTimeout: ReturnType<typeof setTimeout>;
 let fallbackTimeout: ReturnType<typeof setTimeout>;
 let fallback: HttpFallback | undefined;
+/** Arms the delayed http fallback of the current provider, under its policy. */
+let armFallback: (() => void) | undefined;
 /** The server refused this bundle (426): resuming would only be refused again. */
 let isOutdatedClient = false;
 
@@ -180,28 +182,58 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
                 }
                 return;
               }
-              set({
-                isConnected: false,
-                hasLostConnection: false,
-                isPermanentlyClosed: true,
-              });
+              set({ isConnected: false, hasLostConnection: false });
+              closePermanently();
             },
             readOnly,
             carriesAwareness ? Math.min(pollInterval, 15000) : pollInterval,
             httpJson ? withJsonTransport(send) : send,
           )
         : undefined;
+
+      /**
+       * The server answers that it is overloaded (1011, 1013, 45xx): the
+       * http fallback would only add to its load.
+       */
+      const closeAllowsFallback = (code?: number) =>
+        code !== 1011 &&
+        code !== 1013 &&
+        !(code && code >= 4500 && code < 4600);
+      let lastCloseAllowsFallback = true;
+
       const startFallback = () => {
         clearTimeout(fallbackTimeout);
-        if (provider.shouldConnect && !get().isPausedForInactivity) {
+        if (
+          provider.shouldConnect &&
+          lastCloseAllowsFallback &&
+          !get().isPausedForInactivity
+        ) {
           fallback?.connect();
         }
       };
       const waitForFallback = () => {
         clearTimeout(fallbackTimeout);
-        fallbackTimeout = setTimeout(startFallback, 5000);
+        fallbackTimeout = setTimeout(() => {
+          // the socket may have opened meanwhile without a new status event
+          if (!provider.wsconnected) {
+            startFallback();
+          }
+        }, 5000);
       };
       waitForFallback();
+      armFallback = waitForFallback;
+
+      /**
+       * A change of link reach refuses every client of the document at once:
+       * spread the refetches of the document the permanent close triggers.
+       */
+      const closePermanently = () => {
+        clearTimeout(lostConnectionTimeout);
+        lostConnectionTimeout = setTimeout(
+          () => set({ isPermanentlyClosed: true }),
+          Math.random() * RECONNECT_JITTER_MAX_MS,
+        );
+      };
 
       const syncState = () => {
         const isSynced = provider.synced || (fallback?.synced ?? false);
@@ -217,7 +249,11 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
           clearTimeout(fallbackTimeout);
           fallback?.disconnect();
           set({ isConnected: true });
-        } else if (status === 'disconnected' && provider.shouldConnect) {
+        } else if (
+          status === 'disconnected' &&
+          provider.shouldConnect &&
+          lastCloseAllowsFallback
+        ) {
           waitForFallback();
         }
       });
@@ -239,16 +275,12 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
             isConnected: false,
             isReady: get().isReady || hasContent(doc),
             hasLostConnection: false,
-            isPermanentlyClosed: true,
           });
+          closePermanently();
           return;
         }
-        if (
-          provider.shouldConnect &&
-          event?.code !== 1011 &&
-          event?.code !== 1013 &&
-          !(event?.code && event.code >= 4500 && event.code < 4600)
-        ) {
+        lastCloseAllowsFallback = closeAllowsFallback(event?.code);
+        if (provider.shouldConnect && lastCloseAllowsFallback) {
           startFallback();
         }
         const { isConnected: wasConnected, isReady: wasReady } = get();
@@ -274,6 +306,7 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
       clearTimeout(fallbackTimeout);
       fallback?.destroy();
       fallback = undefined;
+      armFallback = undefined;
       isOutdatedClient = false;
       void persistence?.destroy();
       if (provider) {
@@ -294,7 +327,12 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
       clearTimeout(lostConnectionTimeout);
       clearTimeout(fallbackTimeout);
       fallback?.disconnect();
-      set({ isPausedForInactivity: true, hasLostConnection: false });
+      set({
+        isPausedForInactivity: true,
+        hasLostConnection: false,
+        // neither transport holds the document while paused
+        isSynced: false,
+      });
       get().provider?.disconnect();
     },
     resumeFromInactivity: () => {
@@ -307,8 +345,7 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
         return;
       }
       get().provider?.connect();
-      clearTimeout(fallbackTimeout);
-      fallbackTimeout = setTimeout(() => fallback?.connect(), 5000);
+      armFallback?.();
     },
     resetLostConnection: () => {
       set({ hasLostConnection: false });
@@ -317,12 +354,12 @@ export const useCollaborationStore = create<UseCollaborationStore>()(
       const { provider } = get();
       isOutdatedClient = false;
       set({ isPermanentlyClosed: false });
-      if (!provider) {
+      // resuming opens the connection: not while the tab is inactive
+      if (!provider || get().isPausedForInactivity) {
         return;
       }
       provider.connect();
-      clearTimeout(fallbackTimeout);
-      fallbackTimeout = setTimeout(() => fallback?.connect(), 5000);
+      armFallback?.();
     },
   }),
 );
