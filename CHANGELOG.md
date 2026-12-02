@@ -20,6 +20,7 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
 
 ### Fixed
 

@@ -7,6 +7,8 @@ import { useFindReplaceShortcut } from '@/docs/doc-find-replace/hooks/useFindRep
 
 import { DocsBlockNoteEditor } from '../types';
 
+import { useSaveShortcut } from './useSaveShortcut';
+
 const getFormattingShortcutLabel = (
   event: KeyboardEvent,
   t: TFunction<'translation', undefined>,
@@ -84,6 +86,7 @@ export const useShortcuts = (
 ) => {
   const { t } = useTranslation();
   useFindReplaceShortcut(editor);
+  useSaveShortcut();
 
   const handleFormattingShortcut = useCallback(
     (event: KeyboardEvent) => {
