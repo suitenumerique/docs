@@ -29,6 +29,7 @@ and this project adheres to
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
 - 🐛(backend) send PostHog events under the user id like the frontend
+- 🐛(backend) merge the PostHog person keyed by the email at login
 
 
 ## [v6.1.1] - 2026-11-24

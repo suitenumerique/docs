@@ -15,7 +15,11 @@ from rest_framework.authentication import (
 )
 
 from core.models import DuplicateEmailError
-from core.utils.analytics import PosthogEventName, posthog_capture
+from core.utils.analytics import (
+    PosthogEventName,
+    posthog_alias_email,
+    posthog_capture,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,7 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
             )
 
         if user:
+            posthog_alias_email(user)
             posthog_capture(PosthogEventName.USER_LOGIN, user)
 
 

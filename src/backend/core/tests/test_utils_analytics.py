@@ -8,7 +8,11 @@ from django.contrib.auth.models import AnonymousUser
 import pytest
 
 from core import factories
-from core.utils.analytics import PosthogEventName, posthog_capture
+from core.utils.analytics import (
+    PosthogEventName,
+    posthog_alias_email,
+    posthog_capture,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -150,3 +154,48 @@ def test_posthog_capture_properties_not_mutated(settings):
         called_properties = mock_capture.call_args[1]["properties"]
         assert "document_id" in called_properties
         assert "document_id" not in original_properties
+
+
+def test_posthog_alias_email_no_posthog_key():
+    """When POSTHOG_KEY is not set, posthog.alias should not be called."""
+    user = factories.UserFactory()
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()
+
+
+def test_posthog_alias_email(settings):
+    """The person keyed by the email of the user should be merged into their id."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory()
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_called_once_with(
+            previous_id=user.email, distinct_id=str(user.id)
+        )
+
+
+def test_posthog_alias_email_user_without_email(settings):
+    """A user without email has no person keyed by an email to merge."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory(email=None)
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()
+
+
+def test_posthog_alias_email_shared_email(settings):
+    """
+    An email shared by several users should not be merged: its person mixes
+    the events of all of them.
+    """
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory()
+    factories.UserFactory(email=user.email)
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()

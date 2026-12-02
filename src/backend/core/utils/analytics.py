@@ -75,3 +75,19 @@ def posthog_capture(
             distinct_id=distinct_id,
             properties=properties,
         )
+
+
+def posthog_alias_email(user: User):
+    """
+    Merge the PostHog person keyed by the user's email into the one keyed by their id.
+
+    The backend used to capture its events with the email as distinct id. An email
+    shared by several users is skipped: its person mixes their events.
+    """
+    if not settings.POSTHOG_KEY or not user.email:
+        return
+
+    if User.objects.filter(email=user.email).exclude(pk=user.pk).exists():
+        return
+
+    posthog.alias(previous_id=user.email, distinct_id=str(user.id))
