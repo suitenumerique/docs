@@ -36,3 +36,6 @@ yarn-error.log*
 *.tsbuildinfo
 
 service-worker.js
+
+# copied from node_modules by scripts/copy-dotlottie-wasm.mjs
+/public/assets/dotlottie-player.wasm

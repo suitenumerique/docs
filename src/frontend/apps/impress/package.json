@@ -6,7 +6,9 @@
   "license": "MIT",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-dotlottie-wasm.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-dotlottie-wasm.mjs",
     "build": "prettier --check . && yarn stylelint && next build --webpack",
     "postbuild": "node scripts/postbuild.mjs",
     "build:ci": "cp .env.development .env.local && yarn build",

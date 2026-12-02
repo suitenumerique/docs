@@ -1,10 +1,21 @@
-import { DotLottie, DotLottieReact } from '@lottiefiles/dotlottie-react';
+import {
+  DotLottie,
+  DotLottieReact,
+  setWasmUrl,
+} from '@lottiefiles/dotlottie-react';
 import { useEffect, useState } from 'react';
 import { css } from 'styled-components';
 
 import { Box } from '@/components/Box';
 
 import { useHideOnScroll } from '../hooks/useHideOnScroll';
+
+/**
+ * The player fetches its wasm from jsdelivr/unpkg by default: serve it from our
+ * origin instead, copied by `scripts/copy-dotlottie-wasm.mjs`.
+ */
+export const DOTLOTTIE_WASM_URL = '/assets/dotlottie-player.wasm';
+setWasmUrl(DOTLOTTIE_WASM_URL);
 
 export const HeaderIcon = () => {
   const isVisible = useHideOnScroll();
