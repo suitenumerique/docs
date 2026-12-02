@@ -1018,18 +1018,22 @@ class DocumentViewSet(
         worker persisting a document, it only records what happened.
 
         The update is written without going through the model: saving it would
-        index the document a second time, through the post_save signal.
+        index the document a second time, through the post_save signal. The
+        subtree date of the document and of its ancestors follows, so that the
+        list view shows the tree moving up.
         """
         try:
             document_id = uuid.UUID(kwargs["pk"])
         except ValueError as err:
             raise Http404 from err
 
-        updated_at = timezone.now()
-        if not models.Document.objects.filter(pk=document_id).update(
-            updated_at=updated_at
-        ):
+        document = models.Document.objects.only("path").filter(pk=document_id).first()
+        if document is None:
             raise Http404
+
+        updated_at = timezone.now()
+        models.Document.objects.filter(pk=document_id).update(updated_at=updated_at)
+        document.propagate_subtree_updated_at(updated_at)
 
         # Throttled like any other change: the collaboration server calls this
         # once per debounce window, for as long as a document is being edited.

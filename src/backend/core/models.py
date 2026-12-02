@@ -23,7 +23,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
-from django.db.models.functions import Left, Length
+from django.db.models.functions import Left, Length, Now
 from django.dispatch import Signal
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -1108,6 +1108,17 @@ class Document(MP_Node, BaseModel):
         blank=True,
         null=True,
     )
+    subtree_updated_at = models.DateTimeField(
+        verbose_name=_("subtree updated on"),
+        help_text=_(
+            "date and time at which the document or one of its descendants "
+            "was last updated"
+        ),
+        default=timezone.now,
+        # for the rows inserted by an instance not yet aware of this field
+        db_default=Now(),
+        editable=False,
+    )
 
     # Tree structure
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -1146,6 +1157,14 @@ class Document(MP_Node, BaseModel):
         super().__init__(*args, **kwargs)
         self._ancestors_link_definition = None
         self._computed_link_definition = None
+
+    def save(self, *args, **kwargs):
+        """Report a new `updated_at` to the subtree date of the document and its ancestors."""
+        super().save(*args, **kwargs)
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "updated_at" in update_fields:
+            self.propagate_subtree_updated_at(self.updated_at)
 
     def is_leaf(self):
         """
@@ -1188,6 +1207,37 @@ class Document(MP_Node, BaseModel):
             self.path[:pos]
             for pos in range(self.steplen, len(self.path) + 1, self.steplen)
         ]
+
+    def move(self, target, pos=None):
+        """Move the document, and report its subtree date to its new ancestors."""
+        super().move(target, pos=pos)
+
+        # treebeard moves the rows in SQL: the instance still holds its old path
+        self.refresh_from_db(fields=["path", "depth", "subtree_updated_at"])
+        self.propagate_subtree_updated_at(self.subtree_updated_at)
+
+    def propagate_subtree_updated_at(self, updated_at):
+        """
+        Raise the subtree date of the document and of its ancestors to `updated_at`.
+
+        The list view shows the highest document of a tree a user can access,
+        ordered by this date: it moves up when any document below it changes.
+
+        The ancestor paths are prefixes of the path, the update hits the unique
+        index on `path`. It never moves a date back, and does not go through
+        `save`: the `updated_at` of the ancestors, and so their search index, are
+        left alone.
+        """
+        Document.objects.filter(
+            path__in=self.get_self_and_ancestors_paths(),
+            subtree_updated_at__lt=updated_at,
+        ).update(subtree_updated_at=updated_at)
+
+        if (
+            "subtree_updated_at" not in self.get_deferred_fields()
+            and self.subtree_updated_at < updated_at
+        ):
+            self.subtree_updated_at = updated_at
 
     def get_nb_accesses_cache_key(self):
         """Generate a unique cache key for each document."""
@@ -1619,6 +1669,7 @@ class Document(MP_Node, BaseModel):
         self.get_descendants().filter(ancestors_deleted_at__isnull=True).update(
             ancestors_deleted_at=self.ancestors_deleted_at,
             updated_at=self.updated_at,
+            subtree_updated_at=self.updated_at,
         )
 
     @transaction.atomic
