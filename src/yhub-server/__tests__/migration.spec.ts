@@ -235,6 +235,84 @@ describe('maybeMigrate — the lazy seed', () => {
     expect(deletes).toHaveLength(0);
   });
 
+  it('records the seeded ids, so the first editor is not credited with the legacy deletes', async () => {
+    // legacy content with a deletion in its history, as almost every document has
+    const legacy = new Y.Doc();
+    legacy.get('t', 'text').insert(0, 'hello world');
+    legacy.get('t', 'text').delete(0, 6);
+    routeS3({ get: () => ({ Body: s3Body(Y.encodeStateAsUpdate(legacy)) }) });
+    const { maybeMigrate } = await load();
+    const yhub = makeYhub();
+    await maybeMigrate(yhub, docRef());
+    const seed = mockCalls(yhub.stream.addMessage)[0][1] as any;
+
+    // the real `getDoc` of @y/hub over an in-memory room: nothing persisted,
+    // the stream holding the seed, then whatever the editor sends
+    const { YHub } = await vi.importActual<any>('@y/hub');
+    const messages: any[] = [{ ...seed, redisClock: '1000-0' }];
+    const room = {
+      persistence: {
+        retrieveDoc: async () => ({
+          lastClock: '0',
+          contentmap: [],
+          contentids: [],
+        }),
+      },
+    };
+    const getDoc = (): Promise<any> =>
+      (YHub.prototype.getDoc as any).call(
+        room,
+        docRef(),
+        { contentmap: true, contentids: true },
+        {
+          cachedMessages: {
+            messages,
+            lastClock: messages[messages.length - 1].redisClock,
+          },
+        },
+      );
+
+    // an editor connects: it receives the document, then answers the server's
+    // sync step 1 with its sync step 2, which re-sends every delete it knows
+    const serverDoc = await getDoc();
+    const client = new Y.Doc();
+    Y.applyUpdate(client, seed.update);
+    const step2 = Y.encodeStateAsUpdate(
+      client,
+      Y.encodeStateVectorFromUpdate(seed.update),
+    );
+
+    // what @y/hub's websocket handler does with that answer (server.js, sync
+    // step 2): drop the deletes the room already accepted, attribute the rest
+    let contentids = Y.createContentIdsFromUpdate(step2);
+    contentids = Y.createContentIds(
+      contentids.inserts,
+      Y.diffIdSet(
+        contentids.deletes,
+        Y.decodeContentIds(serverDoc.contentids).deletes,
+      ),
+    );
+    if (!contentids.inserts.isEmpty() || !contentids.deletes.isEmpty()) {
+      messages.push({
+        type: 'ydoc:update:v1',
+        // @y/hub's createContentMap (y-utils.js) for userid 'editor-1'
+        contentmap: Y.encodeContentMap(
+          Y.createContentMapFromContentIds(
+            contentids,
+            [Y.createContentAttribute('insert', 'editor-1')],
+            [Y.createContentAttribute('delete', 'editor-1')],
+          ),
+        ),
+        update: step2,
+        redisClock: '2000-0',
+      });
+    }
+
+    // the attributions compaction persists and `activity` reports
+    const { deletes } = attrsOf((await getDoc()).contentmap);
+    expect(deletes).not.toContainEqual(['delete', 'editor-1']);
+  });
+
   it('does not seed a room yhub already persisted', async () => {
     routeS3();
     const { maybeMigrate } = await load();
