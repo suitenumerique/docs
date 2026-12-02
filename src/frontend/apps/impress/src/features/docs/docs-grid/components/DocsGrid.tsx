@@ -49,7 +49,7 @@ export const DocsGrid = ({
 
   const { isDesktop, isSmallMobile } = useResponsiveStore();
 
-  const [ordering, setOrdering] = useState<DocsOrdering>('-updated_at');
+  const [ordering, setOrdering] = useState<DocsOrdering>('-subtree_updated_at');
   const canSort = target !== DocDefaultFilter.TRASHBIN;
 
   const { data, isFetching, isLoading, fetchNextPage, hasNextPage } =

@@ -122,8 +122,8 @@ export type DocsOrdering =
   | 'title'
   | 'created_at'
   | '-created_at'
-  | 'updated_at'
-  | '-updated_at'
+  | 'subtree_updated_at'
+  | '-subtree_updated_at'
   | '-title'
   | undefined;
 
