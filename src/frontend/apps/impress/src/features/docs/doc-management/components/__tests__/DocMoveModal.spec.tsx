@@ -32,22 +32,31 @@ const createDoc = (overrides: Partial<Doc>) =>
     title: '',
     created_at: '',
     updated_at: '',
+    // The search endpoint returns the treebeard path; the move dialog reads it
+    // to tell a descendant from a sibling.
+    path: '0001',
     nb_accesses_direct: 1,
     abilities: { move: true, move_to_another_tree: false },
     ...overrides,
   }) as Doc;
 
-const rootDoc = createDoc({ id: 'root', title: 'Root' });
+const rootDoc = createDoc({ id: 'root', title: 'Root', path: '0001' });
 // May only move in its tree.
-const movedDoc = createDoc({ id: 'moved' });
+const movedDoc = createDoc({ id: 'moved', path: '0001.0001' });
 const ownedDoc = createDoc({
   id: 'moved',
+  path: '0001.0001',
   abilities: { move: true, move_to_another_tree: true } as Doc['abilities'],
 });
-const allowedTarget = createDoc({ id: 'allowed', title: 'Allowed target' });
+const allowedTarget = createDoc({
+  id: 'allowed',
+  title: 'Allowed target',
+  path: '0001.0002',
+});
 const forbiddenTarget = createDoc({
   id: 'forbidden',
   title: 'Forbidden target',
+  path: '0001.0003',
   abilities: { move: false } as Doc['abilities'],
 });
 
@@ -149,6 +158,86 @@ describe('<DocMoveModal />', () => {
     expect(await screen.findByText('Allowed target')).toBeInTheDocument();
     expect(fetchMock.callHistory.called(TREE_URL)).toBe(true);
     expectSearchesIn('root');
+  });
+
+  test('does not offer the document or its sub-documents as move targets', async () => {
+    // The backend refuses the move to a descendant, so the dialog must not
+    // offer one in the first place. A descendant's path starts with its
+    // ancestor's, which is what tells the two apart from a sibling.
+    const parentDoc = createDoc({
+      id: 'parent',
+      title: 'Parent',
+      path: '0001',
+      abilities: { move: true, move_to_another_tree: true } as Doc['abilities'],
+    });
+    const childDoc = createDoc({
+      id: 'child',
+      title: 'Sub-document',
+      path: '0001.0002',
+    });
+    const siblingDoc = createDoc({
+      id: 'sibling',
+      title: 'Sibling',
+      path: '0003',
+    });
+
+    // Only this test's results: the default mock from beforeEach returns two
+    // descendants of the parent below, which the dialog now filters out.
+    fetchMock.removeRoutes();
+    fetchMock.get(`begin:${SEARCH_URL}`, {
+      count: 3,
+      next: null,
+      previous: null,
+      results: [parentDoc, childDoc, siblingDoc],
+    });
+    fetchMock.get(TREE_URL, rootDoc);
+
+    render(<DocMoveModal doc={parentDoc} isOpen onClose={vi.fn()} />, {
+      wrapper: DocPageWrapper,
+    });
+
+    expect(await screen.findByText('Sibling')).toBeInTheDocument();
+    expect(screen.queryByText('Sub-document')).not.toBeInTheDocument();
+  });
+
+  test('keeps the document itself out when the cached path is stale', async () => {
+    // The prop and the search result are cached separately: the same document
+    // can come back with an older path, which the prefix test alone would let
+    // through. The id must still exclude it.
+    const current = createDoc({
+      id: 'doc',
+      title: 'Current',
+      path: '0001',
+      abilities: { move: true, move_to_another_tree: true } as Doc['abilities'],
+    });
+    const staleCopy = createDoc({
+      id: 'doc',
+      title: 'Stale copy of the same doc',
+      path: '9999',
+    });
+    const siblingDoc = createDoc({
+      id: 'sibling',
+      title: 'Sibling',
+      path: '0003',
+    });
+
+    fetchMock.removeRoutes();
+    fetchMock.get(`begin:${SEARCH_URL}`, {
+      count: 2,
+      next: null,
+      previous: null,
+      results: [staleCopy, siblingDoc],
+    });
+    fetchMock.get(TREE_URL, rootDoc);
+
+    render(<DocMoveModal doc={current} isOpen onClose={vi.fn()} />, {
+      wrapper: DocPageWrapper,
+    });
+
+    expect(await screen.findByText('Sibling')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Stale copy of the same doc'),
+    ).not.toBeInTheDocument();
   });
 
   test('requests the administrator role on a target the user cannot move into', async () => {

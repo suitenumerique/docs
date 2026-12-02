@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query';
 
 import { APIError, errorCauses, fetchAPI } from '@/api';
+import { KEY_LIST_SEARCH_DOC } from '@/docs/doc-search/api/useSearchDocs';
 import { KEY_LIST_DOC_CHILDREN } from '@/docs/doc-tree/api/useDocChildren';
 import { KEY_DOC_TREE } from '@/docs/doc-tree/api/useDocTree';
 
@@ -51,6 +52,9 @@ export function useMoveDoc(options?: UseMoveDocOptions) {
       void queryClient.invalidateQueries({ queryKey: [KEY_LIST_DOC] });
       void queryClient.invalidateQueries({ queryKey: [KEY_DOC] });
       void queryClient.invalidateQueries({ queryKey: [KEY_LIST_DOC_CHILDREN] });
+      // A moved document's cached path is stale: without this, the move dialog
+      // keeps hiding it as if it were still in its old subtree.
+      void queryClient.invalidateQueries({ queryKey: [KEY_LIST_SEARCH_DOC] });
       if (!variables.skipTreeInvalidation) {
         void queryClient.invalidateQueries({ queryKey: [KEY_DOC_TREE] });
       }
