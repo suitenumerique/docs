@@ -8,7 +8,11 @@ from django.contrib.auth.models import AnonymousUser
 import pytest
 
 from core import factories
-from core.utils.analytics import PosthogEventName, posthog_capture
+from core.utils.analytics import (
+    PosthogEventName,
+    posthog_alias_email,
+    posthog_capture,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -36,9 +40,10 @@ def test_posthog_capture_with_user_and_document(settings):
         )
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_CREATED,
-            distinct_id=user.email,
+            distinct_id=str(user.id),
             properties={
                 "custom": "value",
+                "$set": {"email": user.email},
                 "document_id": str(document.id),
                 "document_title": document.title,
                 "document_depth": document.depth,
@@ -57,8 +62,8 @@ def test_posthog_capture_with_user_no_document(settings):
         posthog_capture(PosthogEventName.DOC_DELETED, user, properties)
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_DELETED,
-            distinct_id=user.email,
-            properties={"foo": "bar"},
+            distinct_id=str(user.id),
+            properties={"foo": "bar", "$set": {"email": user.email}},
         )
 
 
@@ -75,7 +80,7 @@ def test_posthog_capture_no_user(settings):
 
 
 def test_posthog_capture_anonymous_user(settings):
-    """An anonymous user (no email attribute) should resolve to a None distinct_id."""
+    """An anonymous user should resolve to a None distinct_id and set no email."""
     settings.POSTHOG_KEY = "test-key"
 
     with mock.patch("core.utils.analytics.posthog.capture") as mock_capture:
@@ -83,6 +88,20 @@ def test_posthog_capture_anonymous_user(settings):
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_AI_ACTION,
             distinct_id=None,
+            properties={},
+        )
+
+
+def test_posthog_capture_user_without_email(settings):
+    """A user without email is identified by their id and sets no email."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory(email=None)
+
+    with mock.patch("core.utils.analytics.posthog.capture") as mock_capture:
+        posthog_capture(PosthogEventName.USER_LOGIN, user)
+        mock_capture.assert_called_once_with(
+            PosthogEventName.USER_LOGIN,
+            distinct_id=str(user.id),
             properties={},
         )
 
@@ -111,8 +130,8 @@ def test_posthog_capture_no_properties(settings):
         posthog_capture(PosthogEventName.DOC_DELETED, user, None)
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_DELETED,
-            distinct_id=user.email,
-            properties={},
+            distinct_id=str(user.id),
+            properties={"$set": {"email": user.email}},
         )
 
 
@@ -135,3 +154,48 @@ def test_posthog_capture_properties_not_mutated(settings):
         called_properties = mock_capture.call_args[1]["properties"]
         assert "document_id" in called_properties
         assert "document_id" not in original_properties
+
+
+def test_posthog_alias_email_no_posthog_key():
+    """When POSTHOG_KEY is not set, posthog.alias should not be called."""
+    user = factories.UserFactory()
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()
+
+
+def test_posthog_alias_email(settings):
+    """The person keyed by the email of the user should be merged into their id."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory()
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_called_once_with(
+            previous_id=user.email, distinct_id=str(user.id)
+        )
+
+
+def test_posthog_alias_email_user_without_email(settings):
+    """A user without email has no person keyed by an email to merge."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory(email=None)
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()
+
+
+def test_posthog_alias_email_shared_email(settings):
+    """
+    An email shared by several users should not be merged: its person mixes
+    the events of all of them.
+    """
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory()
+    factories.UserFactory(email=user.email)
+
+    with mock.patch("core.utils.analytics.posthog.alias") as mock_alias:
+        posthog_alias_email(user)
+        mock_alias.assert_not_called()

@@ -675,3 +675,31 @@ def test_authentication_post_get_or_create_user_existing_user_to_marketing_email
             PosthogEventName.USER_LOGIN,
             user,
         )
+
+
+def test_authentication_post_get_or_create_user_posthog_alias_email():
+    """
+    A login should merge the PostHog person keyed by the email of the user before
+    capturing the login under their id.
+    """
+
+    user = UserFactory()
+
+    klass = OIDCAuthenticationBackend()
+    manager = mock.Mock()
+    with (
+        mock.patch(
+            "core.authentication.backends.posthog_alias_email",
+            manager.posthog_alias_email,
+        ),
+        mock.patch(
+            "core.authentication.backends.posthog_capture",
+            manager.posthog_capture,
+        ),
+    ):
+        klass.post_get_or_create_user(user, {}, False)
+
+    assert manager.mock_calls == [
+        mock.call.posthog_alias_email(user),
+        mock.call.posthog_capture(PosthogEventName.USER_LOGIN, user),
+    ]

@@ -16,6 +16,13 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- The backend now sends its PostHog events under the user id, as the frontend
+  does, instead of the email. Each login merges the PostHog person keyed by
+  the user's email into the one keyed by their id; to merge all of them at
+  once, run `python manage.py posthog_alias_emails` (`--dry-run` to count
+  them first). PostHog insights filtering backend events on an email
+  `distinct_id` must filter on the `email` person property instead.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.

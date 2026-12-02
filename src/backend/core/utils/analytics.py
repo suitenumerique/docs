@@ -63,8 +63,31 @@ def posthog_capture(
                     "document_path": document.path,
                 }
             )
+        # Same distinct id as posthog-js, which identifies users by their id:
+        # backend and frontend events then land on one person
+        distinct_id = None
+        if user is not None and user.is_authenticated:
+            distinct_id = str(user.id)
+            if user.email:
+                properties["$set"] = {"email": user.email}
         posthog.capture(
             event_name,
-            distinct_id=getattr(user, "email", None),
+            distinct_id=distinct_id,
             properties=properties,
         )
+
+
+def posthog_alias_email(user: User):
+    """
+    Merge the PostHog person keyed by the user's email into the one keyed by their id.
+
+    The backend used to capture its events with the email as distinct id. An email
+    shared by several users is skipped: its person mixes their events.
+    """
+    if not settings.POSTHOG_KEY or not user.email:
+        return
+
+    if User.objects.filter(email=user.email).exclude(pk=user.pk).exists():
+        return
+
+    posthog.alias(previous_id=user.email, distinct_id=str(user.id))
