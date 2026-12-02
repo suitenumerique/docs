@@ -13,9 +13,10 @@ vi.mock('@y/websocket', () => ({ WebsocketProvider }));
 
 class FakeProvider {
   shouldConnect = true;
+  wsconnected = false;
   synced = false;
   awareness!: Awareness;
-  doc = { destroy: vi.fn() };
+  doc!: Y.Doc;
   connect = vi.fn();
   disconnect = vi.fn();
   destroy = vi.fn();
@@ -50,13 +51,21 @@ let provider: FakeProvider;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // the http fallback starts on a socket close: never a real request
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(new Uint8Array(encodeAny({})))),
+  );
   provider = new FakeProvider();
   WebsocketProvider.mockImplementation(function (
     _url: string,
     _room: string,
-    _doc: Y.Doc,
+    doc: Y.Doc,
     options: { awareness: Awareness },
   ) {
+    // the very document the store hands the transports
+    provider.doc = doc;
+    vi.spyOn(doc, 'destroy');
     provider.awareness = options.awareness;
     vi.spyOn(provider.awareness, 'destroy');
     return provider;
@@ -71,6 +80,7 @@ afterEach(() => {
   useProviderStore.getState().destroyProvider();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('useProviderStore', () => {
@@ -135,9 +145,13 @@ describe('useProviderStore', () => {
   });
 
   it('stops retrying after the server refuses the connection until rechecked', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     provider.emit('status', { status: 'connected' });
     provider.close(4404);
-    vi.advanceTimersByTime(3000);
+    // spread over time: every client of the document is refused at once
+    vi.advanceTimersByTime(1499);
+    expect(useProviderStore.getState().isPermanentlyClosed).toBe(false);
+    vi.advanceTimersByTime(1);
     expect(useProviderStore.getState().isPermanentlyClosed).toBe(true);
     expect(useProviderStore.getState().hasLostConnection).toBe(false);
     expect(provider.shouldConnect).toBe(false);
@@ -178,6 +192,56 @@ describe('useProviderStore', () => {
 
     expect(send).toHaveBeenCalledTimes(2);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start the http fallback when the server says it is overloaded', async () => {
+    const send = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', send);
+    provider.emit('status', { status: 'connected' });
+
+    provider.close(1013);
+    provider.emit('status', { status: 'disconnected' });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not start the http fallback when an overloaded server refuses the first socket', async () => {
+    const send = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', send);
+
+    // the socket never opened: the fallback armed at creation is still due
+    provider.close(1013);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not start the http fallback when reconnect finds the socket open', async () => {
+    const send = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', send);
+    provider.wsconnected = true;
+    provider.emit('status', { status: 'connected' });
+
+    // a refetch that completes late still calls reconnect
+    useProviderStore.getState().reconnect();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('waits for the tab to be active before it reconnects', () => {
+    provider.emit('status', { status: 'connected' });
+    provider.close(4401);
+    vi.advanceTimersByTime(3000);
+    useProviderStore.getState().pauseForInactivity();
+    provider.connect.mockClear();
+
+    useProviderStore.getState().reconnect();
+    expect(provider.connect).not.toHaveBeenCalled();
+
+    useProviderStore.getState().resumeFromInactivity();
+    expect(provider.connect).toHaveBeenCalled();
   });
 
   it('does not treat a client-initiated close as a lost connection', () => {
@@ -256,12 +320,20 @@ describe('useProviderStore', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(send.mock.calls[0]?.[0]).toContain('awareness=false');
     expect(send.mock.calls[0]?.[0]).toContain('yjs=14');
-    const request = send.mock.calls[0]?.[1] as RequestInit;
-    expect(request.method).toBe('PATCH');
+    // nothing to send yet: the first round only asks what the server holds
+    expect(send.mock.calls[0]?.[1]?.method).toBe('GET');
+    expect(useProviderStore.getState().isReady).toBe(true);
+
+    const doc = WebsocketProvider.mock.lastCall?.[2] as Y.Doc;
+    doc.get('document-store').insert(0, 'edit');
+    await vi.advanceTimersByTimeAsync(1000);
+    const request = send.mock.calls.find(
+      ([, init]) => init?.method === 'PATCH',
+    )?.[1] as RequestInit;
+    expect(decodeAny(request.body as Uint8Array)).toHaveProperty('update');
     expect(decodeAny(request.body as Uint8Array)).not.toHaveProperty(
       'awareness',
     );
-    expect(useProviderStore.getState().isReady).toBe(true);
     const calls = send.mock.calls.length;
     await vi.advanceTimersByTimeAsync(19999);
     expect(send).toHaveBeenCalledTimes(calls);
@@ -305,6 +377,9 @@ describe('useProviderStore', () => {
       provider.close(1006);
       await vi.advanceTimersByTimeAsync(0);
       const refused = [401, 403, 404].includes(status);
+      expect(provider.shouldConnect).toBe(!refused);
+      // past the jitter of the permanent close
+      await vi.advanceTimersByTimeAsync(3000);
       expect(useProviderStore.getState().isPermanentlyClosed).toBe(refused);
       expect(provider.shouldConnect).toBe(!refused);
       expect(provider.disconnect).toHaveBeenCalledTimes(refused ? 1 : 0);
@@ -316,6 +391,7 @@ describe('useProviderStore', () => {
     expect(provider.destroy).toHaveBeenCalled();
     // eslint-disable-next-line jest/unbound-method
     expect(provider.awareness.destroy).toHaveBeenCalled();
+    // eslint-disable-next-line jest/unbound-method
     expect(provider.doc.destroy).toHaveBeenCalled();
     expect(useProviderStore.getState().provider).toBeUndefined();
     expect(useProviderStore.getState().isConnected).toBe(false);
