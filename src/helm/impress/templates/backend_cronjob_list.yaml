@@ -2,6 +2,8 @@
 {{- $envVars := include "impress.common.env" (list . .Values.backend) -}}
 {{- $fullName := include "impress.backend.fullname" . -}}
 {{- $component := "backend" -}}
+{{- /* not "backend": the backend Service selects it, and would route to these pods */ -}}
+{{- $podComponent := "backend-cronjob" -}}
 apiVersion: batch/v1
 kind: CronJobList
 items:
@@ -23,6 +25,8 @@ items:
           template:
             metadata:
               name: {{ $fullName }}-{{ .name }}
+              labels:
+                {{- include "impress.common.selectorLabels" (list $ $podComponent) | nindent 16 }}
             spec:
               {{- if $.Values.image.credentials }}
               imagePullSecrets:
