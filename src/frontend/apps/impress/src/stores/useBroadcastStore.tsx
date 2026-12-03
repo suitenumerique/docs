@@ -1,116 +1,104 @@
 import { WebsocketProvider } from '@y/websocket';
-import * as Y from '@y/y';
 import { create } from 'zustand';
+
+/**
+ * The awareness field the broadcasts travel in: per task label, a counter
+ * bumped at each broadcast.
+ */
+const BROADCAST_FIELD = 'broadcast';
+
+type Broadcasts = Record<string, number>;
+
+interface AwarenessChange {
+  added: number[];
+  updated: number[];
+  removed: number[];
+}
 
 interface BroadcastState {
   addTask: (taskLabel: string, action: () => void) => void;
   broadcast: (taskLabel: string) => void;
   cleanupBroadcast: () => void;
-  getBroadcastProvider: () => WebsocketProvider | undefined;
-  handleProviderSync: (isSynced: boolean) => void;
   provider?: WebsocketProvider;
   setBroadcastProvider: (provider: WebsocketProvider) => void;
-  setTask: (taskLabel: string, task: Y.Node, action: () => void) => void;
-  tasks: {
-    [taskLabel: string]: {
-      action: () => void;
-      observer: (event: Y.YEvent<Y.Node>, transaction: Y.Transaction) => void;
-      task: Y.Node;
-    };
-  };
+  tasks: Record<string, () => void>;
 }
 
-export const useBroadcastStore = create<BroadcastState>((set, get) => ({
-  provider: undefined,
-  tasks: {},
-  setBroadcastProvider: (provider) => {
-    // Clean up old provider listeners
-    const oldProvider = get().provider;
-    if (oldProvider) {
-      oldProvider.off('sync', get().handleProviderSync);
-    }
+/**
+ * Tells the other users of a document that something about it changed (its
+ * title, its accesses), so that they refetch it.
+ *
+ * The signal goes through the awareness, not the document: a write to the
+ * document would be an edit, which the version history would show as a
+ * version of its author that changes nothing. A reader publishes no awareness,
+ * but only an editor renames or shares a document.
+ */
+export const useBroadcastStore = create<BroadcastState>((set, get) => {
+  /** The counters last seen of each peer, so that only a bump runs a task. */
+  let seen = new Map<number, Broadcasts>();
 
-    provider.on('sync', get().handleProviderSync);
-    set({ provider });
-  },
-  handleProviderSync: (isSynced) => {
-    // 'sync' fires on both edges; only re-register the tasks once synced
-    if (!isSynced) {
-      return;
-    }
+  const broadcastsOf = (provider: WebsocketProvider, clientId: number) =>
+    ((provider.awareness.getStates().get(clientId) ?? {})[BROADCAST_FIELD] ??
+      {}) as Broadcasts;
 
-    const tasks = get().tasks;
-    Object.entries(tasks).forEach(([taskLabel, { action }]) => {
-      get().addTask(taskLabel, action);
-    });
-  },
-  getBroadcastProvider: () => {
+  const onAwarenessChange = (
+    { added, updated, removed }: AwarenessChange,
+    origin: unknown,
+  ) => {
     const provider = get().provider;
-    if (!provider) {
-      console.warn('Provider is not defined');
+    if (!provider || origin === 'local') {
       return;
     }
+    const localId = provider.awareness.clientID;
 
-    return provider;
-  },
-  addTask: (taskLabel, action) => {
-    const provider = get().getBroadcastProvider();
-    if (!provider) {
-      return;
-    }
+    // a peer joining brings its past broadcasts: they are not news
+    added
+      .filter((clientId) => clientId !== localId)
+      .forEach((clientId) =>
+        seen.set(clientId, broadcastsOf(provider, clientId)),
+      );
+    removed.forEach((clientId) => seen.delete(clientId));
 
-    const task = provider.doc.get(taskLabel);
-    get().setTask(taskLabel, task, action);
-  },
-  setTask: (taskLabel: string, task: Y.Node, action: () => void) => {
-    // Unobserve the previous observer to avoid leaking one per re-registration
-    const previousTask = get().tasks[taskLabel];
-    if (previousTask) {
-      previousTask.task.unobserve(previousTask.observer);
-    }
+    updated
+      .filter((clientId) => clientId !== localId)
+      .forEach((clientId) => {
+        const previous = seen.get(clientId) ?? {};
+        const current = broadcastsOf(provider, clientId);
+        seen.set(clientId, current);
+        Object.entries(current)
+          .filter(([taskLabel, count]) => previous[taskLabel] !== count)
+          .forEach(([taskLabel]) => get().tasks[taskLabel]?.());
+      });
+  };
 
-    let isInitializing = true;
-    const observer = (_event: Y.YEvent<Y.Node>, transaction: Y.Transaction) => {
-      if (!isInitializing && !transaction.local) {
-        action();
+  return {
+    provider: undefined,
+    tasks: {},
+    setBroadcastProvider: (provider) => {
+      get().provider?.awareness.off('change', onAwarenessChange);
+      seen = new Map();
+      provider.awareness.on('change', onAwarenessChange);
+      set({ provider });
+    },
+    addTask: (taskLabel, action) => {
+      set((state) => ({ tasks: { ...state.tasks, [taskLabel]: action } }));
+    },
+    broadcast: (taskLabel) => {
+      const awareness = get().provider?.awareness;
+      if (!awareness) {
+        return;
       }
-    };
-
-    task.observe(observer);
-
-    setTimeout(() => {
-      isInitializing = false;
-    }, 1000);
-
-    set((state) => ({
-      tasks: {
-        ...state.tasks,
-        [taskLabel]: {
-          task,
-          observer,
-          action,
-        },
-      },
-    }));
-  },
-  broadcast: (taskLabel) => {
-    // Broadcast via Y.js provider (for users on the same document)
-    const obTask = get().tasks?.[taskLabel];
-    if (obTask?.task) {
-      obTask.task.insert(obTask.task.length, [`broadcast: ${taskLabel}`]);
-    }
-  },
-  cleanupBroadcast: () => {
-    const provider = get().provider;
-    if (provider) {
-      provider.off('sync', get().handleProviderSync);
-    }
-
-    // Unobserve all document-specific tasks
-    Object.values(get().tasks).forEach(({ task, observer }) => {
-      task.unobserve(observer);
-    });
-
-    set({ tasks: {}, provider: undefined });
-  },
-}));
+      const broadcasts = (awareness.getLocalState()?.[BROADCAST_FIELD] ??
+        {}) as Broadcasts;
+      awareness.setLocalStateField(BROADCAST_FIELD, {
+        ...broadcasts,
+        [taskLabel]: (broadcasts[taskLabel] ?? 0) + 1,
+      });
+    },
+    cleanupBroadcast: () => {
+      get().provider?.awareness.off('change', onAwarenessChange);
+      seen = new Map();
+      set({ tasks: {}, provider: undefined });
+    },
+  };
+});
