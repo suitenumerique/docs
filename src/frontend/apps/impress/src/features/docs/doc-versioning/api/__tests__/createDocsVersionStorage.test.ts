@@ -321,6 +321,46 @@ describe('createDocsVersionStorage', () => {
     expect(doc.get('document-store').toArray()).toEqual(['current']);
   });
 
+  it('leaves the comments out of a version, its other formats in', async () => {
+    const version = new Y.Doc({ gc: false });
+    const text = version.get('document-store');
+    text.insert(0, 'Commented', {
+      'comment--abc': { threadId: 'thread-id', orphan: false },
+    });
+    text.insert(text.length, ' italic', { italic: {} });
+    text.insert(text.length, ' deleted');
+    text.delete(text.length - 8, 8);
+    fetchMock.mockResolvedValue(
+      jsonResponse({ ydoc: toBase64(Y.encodeStateAsUpdate(version)) }),
+    );
+
+    const content = await createStorage().getContent(
+      '200-250',
+      new AbortController().signal,
+    );
+
+    if (!content.ok) {
+      throw new Error('The version should load');
+    }
+    const shown = new Y.Doc({ gc: false });
+    Y.applyUpdateV2(shown, content.value);
+    expect(shown.get('document-store').toDelta().toJSON()).toEqual({
+      type: 'delta',
+      children: [
+        { type: 'insert', insert: 'Commented' },
+        { type: 'insert', insert: ' italic', format: { italic: {} } },
+      ],
+    });
+    // What a version deleted is kept, to be shown as deleted
+    const strings = [...shown.store.clients.values()]
+      .flat()
+      .filter((struct) => struct instanceof Y.Item && struct.deleted)
+      .map((item) => (item as Y.Item).content)
+      .filter((part) => part instanceof Y.ContentString)
+      .map((part) => part.str);
+    expect(strings).toContain(' deleted');
+  });
+
   it('fetches a version once, the past of a document never changes', async () => {
     fetchMock.mockImplementation(async () =>
       jsonResponse({

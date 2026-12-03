@@ -94,7 +94,6 @@ export const useVersionHistory = (doc: Doc) => {
   );
 
   const editor = useBlockNoteReader({
-    docId: doc.id,
     initialContent: previewFragment,
     resolveUsers: userStore,
     extensions,
