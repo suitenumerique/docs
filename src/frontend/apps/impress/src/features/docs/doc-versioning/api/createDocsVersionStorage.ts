@@ -56,6 +56,42 @@ interface ActivityEntry {
  */
 const UNGROUPED_AUTHORS = ['system'];
 
+/** The mark of the comments, a format of the text in the Yjs document. */
+const COMMENT_MARK = 'comment';
+
+/**
+ * A version without its comments. @y/prosemirror stores them as formats of the
+ * text (`comment--{hash}`, the mark may overlap itself): left in, a comparison
+ * reports every comment added or resolved as an unattributed formatting change,
+ * though the history does not show the comments. Deleting their format items
+ * deletes the same ids in both documents of a comparison, so it sees none.
+ * Not garbage-collected: the content a version deleted is what it shows.
+ */
+export const removeComments = (update: Uint8Array) => {
+  const doc = new Y.Doc({ gc: false });
+  try {
+    Y.applyUpdateV2(doc, update);
+    doc.transact((transaction) => {
+      doc.store.clients.forEach((structs) =>
+        structs.forEach((struct) => {
+          if (
+            struct instanceof Y.Item &&
+            !struct.deleted &&
+            struct.content instanceof Y.ContentFormat &&
+            (struct.content.key === COMMENT_MARK ||
+              struct.content.key.startsWith(`${COMMENT_MARK}--`))
+          ) {
+            struct.delete(transaction);
+          }
+        }),
+      );
+    });
+    return Y.encodeStateAsUpdateV2(doc);
+  } finally {
+    doc.destroy();
+  }
+};
+
 /** Version ids are `{from}-{to}`, the bounds of an activity entry. */
 export const parseVersionId = (id: string) => {
   const range = /^(\d+)-(\d+)$/.exec(id);
@@ -284,7 +320,12 @@ export const createDocsVersionStorage = (options: {
             signal,
           });
           return content.ok
-            ? { ok: true, value: Y.convertUpdateFormatV1ToV2(content.value) }
+            ? {
+                ok: true,
+                value: removeComments(
+                  Y.convertUpdateFormatV1ToV2(content.value),
+                ),
+              }
             : content;
         },
       );

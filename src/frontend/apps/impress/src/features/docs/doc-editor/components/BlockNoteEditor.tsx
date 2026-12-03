@@ -44,6 +44,7 @@ import { useCunninghamTheme } from '@/cunningham';
 import {
   CommentsLoadingGuardExtension,
   DocsCommentsStyle,
+  InlineNodeCommentsAttributeExtension,
   InlineNodeCommentsExtension,
   useCommentSidebarStore,
   useComments,
@@ -433,7 +434,6 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
 };
 
 interface UseBlockNoteReaderProps {
-  docId: Doc['id'];
   initialContent: Y.Node;
   /** Resolves the author ids of the attributions shown by the reader. */
   resolveUsers?: UserStore;
@@ -443,16 +443,20 @@ interface UseBlockNoteReaderProps {
 /**
  * A read-only editor on a Yjs fragment, without any provider: a document the
  * user may only read, or a past version of it.
+ *
+ * Without the comments, which the version history does not show: their
+ * marks are left out of the schema rather than checked and rewritten on each
+ * version shown, which froze and crashed it. Without the mark, @y/prosemirror
+ * takes them off the fragment the reader is bound to. The legacy
+ * `commentMarks` attribute stays in the schema: a comparison changing it froze
+ * the history.
  */
 export const useBlockNoteReader = ({
-  docId,
   initialContent,
   resolveUsers,
   extensions,
 }: UseBlockNoteReaderProps) => {
-  const { user } = useAuth();
   const { i18n } = useTranslation();
-  const { threadStore } = useComments(docId, false, user);
   const langLocalesBN =
     !i18n.resolvedLanguage || !(i18n.resolvedLanguage in localesBN)
       ? DEFAULT_LOCALE
@@ -480,16 +484,11 @@ export const useBlockNoteReader = ({
       schema: blockNoteSchema,
       domAttributes: blockNoteDomAttributes,
       extensions: [
-        CommentsExtension({
-          threadStore,
-          resolveUsers: async () => {
-            return Promise.resolve([]);
-          },
-        }),
+        InlineNodeCommentsAttributeExtension(),
         ...(extensions ?? []),
       ],
     }),
-    [initialContent, threadStore, resolveUsers, extensions, langLocalesBN],
+    [initialContent, resolveUsers, extensions, langLocalesBN],
   );
 };
 
@@ -544,11 +543,28 @@ interface BlockNoteReaderProps {
   initialContent: Y.Node;
 }
 
+/**
+ * A read-only editor on the live document. It keeps the comments: without
+ * their mark, they would be taken off the live document of the reader.
+ */
 export const BlockNoteReader = ({
   docId,
   initialContent,
 }: BlockNoteReaderProps) => {
-  const editor = useBlockNoteReader({ docId, initialContent });
+  const { user } = useAuth();
+  const { threadStore } = useComments(docId, false, user);
+  const extensions = useMemo(
+    () => [
+      CommentsExtension({
+        threadStore,
+        resolveUsers: async () => {
+          return Promise.resolve([]);
+        },
+      }),
+    ],
+    [threadStore],
+  );
+  const editor = useBlockNoteReader({ initialContent, extensions });
 
   return <BlockNoteReaderView editor={editor} />;
 };
