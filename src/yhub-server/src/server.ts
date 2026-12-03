@@ -241,8 +241,11 @@ const auth = createAuthPlugin<AppAuthInfo>({
     (_yhub, _docRefs, user) => user?.endpoint,
     async (_yhub, docRefs, authInfo) =>
       Promise.all(
-        docRefs.map(async ({ org, docid, branch }) => {
-          const resource = { org, docid, branch };
+        // `resource` is answered back as given: yhub deep-compares it with
+        // what it asked about. The seed gets only the three fields it keys on.
+        docRefs.map(async (resource) => {
+          const { org, docid, branch } = resource;
+          const docRef = { org, docid, branch };
           if (authInfo?.admin === true) {
             // Django's admin token: full access. It still goes through the legacy
             // seed, on the same terms as a user, but not for `migrate` — that call
@@ -265,7 +268,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
               branch === 'main' &&
               UUID4.test(docid)
             ) {
-              await seedFromLegacyStore(resource);
+              await seedFromLegacyStore(docRef);
             }
             return { resource, permissions: adminDocumentPermissions };
           }
@@ -284,7 +287,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
           // the backend has already decided the caller may read this document; the
           // seed only decides what is in it
           if (SOFT_MIGRATION) {
-            await seedFromLegacyStore(resource);
+            await seedFromLegacyStore(docRef);
           }
           // When this caller was given access, which is where the history they may
           // read starts. `resolveHistoryFrom` decides whether to ask for it at all
@@ -312,9 +315,11 @@ const auth = createAuthPlugin<AppAuthInfo>({
     (_yhub, orgs) =>
       Promise.resolve(orgs.map((resource) => ({ resource, permissions: null }))),
   ),
-  async getGlobalPermissions(_yhub, _authInfo) {
-    return publicGlobalPermissions;
-  },
+  getGlobalPermissions: timedAuth(
+    'authorize',
+    (_yhub, user) => user?.endpoint,
+    (_yhub, _authInfo) => Promise.resolve(publicGlobalPermissions),
+  ),
 // see AUTH_TIMEOUT_MS: yhub's own default is shorter than the legacy
 // seed `getDocumentPermissions` may legitimately wait on
 }, { timeout: AUTH_TIMEOUT_MS });

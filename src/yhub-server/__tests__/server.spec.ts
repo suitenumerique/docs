@@ -425,6 +425,68 @@ describe('the authorize authz-cache wiring', () => {
   });
 });
 
+describe('the auth plugin, built by the real @y/hub factory', () => {
+  // The mock above hands back the raw definition, so the focused tests can
+  // call its members directly. These run it through the real 0.11 factory,
+  // which checks every answer, to catch a definition yhub would refuse.
+  const realAuth = async () => {
+    await boot();
+    const actual = await vi.importActual<any>('@y/hub');
+    const { _opts, ...def } = createYHub.lastConfig.auth;
+    const Auth = actual.createAuthPlugin(def, _opts);
+    return { actual, auth: new Auth({}) };
+  };
+
+  it('hands createYHub the plugin at the top level, not under server', async () => {
+    const { actual, auth } = await realAuth();
+
+    expect(createYHub.lastConfig.server).not.toBeNull();
+    expect(createYHub.lastConfig.server.auth).toBeUndefined();
+    expect(auth).toBeInstanceOf(actual.AuthPlugin);
+  });
+
+  it('answers GET /updated/v1/{org} with a 403, even to the admin token', async () => {
+    const { actual, auth } = await realAuth();
+
+    const [answer] = await auth.getOrgPermissions([{ org: 'docs' }], {
+      userid: 'system',
+      admin: true,
+    });
+
+    // the gate yhub runs on an org-scoped route before its handler
+    let refusal: unknown;
+    try {
+      actual.checkPermissions(
+        answer.permissions,
+        actual.createOrgPermissions({ endpoint: { updated: '-r--' } }),
+      );
+    } catch (err) {
+      refusal = err;
+    }
+    expect(refusal).toMatchObject({ status: 403 });
+  });
+
+  it('answers each document resource back as it was asked about', async () => {
+    const { auth } = await realAuth();
+    // the factory deep-compares the answer with the question: a projection to
+    // org/docid/branch would make it throw on any extra field
+    const docRef = {
+      org: 'docs',
+      docid: '00000000-0000-4000-8000-000000000000',
+      branch: 'main',
+      traceId: 't-1',
+    };
+
+    const [answer] = await auth.getDocumentPermissions([docRef], {
+      userid: 'system',
+      admin: true,
+    });
+
+    expect(answer.resource).toEqual(docRef);
+    expect(answer.permissions).not.toBeNull();
+  });
+});
+
 describe('the redis watchdog', () => {
   it.each(['all', 'server', 'worker'])(
     'is started on the yhub instance in the %s role',
