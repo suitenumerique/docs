@@ -12,12 +12,23 @@ and this project adheres to
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
+- ➕(backend) add menshen-client dependency #2977
+- ✨(backend) add a Menshen token exchange service #2977
+- ✨(backend) exchange a Find token at login and revoke it at logout #2977
+- ✨(backend) search Find with the token exchanged at login #2977
 
 ### Changed
 
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- 📦️(docker) keep the yarn cache out of the node images #2992
+- ⚡️(backend) probe the celery worker with heartbeat files, 
+  not inspect ping #2956
+- 🔧(backend) make the timeout of the Find search configurable #2977
+- 🔧(backend) read OIDC_STORE_REFRESH_TOKEN_KEY from a generated file 
+  in dev #2977 
+- ♻️(backend) read the new search response schema of Find #2977
 
 ### Fixed
 
@@ -30,6 +41,13 @@ and this project adheres to
 - 🐛(backend) send the AI bot name untranslated in the config #3082
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
+- 🐛(backend) fix the search in a document through Find #2977
+- 🐛(backend) stop refreshing the OIDC token in the search #2977
+- 🐛(backend) index the rest of a batch when Find refuses a document #2977
+
+### Removed
+
+- 🔥(backend) remove the hybrid search, which Find no longer offers #2977
 
 
 ## [v6.1.1] - 2026-11-24
@@ -93,6 +111,10 @@ and this project adheres to
 - 🐛(frontend) exit fullscreen before printing presenter slides #2944
 - 🐛(frontend) hide Share and Leave in the doc menu when the doc is
   deleted #2968
+
+### Fixed
+
+- 🐛(backend) fix the search in a document through Find #2977
 
 ## [v6.1.0] - 2026-11-12
 
