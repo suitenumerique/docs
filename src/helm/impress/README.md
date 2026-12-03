@@ -112,6 +112,9 @@
 | `serviceMedia.port`                                                                 | Port of the media storage backend                                                                                                                                                                                                                                     | `9000`                                                                                                                              |
 | `serviceMedia.annotations`                                                          | Annotations to add to the media ExternalName Service                                                                                                                                                                                                                  | `{}`                                                                                                                                |
 
+### Environment ConfigMaps and Secrets
+
+
 ### backend
 
 | Name                                                  | Description                                                                                                                                                                                                                                                                                                                  | Value                                                                                                                                                                                                                                                                                                                                                                               |
@@ -543,3 +546,54 @@ Allow: /
 | `docSpec.affinity`                                 | Affinity for the docSpec Pod                                    | `{}`                  |
 | `docSpec.extraVolumeMounts`                        | Additional volumes to mount on docSpec                          | `[]`                  |
 | `docSpec.extraVolumes`                             | Additional volumes to mount on docSpec                          | `[]`                  |
+
+## Extra Documentation
+
+### Environment ConfigMaps and Secrets
+
+Named groups of environment variables the deployments read through `envFrom`,
+instead of every value being written in the deployment itself. Each entry of
+`envConfigMaps` or `envSecrets` is created by the chart from `data` /
+`stringData` under the name `<fullname>-<entry>` (the chart fullname, which
+`fullnameOverride` replaces), or, when `existingConfigMap` /
+`existingSecret` names a Kubernetes resource that exists already (managed
+outside the release, or one made by hand), is read as it is and nothing is
+created for it. `components` — among `backend`, `celery`, `frontend`,
+`yProvider`, `yhub`, `yhubWorker` and `docSpec` — picks who consumes an entry,
+all of them when it is empty; the celery worker also takes what targets the
+backend, the yhub worker what targets yhub, and the jobs what targets their
+server.
+
+```yaml
+envConfigMaps:
+  config:
+    data:
+      DJANGO_SETTINGS_MODULE: "impress.settings"
+      DB_HOST: "postgres"
+envSecrets:
+  # values kept in a Secret managed outside the release: the chart creates
+  # nothing and only points the pods at it
+  app:
+    existingSecret: docs-app-secret
+    components: ["backend", "celery"]
+  collab:
+    stringData:
+      COLLABORATION_SERVER_SECRET: "change-me"
+```
+
+A workload receives every entry that targets it: the backend above reads
+`config`, `app` and `collab` at once. When two entries share a key the last
+`envFrom` reference wins — ConfigMaps first, then Secrets, each by entry
+name, then the component's own `envFrom` refs — and `envVars` still wins over
+all of them.
+
+Changing the `data` / `stringData` of a chart-created entry rolls the
+deployment pods that consume it, through a `checksum/environment` annotation
+on their pod template (`envFrom` is only read when a container starts). Job
+and CronJob pods need no such annotation: one already running keeps the
+values it started with, and the next run reads the updated object. The
+content of an `existingConfigMap` / `existingSecret` is invisible to the
+release: changing it does not restart anything, restart the pods yourself.
+
+See the commented example of each key in `values.yaml`, section *Environment
+ConfigMaps and Secrets*.
