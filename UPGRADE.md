@@ -16,6 +16,19 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- The editor moves to Yjs 14, whose documents a Yjs 13 frontend cannot read:
+  its editor crashes on them. The collaboration server now refuses the
+  browsers that do not announce Yjs 14 (`426`), so a tab left open on the
+  previous frontend stops syncing instead, keeps its edits locally and sends
+  them once reloaded: the previous frontend does not reload by itself, the
+  next ones will. Roll yhub out before the frontend: while only yhub is
+  new, the previous frontend is refused and keeps its edits locally. The
+  other way round, or both at once as the helm chart does, a new frontend
+  can write through a previous yhub pod to tabs still open on the previous
+  frontend, whose editor crashes until reloaded, for as long as the rollout
+  lasts. A tool of your own that opens yhub's websocket or REST routes
+  with a browser session must add `?yjs=14` to its urls.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.

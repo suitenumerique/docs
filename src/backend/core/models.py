@@ -1288,6 +1288,26 @@ class Document(MP_Node, BaseModel):
             cache_key = document.get_nb_accesses_cache_key()
             cache.delete(cache_key)
 
+    def get_first_access(self, user, queryset=None):
+        """
+        Return the oldest access of a user on the document or one of its
+        ancestors, None when they hold none.
+
+        Its creation is where the history the user may read starts: the
+        collaboration server reads it from `accesses/me/`, the backend must
+        bound what it tells of the history the same way.
+        """
+        queryset = DocumentAccess.objects.all() if queryset is None else queryset
+        return (
+            queryset.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams),
+                document__path=Left(models.Value(self.path), Length("document__path")),
+                document__ancestors_deleted_at__isnull=True,
+            )
+            .order_by("created_at")
+            .first()
+        )
+
     def get_role(self, user):
         """Return the roles a user has on a document."""
         if not user.is_authenticated:

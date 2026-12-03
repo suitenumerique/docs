@@ -10,6 +10,8 @@ and this project adheres to
 
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
+- ✨(frontend) show the authors and the changes of each version #3038
+- 🐛(yhub) refuse the outdated clients that crash on yjs 14 documents #3038
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
@@ -19,6 +21,7 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- ⬆️(frontend) upgrade blocknote to 0.57 and yjs to 14 #3038
 
 ### Fixed
 
@@ -32,7 +35,8 @@ and this project adheres to
 - 🐛(backend) send the AI bot name untranslated in the config #3082
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
-
+- 🐛(frontend) stop rewriting the comments of a doc at each visit #3038
+- 🐛(frontend) stop writing the doc when its title or accesses change #3038
 
 ## [v6.1.1] - 2026-11-24
 

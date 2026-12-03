@@ -1,18 +1,13 @@
-import {
-  Button,
-  Modal,
-  ModalSize,
-  useModal,
-} from '@gouvfr-lasuite/ui-components';
+import { Modal, ModalSize } from '@gouvfr-lasuite/ui-components';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createGlobalStyle, css } from 'styled-components';
 
-import { Box, ButtonCloseModal, Text } from '@/components';
+import { Box, Text } from '@/components';
 import { Doc } from '@/docs/doc-management';
 
-import { DocVersion } from '../types';
+import { useVersionHistory } from '../hooks/useVersionHistory';
 
 import { DocVersionEditor } from './DocVersionEditor';
 import { VersionList } from './VersionList';
@@ -28,12 +23,6 @@ const ModalConfirmationVersion = dynamic(
 const NoPaddingStyle = createGlobalStyle`
   .c__modal__scroller:has(.noPadding) {
     padding: 0 !important;
-
-    .c__modal__close .c__button {
-    right: 0;
-      top: 7px;
-      padding: 1rem 0.5rem;
-    }
   }
 `;
 
@@ -47,10 +36,13 @@ export const ModalSelectVersion = ({
   doc,
 }: ModalSelectVersionProps) => {
   const { t } = useTranslation();
-  const [selectedVersionId, setSelectedVersionId] =
-    useState<DocVersion['id']>();
-  const canRestore = doc.abilities.partial_update;
-  const restoreModal = useModal();
+  const history = useVersionHistory(doc);
+  const [restoreVersionId, setRestoreVersionId] = useState<string>();
+  const canRestore = !!doc.abilities.partial_update;
+  // The right lost while confirming: the confirmation goes, for good
+  if (!canRestore && restoreVersionId) {
+    setRestoreVersionId(undefined);
+  }
 
   return (
     <>
@@ -68,8 +60,7 @@ export const ModalSelectVersion = ({
         <Box
           className="--docs--modal-select-version noPadding"
           $direction="row"
-          $height="100%"
-          $maxHeight="calc(100vh - 2em - 12px)"
+          $height="calc(100vh - 2em - 12px)"
           $overflow="hidden"
         >
           <Text
@@ -84,9 +75,6 @@ export const ModalSelectVersion = ({
           </Text>
           <Box
             $css={css`
-              display: flex;
-              flex-direction: row;
-              justify-content: center;
               overflow-y: auto;
               flex: 1;
             `}
@@ -96,112 +84,33 @@ export const ModalSelectVersion = ({
               $padding={{ horizontal: 'base', vertical: 'xl' }}
               $align="center"
             >
-              {selectedVersionId && (
-                <DocVersionEditor
-                  docId={doc.id}
-                  versionId={selectedVersionId}
-                />
-              )}
-              {!selectedVersionId && (
-                <Box $align="center" $justify="center" $height="100%">
-                  <Text $size="h6" $weight="bold">
-                    {t('Select a version on the right to restore', {
-                      description: 'Hint in the version history dialog',
-                    })}
-                  </Text>
-                </Box>
-              )}
+              <DocVersionEditor history={history} />
             </Box>
           </Box>
           <Box
-            $direction="column"
-            $justify="space-between"
-            $width="250px"
-            $height="calc(100vh - 2em - 12px)"
+            $width="280px"
             $css={css`
-              overflow-y: hidden;
               border-left: 1px solid
                 var(--c--contextuals--border--surface--primary);
             `}
           >
-            <Box
-              aria-label={t('Version list', {
-                description: 'Accessible name of the list of versions',
-              })}
-              $css={css`
-                overflow-y: auto;
-                flex: 1;
-              `}
-            >
-              <Box
-                $width="100%"
-                $justify="space-between"
-                $direction="row"
-                $align="center"
-                $css={css`
-                  border-bottom: 1px solid
-                    var(--c--contextuals--border--surface--primary);
-                `}
-                $padding="sm"
-              >
-                <Text $size="h6" $weight="bold">
-                  {t('History', {
-                    description:
-                      'Dropdown menu item to view the document history',
-                  })}
-                </Text>
-                <ButtonCloseModal
-                  aria-label={t('Close the version history modal', {
-                    description:
-                      'Accessible name of the button closing the version history',
-                  })}
-                  autoFocus
-                  onClick={onClose}
-                  size="nano"
-                />
-              </Box>
-
-              <VersionList
-                doc={doc}
-                onSelectVersion={setSelectedVersionId}
-                selectedVersionId={selectedVersionId}
-              />
-            </Box>
-            {canRestore && (
-              <Box
-                $padding="xs"
-                $css={css`
-                  border-top: 1px solid
-                    var(--c--contextuals--border--surface--primary);
-                `}
-              >
-                <Button
-                  fullWidth
-                  disabled={!selectedVersionId}
-                  onClick={restoreModal.open}
-                >
-                  {t('Restore', {
-                    description:
-                      'Button to restore a deleted document or an older version',
-                  })}
-                </Button>
-              </Box>
-            )}
+            <VersionList
+              history={history}
+              canRestore={canRestore && !history.isRestoring}
+              onClose={onClose}
+              onRestore={setRestoreVersionId}
+            />
           </Box>
         </Box>
       </Modal>
-      {restoreModal.isOpen && selectedVersionId && (
+      {restoreVersionId && (
         <ModalConfirmationVersion
-          onClose={() => {
-            restoreModal.close();
-          }}
+          onClose={() => setRestoreVersionId(undefined)}
+          onConfirm={() => history.restore(restoreVersionId)}
           onSuccess={() => {
-            restoreModal.close();
+            setRestoreVersionId(undefined);
             onClose();
-            setSelectedVersionId(undefined);
           }}
-          docId={doc.id}
-          versionId={selectedVersionId}
         />
       )}
     </>
