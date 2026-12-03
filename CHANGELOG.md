@@ -35,7 +35,7 @@ and this project adheres to
 - 🐛(backend) send the AI bot name untranslated in the config #3082
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
-
+- 🐛(frontend) stop rewriting the comments of a doc at each visit #3038
 
 ## [v6.1.1] - 2026-11-24
 
