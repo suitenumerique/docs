@@ -24,12 +24,14 @@ export const CommentToolbarButton = () => {
   const { currentDoc } = useDocStore();
   const { t } = useTranslation();
   const { colorsTokens } = useCunninghamTheme();
-  const comments = useExtension('comments') as unknown as ReturnType<
-    ReturnType<typeof CommentsExtension>
-  >;
+  const editor = useBlockNoteEditor();
+  // Not `useExtension`, which throws: the version preview has no comments
+  const comments =
+    editor.getExtension<ReturnType<ReturnType<typeof CommentsExtension>>>(
+      'comments',
+    );
   const { store } = useExtension(FormattingToolbarExtension);
 
-  const editor = useBlockNoteEditor();
   const selectedBlocks = useSelectedBlocks(editor);
 
   const show = useMemo(() => {

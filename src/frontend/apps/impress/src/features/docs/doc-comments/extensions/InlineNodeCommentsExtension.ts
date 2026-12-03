@@ -53,6 +53,17 @@ const InlineNodeCommentsAttribute = Extension.create({
   },
 });
 
+/**
+ * The attribute alone, for the editors without the comments: the version
+ * history and the readers. Their binding takes off an attribute the schema
+ * lacks, and in a comparison it can never be taken off the version shown: the
+ * binding corrected it forever and froze the tab.
+ */
+export const InlineNodeCommentsAttributeExtension = createExtension(() => ({
+  key: 'inlineNodeCommentsAttribute',
+  tiptapExtensions: [InlineNodeCommentsAttribute],
+}));
+
 const COMMENT_MARK = 'comment';
 
 const PLUGIN_KEY = new PluginKey('docs-inline-node-comments');
