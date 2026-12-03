@@ -16,6 +16,8 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- ✨(backend) order the documents by the latest update of their subtree #1157
+- ✨(frontend) move a doc up the list when one of its sub-docs changes #1157
 
 ### Fixed
 

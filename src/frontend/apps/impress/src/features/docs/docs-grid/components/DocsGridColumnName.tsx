@@ -50,11 +50,12 @@ const DocGridColumnWithSort = ({
 }) => {
   const { t } = useTranslation();
   const { isSmallMobile } = useResponsiveStore();
-  const defaultOrdering: Record<'title' | 'updated_at', DocsOrdering> = {
-    title: 'title',
-    updated_at: '-updated_at',
-  };
-  const toggleOrdering = (field: 'title' | 'updated_at') => {
+  const defaultOrdering: Record<'title' | 'subtree_updated_at', DocsOrdering> =
+    {
+      title: 'title',
+      subtree_updated_at: '-subtree_updated_at',
+    };
+  const toggleOrdering = (field: 'title' | 'subtree_updated_at') => {
     setOrdering((prevOrdering) => {
       if (prevOrdering === field) {
         return `-${field}` as DocsOrdering;
@@ -106,9 +107,9 @@ const DocGridColumnWithSort = ({
                 'Column header and sort button: date of last modification',
             })}
             ordering={ordering}
-            field="updated_at"
-            defaultOrdering={defaultOrdering.updated_at}
-            onClick={() => toggleOrdering('updated_at')}
+            field="subtree_updated_at"
+            defaultOrdering={defaultOrdering.subtree_updated_at}
+            onClick={() => toggleOrdering('subtree_updated_at')}
           />
         </Box>
       )}
@@ -166,7 +167,7 @@ const DocGridSortButton = ({
 }: {
   label: ReactNode;
   ariaLabel: string;
-  field: 'title' | 'updated_at';
+  field: 'title' | 'subtree_updated_at';
   ordering: DocsOrdering;
   defaultOrdering: DocsOrdering;
   onClick: () => void;
