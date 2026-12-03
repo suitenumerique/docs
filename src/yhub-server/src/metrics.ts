@@ -106,7 +106,7 @@ export const docUpdatesTotal = new Counter({
 
 export const seedDuration = new Histogram({
   name: 'yhub_seed_duration_seconds',
-  help: 'Duration of the soft migrations of a legacy document, from the S3 read to the stream write',
+  help: 'Duration of the soft migrations of a legacy document, from the S3 read to the postgres write',
   labelNames: ['result'] as const,
   buckets: LATENCY_BUCKETS,
   registers: [registry],
