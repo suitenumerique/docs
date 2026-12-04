@@ -26,6 +26,44 @@ describe('UserMention', () => {
     ).toBeInTheDocument();
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
+
+  it('keeps the avatar and the name on the same line', () => {
+    const { container } = render(<UserMention fullName="Dupont Thomas" />, {
+      wrapper: AppWrapper,
+    });
+
+    const mention = container.querySelector(
+      '.--docs--user-mention-inline-content',
+    );
+    expect(mention).toHaveStyle('white-space: nowrap');
+    expect(mention).not.toHaveAttribute('title');
+    expect(screen.getByText('Dupont Thomas')).not.toHaveStyle(
+      'font-size: 1rem',
+    );
+  });
+
+  it('truncates a name longer than 30 characters', () => {
+    const fullName = 'Jean-Baptiste Alexandre de La Fontaine-Dupont';
+    const { container } = render(<UserMention fullName={fullName} />, {
+      wrapper: AppWrapper,
+    });
+
+    expect(screen.getByText('Jean-Baptiste Alexandre de La…')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    expect(screen.getByText(fullName)).toHaveClass('sr-only');
+    expect(
+      container.querySelector('.--docs--user-mention-inline-content'),
+    ).toHaveAttribute('title', fullName);
+  });
+
+  it('does not split a combining mark from its letter when truncating', () => {
+    const fullName = `${'A'.repeat(29)}e\u0301 Dupont`;
+    render(<UserMention fullName={fullName} />, { wrapper: AppWrapper });
+
+    expect(screen.getByText(`${'A'.repeat(29)}e\u0301…`)).toBeInTheDocument();
+  });
 });
 
 describe('UserMentionInlineContent', () => {

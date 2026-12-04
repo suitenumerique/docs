@@ -34,6 +34,7 @@ and this project adheres to
 - 🐛(helm) label the pods of the backend cronjobs #3084
 - 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
+- 🐛(frontend) keep a user mention on one line #3124
 
 ## [v6.1.1] - 2026-11-24
 
