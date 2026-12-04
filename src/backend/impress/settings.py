@@ -388,7 +388,10 @@ class Base(Configuration):
         "django.contrib.messages.middleware.MessageMiddleware",
         "csp.middleware.CSPMiddleware",
         "waffle.middleware.WaffleMiddleware",
-        # After DockerflowMiddleware, which answers the heartbeats without logging them here
+        # Last, once request.user is set. The responses built by a middleware
+        # above without calling the view (heartbeats, CORS preflights, HTTPS
+        # redirects) are only in the uvicorn access log, and a redirect added on
+        # the way out (APPEND_SLASH) is logged as the 404 it replaces.
         "core.middleware.RequestLogMiddleware",
     ]
 
