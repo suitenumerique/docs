@@ -27,9 +27,13 @@ export interface DocumentAbilities {
   versions_list?: boolean;
 }
 
-/** The `GET /api/v1.0/documents/{id}/accesses/me/` payload, likewise trimmed. */
+/**
+ * The `GET /api/v1.0/documents/{id}/accesses/me/` payload, likewise trimmed.
+ * yhub reads `history_from` only.
+ */
 export interface AccessPayload {
   created_at?: string | null;
+  history_from?: string | null;
 }
 
 /**
@@ -50,16 +54,16 @@ export interface AccessPayload {
  * `create-ydoc` with the admin token. `u` alone already creates the document on
  * first write.
  *
- * `historyFrom` is the moment this user gained access to the document, in unix
- * milliseconds — the `created_at` of the earliest access they hold on the
- * document or on one of its ancestors, which the backend serves as
- * `GET /accesses/me/` and `resolveHistoryFrom` below turns into this number. It
- * becomes the start of the history they may read, which is the rule Docs has
- * always had rather than a new one: the version endpoints have always shown
- * "only those created after the user got access to the document". yhub clamps
- * `from` up to this on every changeset/activity read, so a client asks for
- * whatever range it likes and gets back only its own share — it never has to
- * know the bound, and a stale or modified one cannot widen it.
+ * `historyFrom` is the start of the history that this user can read, in unix
+ * milliseconds. It is the `history_from` that the backend serves on
+ * `GET /accesses/me/`, and `resolveHistoryFrom` below turns it into this number.
+ * It is the moment the user got access to the document. An access on an
+ * ancestor counts only from the moment that the document entered the subtree of
+ * that ancestor. The version endpoints have always applied a looser form of this
+ * rule: "only those created after the user got access to the document". yhub
+ * clamps `from` up to this on every changeset/activity read, so a client asks
+ * for whatever range it likes and gets back only its own share — it never has
+ * to know the bound, and a stale or modified one cannot widen it.
  *
  * `null` for a reader who reaches the document by link alone. There is no access
  * row and so no date, and the backend has always refused those users their
@@ -68,10 +72,11 @@ export interface AccessPayload {
  * `changeset` answer 403 on their own, so their endpoint entries are withheld
  * together with it rather than granting a route that opens nothing.
  *
- * A bounded ray is not a wall-clock-relative grant: it comes from a stored
- * `created_at`, so it re-derives identically on every websocket recheck, which is
- * what yhub's determinism contract asks for. And it never unlocks a `gc=false`
- * connection, which requires `from === 0` exactly — see the guard in server.ts.
+ * A bounded ray is not a wall-clock-relative grant: it comes from stored dates
+ * (accesses, moves), so it re-derives identically on every websocket recheck,
+ * which is what yhub's determinism contract asks for. And it never unlocks a
+ * `gc=false` connection, which requires `from === 0` exactly — see the guard in
+ * server.ts.
  *
  * No `delete` facet: deleting a document is Django's, through the admin token.
  *
@@ -210,7 +215,9 @@ export const resolveHistoryFrom = async (
     throw err;
   }
 
-  const from = Date.parse(access?.created_at ?? '');
+  // An older backend sends no `history_from`: give no history. Its `created_at`
+  // opens the history of a moved document from before the move.
+  const from = Date.parse(access?.history_from ?? '');
   return Number.isFinite(from) && from > 0 ? from : null;
 };
 
