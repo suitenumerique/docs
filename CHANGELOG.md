@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added

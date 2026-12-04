@@ -3,8 +3,9 @@ import path from 'path';
 
 import { Page, expect, test } from '@playwright/test';
 
-import { overrideConfig, randomName } from './utils-common';
+import { createDoc, overrideConfig, randomName } from './utils-common';
 import { getEditor } from './utils-editor';
+import { getTreeRow } from './utils-sub-pages';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -127,6 +128,43 @@ test.describe('Doc Import', () => {
     await docsGrid.getByText('test_import.docx').first().click();
 
     await contentCheck();
+  });
+
+  test('it imports a file as a sub-doc of the current doc', async ({
+    page,
+    browserName,
+  }) => {
+    const [parentTitle] = await createDoc(page, 'import-parent', browserName);
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+
+    await page.getByLabel('Open new document options').click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Import a document' }),
+    ).toBeHidden();
+    await page.getByRole('menuitem', { name: 'Import a sub-doc' }).click();
+
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles(path.join(__dirname, 'assets/test_import.md'));
+
+    await expect(
+      page.getByText(
+        'The document "test_import.md" has been successfully imported',
+      ),
+    ).toBeVisible();
+
+    // The imported sub-doc is opened, under its parent in the tree
+    const editor = await getEditor({ page });
+    await expect(
+      editor.getByRole('heading', {
+        name: 'Lorem Ipsum import Document',
+        level: 1,
+      }),
+    ).toBeVisible();
+    await getTreeRow(page, 'test_import.md');
+    await expect(
+      page.getByTestId('doc-tree').getByText(parentTitle),
+    ).toBeVisible();
   });
 
   test('it imports 2 docs with the drag and drop area', async ({

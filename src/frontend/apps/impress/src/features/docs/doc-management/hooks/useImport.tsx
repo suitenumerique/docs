@@ -12,13 +12,19 @@ import { Doc } from '../types';
 interface UseImportProps {
   onDragOver?: (isDragOver: boolean) => void;
   onImportSuccess?: (doc: Doc) => void;
+  /** Import the files as sub-docs of this doc, as root docs if not set */
+  parentId?: string;
 }
 
 interface AcceptedMap {
   [mime: string]: string[];
 }
 
-export const useImport = ({ onDragOver, onImportSuccess }: UseImportProps) => {
+export const useImport = ({
+  onDragOver,
+  onImportSuccess,
+  parentId,
+}: UseImportProps) => {
   const { toast } = useToastProvider();
   const { data: config } = useConfig();
 
@@ -89,7 +95,7 @@ export const useImport = ({ onDragOver, onImportSuccess }: UseImportProps) => {
           toastInvalidFileType(file.name);
           continue;
         }
-        importDoc([file, file.type], {
+        importDoc([file, file.type, parentId], {
           onSuccess: (doc: Doc) => {
             onImportSuccess?.(doc);
           },

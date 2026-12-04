@@ -29,8 +29,8 @@ export const NewDocButton = ({ onClose }: NewDocButtonProps) => {
   const { t } = useTranslation();
   const { currentDoc } = useDocStore();
   const { data: config } = useConfig();
-  // On a doc page, the menu only offers the sub-doc creation: hide it when
-  // the user cannot create children there
+  // On a doc page, the menu only offers to create or import a sub-doc: hide
+  // it when the user cannot create children there
   const isDropdownEnabled = currentDoc
     ? currentDoc.abilities.children_create
     : config?.CONVERSION_UPLOAD_ENABLED;
@@ -73,6 +73,7 @@ export function DropdownArrow() {
     isPending: isImportPending,
     isEnabled: isImportEnabled,
   } = useImport({
+    parentId: currentDoc?.id,
     onImportSuccess: (doc) => {
       void router.push(`/docs/${doc.id}/`);
       if (isMobile) {
@@ -110,12 +111,19 @@ export function DropdownArrow() {
         isHidden: !currentDoc?.abilities.children_create,
       },
       {
-        label: t('Import a document', {
-          description: 'Menu action to create a document from a file',
-        }),
+        label: currentDoc
+          ? t('Import a sub-doc', {
+              description:
+                'Menu action to create a doc nested under the current doc from a file',
+            })
+          : t('Import a document', {
+              description: 'Menu action to create a document from a file',
+            }),
         icon: <UploadIcon aria-hidden="true" width="24" height="24" />,
         callback: openImport,
-        isHidden: !isImportEnabled || !!currentDoc,
+        isHidden:
+          !isImportEnabled ||
+          (!!currentDoc && !currentDoc.abilities.children_create),
       },
     ],
     [t, openImport, currentDoc, createChildDoc, isImportEnabled],
