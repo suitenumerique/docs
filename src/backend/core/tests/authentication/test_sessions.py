@@ -137,6 +137,20 @@ def test_sessions_user_logged_in(console_logs):
     ]
 
 
+def test_sessions_user_logged_in_over_another_user(console_logs):
+    """A login over the session of another user should be logged with its new session."""
+    client, first_session_key = logged_in_client(factories.UserFactory())
+    user = factories.UserFactory()
+
+    client.force_login(user)
+
+    session_key = client.cookies[django_settings.SESSION_COOKIE_NAME].value
+    assert session_key != first_session_key
+    [_first, line] = get_lines(console_logs, "user_logged_in")
+    assert line["user_id"] == str(user.pk)
+    assert line["new_session_hash"] == hash_session_key(session_key)
+
+
 def test_sessions_user_logged_out(console_logs, settings):
     """A logout should be logged with its path."""
     settings.OIDC_OP_LOGOUT_ENDPOINT = None

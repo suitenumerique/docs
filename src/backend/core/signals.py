@@ -178,6 +178,10 @@ auth_logger = structlog.get_logger("core.authentication")
 def log_user_logged_in(sender, request, user, **kwargs):  # pylint: disable=unused-argument
     """Log a login with the session it opens, which the next requests carry."""
     session = getattr(request, "session", None)
+    if session is not None and session.session_key is None:
+        # A login over the session of another user flushes it: save it now to
+        # get its new key, as the session middleware would once the view returns
+        session.save()
     session_key = session.session_key if session is not None else None
     auth_logger.info(
         "user_logged_in",
