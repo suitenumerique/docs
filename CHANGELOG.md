@@ -35,6 +35,10 @@ and this project adheres to
 - 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 
+### Fixed
+
+- 🐛(frontend) resize the page when the keyboard opens on Android #3085
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added

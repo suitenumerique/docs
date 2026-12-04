@@ -165,7 +165,12 @@ export const ConfigProvider = ({ children }: PropsWithChildren) => {
           />
         </Head>
       )}
-      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      {/* interactive-widget: the page resizes when the virtual keyboard opens,
+          it does not cover the toolbar of the editor */}
+      <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+      />
       <AnalyticsProvider>{children}</AnalyticsProvider>
     </>
   );
