@@ -122,6 +122,13 @@ def set_trigram_similarity_threshold(threshold):
         )
 
 
+class MoveConflict(drf.exceptions.APIException):
+    """A concurrent request moved the document or the target of a move."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
+
+
 class NestedGenericViewSet(viewsets.GenericViewSet):
     """
     A generic Viewset aims to be used in a nested route context.
@@ -1207,6 +1214,15 @@ class DocumentViewSet(
                 {
                     "target_document_id": _(
                         "Cannot move a document to its own descendant."
+                    )
+                }
+            ) from exc
+        except models.ConcurrentMoveError as exc:
+            # Raise, do not return: the deletions above must roll back
+            raise MoveConflict(
+                {
+                    "target_document_id": _(
+                        "Another request moved the document or the target. Try again."
                     )
                 }
             ) from exc
@@ -3084,21 +3100,28 @@ class DocumentAccessViewSet(
 
         document = self.document
         user = request.user
-        access = (
-            self.get_queryset()
-            .filter(
+        accesses = list(
+            self.get_queryset().filter(
                 db.Q(user=user) | db.Q(team__in=user.teams),
                 document__path=Left(db.Value(document.path), Length("document__path")),
                 document__ancestors_deleted_at__isnull=True,
             )
-            .order_by("created_at")
-            .first()
         )
 
-        if not access:
+        if not accesses:
             raise drf.exceptions.PermissionDenied()
 
-        serializer = serializers.DocumentAccessLightSerializer(
+        # An access held on an ancestor only opens the history from the moment the
+        # document entered that ancestor's subtree: a document moved into a shared
+        # folder must not show its past to the readers of that folder.
+        for access in accesses:
+            entered_at = document.get_entered_at(access.document_id)
+            access.history_from = (
+                max(access.created_at, entered_at) if entered_at else access.created_at
+            )
+
+        access = min(accesses, key=lambda a: (a.history_from, a.created_at))
+        serializer = serializers.DocumentAccessMeSerializer(
             access, context=self.get_serializer_context()
         )
         return drf.response.Response(serializer.data)

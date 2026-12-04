@@ -2,6 +2,7 @@
 
 import base64
 from contextlib import contextmanager
+from datetime import datetime
 from unittest import mock
 
 from django.core.cache import cache
@@ -18,6 +19,18 @@ from core.tests.utils.urls import reload_urls, restore_urls
 USER = "user"
 TEAM = "team"
 VIA = [USER, TEAM]
+
+
+def at(day):
+    """
+    Run a block on `day`: accesses and moves read their dates from `timezone.now`.
+    Do not use freezegun for this: it breaks the import of the URLs when the first
+    request of a test runs in a frozen block.
+    """
+    return mock.patch(
+        "django.utils.timezone.now",
+        return_value=datetime.fromisoformat(f"{day}T00:00:00+00:00"),
+    )
 
 
 @pytest.fixture(autouse=True)

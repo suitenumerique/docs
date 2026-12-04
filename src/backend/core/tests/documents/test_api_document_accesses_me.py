@@ -11,8 +11,8 @@ from django.utils import timezone
 import pytest
 from rest_framework.test import APIClient
 
-from core import choices, factories
-from core.tests.conftest import TEAM, USER, VIA
+from core import choices, enums, factories
+from core.tests.conftest import TEAM, USER, VIA, at
 
 pytestmark = pytest.mark.django_db
 
@@ -60,7 +60,33 @@ def expected_access(access, user, via):
         "abilities": access.get_abilities(user),
         "updated_at": access.updated_at.isoformat().replace("+00:00", "Z"),
         "created_at": access.created_at.isoformat().replace("+00:00", "Z"),
+        "history_from": access.created_at.isoformat().replace("+00:00", "Z"),
     }
+
+
+def move(user, document, target, position=enums.MoveNodePositionChoices.LAST_CHILD):
+    """Move `document` through the API as `user`."""
+    client = APIClient()
+    client.force_login(user)
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={"target_document_id": str(target.id), "position": position},
+    )
+    assert response.status_code == 200
+
+
+def access_me(user, document):
+    """The `accesses/me/` payload of `user` on `document`."""
+    client = APIClient()
+    client.force_login(user)
+    response = client.get(f"/api/v1.0/documents/{document.id!s}/accesses/me/")
+    assert response.status_code == 200
+    return response.json()
+
+
+def history_from(user, document):
+    """The `history_from` that `accesses/me/` serves `user` on `document`."""
+    return access_me(user, document)["history_from"]
 
 
 @pytest.mark.parametrize("link_reach", choices.LinkReachChoices)
@@ -185,10 +211,10 @@ def test_api_document_accesses_me_ancestor_access_wins_over_a_recent_stronger_on
     via, mock_user_teams
 ):
     """
-    The access returned is the earliest one, whatever its role and whatever the document
-    it is held on. This is what bounds the history the collaboration server serves — it
-    turns `created_at` into `history.from` — so a later access on the document itself must
-    not shorten what an earlier one on a parent already gave.
+    The access returned opens the history the earliest, whatever its role and whatever
+    its document. Its `history_from` bounds the history that the collaboration server
+    serves. So a later access on the document itself must not shorten what an earlier
+    one on a parent already gave.
     """
     user = factories.UserFactory()
     client = APIClient()
@@ -210,6 +236,7 @@ def test_api_document_accesses_me_ancestor_access_wins_over_a_recent_stronger_on
     assert response.json()["created_at"] == ten_days_ago.isoformat().replace(
         "+00:00", "Z"
     )
+    assert response.json()["history_from"] == response.json()["created_at"]
 
 
 def test_api_document_accesses_me_earliest_of_team_and_user_accesses(mock_user_teams):
@@ -355,7 +382,8 @@ def test_api_document_accesses_me_agrees_with_the_versions_list_ability(
     `versions_list` and this endpoint must answer the same question.
 
     The collaboration server reads the ability to decide whether to ask for the access at
-    all, and turns the access's `created_at` into the start of the history it serves. The
+    all. It turns the `history_from` of the access into the start of the history that it
+    serves. The
     two are computed from different queries — `has_access_role` from the `user_roles`
     annotation, this one from its own ancestor-aware lookup — so nothing but a test keeps
     them in step. Were they to disagree, a user would be offered a history menu that opens
@@ -389,3 +417,287 @@ def test_api_document_accesses_me_agrees_with_the_versions_list_ability(
         f"{scenario} via {via}: versions_list={can_list_versions} but /accesses/me/ "
         f"answered {response.status_code}"
     )
+
+
+# History bound after a move
+#
+# `history_from` is what the collaboration server turns into the start of the history a
+# user may read. An access held on an ancestor must only open the history from the moment
+# the document entered that ancestor's subtree, or a document moved into a shared folder
+# would show the readers of that folder what it contained while it was private.
+
+
+@pytest.mark.parametrize("via", VIA)
+def test_api_document_accesses_me_moved_into_a_shared_folder(via, mock_user_teams):
+    """
+    A reader of a folder sees the history of a document moved into it from the move
+    only, even though their access on the folder is older.
+    """
+    owner, reader = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        folder_access = grant_access(via, folder, reader, mock_user_teams)
+    with at("2026-02-01"):
+        document = factories.DocumentFactory(users=[(owner, "owner")])
+    with at("2026-03-01"):
+        move(owner, document, folder)
+
+    response = access_me(reader, document)
+
+    assert response["id"] == str(folder_access.id)
+    assert response["created_at"] == "2026-01-01T00:00:00Z"
+    assert response["history_from"] == "2026-03-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("position", enums.MoveNodePositionChoices)
+def test_api_document_accesses_me_moved_deep_at_any_position(position):
+    """
+    Whatever the position, a document moved deep into a folder entered every ancestor
+    it lands under: the folder at the top as much as its new direct parent, which is
+    the target for a child position and the target's parent for a sibling one.
+    """
+    owner, top_reader, parent_reader = factories.UserFactory.create_batch(3)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(
+            document=folder, user=top_reader, role="reader"
+        )
+        sub = factories.DocumentFactory(parent=folder)
+        subsub = factories.DocumentFactory(parent=sub)
+        target = factories.DocumentFactory(parent=subsub)
+        new_parent = target if position.endswith("-child") else subsub
+        factories.UserDocumentAccessFactory(
+            document=new_parent, user=parent_reader, role="reader"
+        )
+        document = factories.DocumentFactory(users=[(owner, "owner")])
+    with at("2026-03-01"):
+        move(owner, document, target, position)
+
+    assert history_from(top_reader, document) == "2026-03-01T00:00:00Z"
+    assert history_from(parent_reader, document) == "2026-03-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_moved_access_granted_after_the_move():
+    """An access granted on the folder after the move keeps its own, later, date."""
+    owner, reader = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        document = factories.DocumentFactory(users=[(owner, "owner")])
+    with at("2026-03-01"):
+        move(owner, document, folder)
+    with at("2026-04-01"):
+        factories.UserDocumentAccessFactory(document=folder, user=reader, role="reader")
+
+    assert history_from(reader, document) == "2026-04-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_moved_with_its_parent():
+    """
+    A document moved along with its parent entered the new tree with it, while it
+    stays under its parent since its creation.
+    """
+    owner, reader, parent_reader = factories.UserFactory.create_batch(3)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(document=folder, user=reader, role="reader")
+    with at("2026-02-01"):
+        parent = factories.DocumentFactory(users=[(owner, "owner")])
+        document = factories.DocumentFactory(parent=parent)
+    with at("2026-03-01"):
+        move(owner, parent, folder)
+    with at("2026-04-01"):
+        factories.UserDocumentAccessFactory(
+            document=parent, user=parent_reader, role="reader"
+        )
+
+    assert history_from(reader, document) == "2026-03-01T00:00:00Z"
+    assert history_from(parent_reader, document) == "2026-04-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_moved_within_the_tree_of_the_access():
+    """
+    A move that keeps the document under the ancestor holding the access changes
+    nothing: the user could read the document all along. A user whose access is on
+    the new parent only, on the other hand, sees the history from the move.
+    """
+    owner, member, reader = factories.UserFactory.create_batch(3)
+
+    with at("2026-01-01"):
+        root = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(document=root, user=member, role="reader")
+        private = factories.DocumentFactory(parent=root)
+        shared = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=shared, user=reader, role="reader")
+    with at("2026-02-01"):
+        document = factories.DocumentFactory(parent=private)
+    with at("2026-03-01"):
+        move(owner, document, shared)
+
+    assert history_from(member, document) == "2026-01-01T00:00:00Z"
+    assert history_from(reader, document) == "2026-03-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_filed_into_a_folder_that_came_later():
+    """
+    Filing a page into a folder of the same tree keeps the page's own date in the
+    tree, even when that folder entered the tree after the page: the folder's date is
+    not the page's.
+    """
+    owner, member = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        workspace = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(
+            document=workspace, user=member, role="reader"
+        )
+        page = factories.DocumentFactory(parent=workspace)
+    with at("2026-02-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+    with at("2026-03-01"):
+        move(owner, folder, workspace)
+    with at("2026-04-01"):
+        move(owner, page, folder)
+
+    assert history_from(member, page) == "2026-01-01T00:00:00Z"
+    assert history_from(owner, page) == "2026-01-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_entry_kept_when_the_parent_leaves_the_chain():
+    """
+    The date a document entered a tree survives a later move inside that tree, even
+    when the ancestor that brought it there is no longer among its ancestors.
+    """
+    owner, reader = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(document=folder, user=reader, role="reader")
+        other = factories.DocumentFactory(parent=folder)
+    with at("2026-02-01"):
+        parent = factories.DocumentFactory(users=[(owner, "owner")])
+        document = factories.DocumentFactory(parent=parent)
+    with at("2026-03-01"):
+        move(owner, parent, folder)
+    with at("2026-04-01"):
+        move(owner, document, other)
+
+    assert history_from(reader, document) == "2026-03-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_parent_moved_out_and_back():
+    """
+    A document that entered a folder and then left it with its parent enters it again
+    when the parent comes back: the time spent outside stays hidden.
+    """
+    owner, reader = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        root = factories.DocumentFactory(users=[(owner, "owner")])
+        folder = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=folder, user=reader, role="reader")
+        parent = factories.DocumentFactory(parent=folder)
+        document = factories.DocumentFactory(users=[(owner, "owner")])
+    with at("2026-02-01"):
+        move(owner, document, parent)
+    with at("2026-03-01"):
+        move(owner, parent, root)
+    with at("2026-04-01"):
+        move(owner, parent, folder)
+
+    assert history_from(reader, document) == "2026-04-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_moved_out_and_back():
+    """A document that left a tree and came back entered it again on its return."""
+    owner, reader = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        factories.UserDocumentAccessFactory(document=folder, user=reader, role="reader")
+        elsewhere = factories.DocumentFactory(users=[(owner, "owner")])
+        document = factories.DocumentFactory(parent=folder)
+    with at("2026-02-01"):
+        move(owner, document, elsewhere)
+    with at("2026-03-01"):
+        move(owner, document, folder)
+
+    assert history_from(reader, document) == "2026-03-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("via", VIA)
+def test_api_document_accesses_me_earliest_bound_wins_after_a_move(
+    via, mock_user_teams
+):
+    """
+    The access returned is the one opening the earliest history once bounded, not the
+    oldest one: a direct access kept through a move inside the tree beats an older
+    access on a new ancestor.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        root = factories.DocumentFactory(users=[(owner, "owner")])
+        target = factories.DocumentFactory(parent=root)
+        grant_access(via, target, user, mock_user_teams)
+        document = factories.DocumentFactory(parent=root)
+    with at("2026-02-01"):
+        direct_access = grant_access(via, document, user, mock_user_teams)
+    with at("2026-03-01"):
+        move(owner, document, target)
+
+    response = access_me(user, document)
+
+    assert response["id"] == str(direct_access.id)
+    assert response["history_from"] == "2026-02-01T00:00:00Z"
+
+
+def test_api_document_accesses_me_same_bound_returns_the_oldest_access():
+    """
+    Two ancestor accesses entered by the same move open the same history: the oldest
+    access is returned, whatever order the database reads them in.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(users=[(owner, "owner")])
+        sub = factories.DocumentFactory(parent=folder)
+        document = factories.DocumentFactory(users=[(owner, "owner")])
+    # the default ordering (`-created_at`) reads the newer access first
+    with at("2026-02-15"):
+        factories.UserDocumentAccessFactory(document=sub, user=user, role="reader")
+    with at("2026-02-01"):
+        older_access = factories.UserDocumentAccessFactory(
+            document=folder, user=user, role="reader"
+        )
+    with at("2026-03-01"):
+        move(owner, document, sub)
+
+    response = access_me(user, document)
+
+    assert response["id"] == str(older_access.id)
+    assert response["history_from"] == "2026-03-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("depth", [1, 4])
+def test_api_document_accesses_me_num_queries(depth, django_assert_num_queries):
+    """
+    The bound is read from the document itself: the number of queries does not grow
+    with the depth of the document nor with the number of accesses on its ancestors.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    document = None
+    for _ in range(depth):
+        document = factories.DocumentFactory(parent=document)
+        factories.UserDocumentAccessFactory(document=document, user=user, role="reader")
+
+    with django_assert_num_queries(4):
+        response = client.get(f"/api/v1.0/documents/{document.id!s}/accesses/me/")
+
+    assert response.status_code == 200
