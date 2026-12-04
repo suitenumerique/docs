@@ -26,6 +26,71 @@ describe('UserMention', () => {
     ).toBeInTheDocument();
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
+
+  it('keeps the avatar and the name on the same line', () => {
+    const { container } = render(<UserMention fullName="Dupont Thomas" />, {
+      wrapper: AppWrapper,
+    });
+
+    const mention = container.querySelector(
+      '.--docs--user-mention-inline-content',
+    );
+    expect(mention).toHaveStyle('white-space: nowrap');
+    expect(mention).not.toHaveAttribute('title');
+  });
+
+  it('uses the font size of the surrounding text', () => {
+    render(
+      <div style={{ fontSize: '14px' }}>
+        <UserMention fullName="Dupont Thomas" />
+      </div>,
+      { wrapper: AppWrapper },
+    );
+
+    expect(screen.getByText('Dupont Thomas')).toHaveStyle('font-size: 14px');
+  });
+
+  it('truncates a name longer than 30 characters', () => {
+    const fullName = 'Jean-Baptiste Alexandre de La Fontaine-Dupont';
+    const { container } = render(<UserMention fullName={fullName} />, {
+      wrapper: AppWrapper,
+    });
+
+    expect(screen.getByText('Jean-Baptiste Alexandre de La…')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    expect(screen.getByText(fullName)).toHaveClass('sr-only');
+    expect(
+      container.querySelector('.--docs--user-mention-inline-content'),
+    ).toHaveAttribute('title', fullName);
+  });
+
+  it('does not split a combining mark from its letter when truncating', () => {
+    const fullName = `${'A'.repeat(29)}e\u0301 Dupont`;
+    render(<UserMention fullName={fullName} />, { wrapper: AppWrapper });
+
+    expect(screen.getByText(`${'A'.repeat(29)}e\u0301…`)).toBeInTheDocument();
+  });
+
+  it('truncates by code points when Intl.Segmenter is missing', () => {
+    const segmenter = Object.getOwnPropertyDescriptor(Intl, 'Segmenter');
+    Object.defineProperty(Intl, 'Segmenter', {
+      value: undefined,
+      configurable: true,
+    });
+
+    try {
+      const fullName = 'Jean-Baptiste Alexandre de La Fontaine-Dupont';
+      render(<UserMention fullName={fullName} />, { wrapper: AppWrapper });
+
+      expect(
+        screen.getByText('Jean-Baptiste Alexandre de La…'),
+      ).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', segmenter!);
+    }
+  });
 });
 
 describe('UserMentionInlineContent', () => {
