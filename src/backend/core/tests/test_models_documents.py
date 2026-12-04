@@ -5,6 +5,7 @@ Unit tests for the Document model
 
 import random
 import smtplib
+from datetime import UTC, datetime
 from logging import Logger
 from unittest import mock
 
@@ -1704,3 +1705,124 @@ def test_models_documents_get_self_and_ancestors_paths_from_path_only():
     assert all(
         len(path) % steplen == 0 for path in document.get_self_and_ancestors_paths()
     )
+
+
+# Ancestors entered on a move
+
+
+def moved_on(day):
+    """Patch the clock a move reads its date from."""
+    return mock.patch(
+        "django.utils.timezone.now",
+        return_value=datetime.fromisoformat(f"{day}T00:00:00+00:00"),
+    )
+
+
+def entered(day):
+    """A date as `ancestors_entered_at` stores it."""
+    return datetime.fromisoformat(f"{day}T00:00:00+00:00").astimezone(UTC).isoformat()
+
+
+def test_models_documents_move_records_the_ancestors_entered_on_the_subtree():
+    """
+    A move records the ancestors entered on the document and on every descendant, as
+    those come along; ancestors inside the moved subtree are not entered.
+    """
+    folder = factories.DocumentFactory()
+    sub = factories.DocumentFactory(parent=folder)
+    document = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=document)
+
+    with moved_on("2026-03-01"):
+        document.move(sub, pos="last-child")
+
+    expected = {
+        str(folder.id): entered("2026-03-01"),
+        str(sub.id): entered("2026-03-01"),
+    }
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == expected
+    assert child.get_entered_at(document.id) is None
+    assert document.get_entered_at(folder.id) == datetime(2026, 3, 1, tzinfo=UTC)
+
+    for node in (folder, sub):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at is None
+
+
+def test_models_documents_move_keeps_the_ancestors_kept_and_drops_those_left():
+    """
+    An ancestor the document stays under keeps the date it was entered; one it leaves
+    loses its key, so that coming back later counts as entering it again.
+    """
+    root = factories.DocumentFactory()
+    first = factories.DocumentFactory(parent=root)
+    second = factories.DocumentFactory(parent=root)
+    elsewhere = factories.DocumentFactory()
+    document = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=document)
+
+    with moved_on("2026-02-01"):
+        document.move(first, pos="first-child")
+    document.refresh_from_db()
+    with moved_on("2026-03-01"):
+        document.move(second, pos="last-child")
+
+    expected = {
+        str(root.id): entered("2026-02-01"),
+        str(second.id): entered("2026-03-01"),
+    }
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == expected
+
+    with moved_on("2026-04-01"):
+        document.move(elsewhere, pos="last-child")
+
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == {str(elsewhere.id): entered("2026-04-01")}
+
+
+@pytest.mark.parametrize(
+    "pos", [None, "left", "right", "first-sibling", "last-sibling"]
+)
+def test_models_documents_move_as_sibling_enters_the_parent_of_the_target(pos):
+    """
+    A sibling position, the default one included, places the document under the
+    target's ancestors, not under the target itself.
+    """
+    folder = factories.DocumentFactory()
+    target = factories.DocumentFactory(parent=folder)
+    document = factories.DocumentFactory()
+
+    with moved_on("2026-03-01"):
+        document.move(target, pos=pos)
+
+    document.refresh_from_db()
+    assert document.ancestors_entered_at == {str(folder.id): entered("2026-03-01")}
+
+
+def test_models_documents_move_to_root_leaves_every_ancestor():
+    """A document promoted to a root is under no ancestor any more."""
+    folder = factories.DocumentFactory()
+    document = factories.DocumentFactory(parent=folder)
+
+    document.move(folder, pos="last-sibling")
+
+    document.refresh_from_db()
+    assert document.is_root()
+    assert document.ancestors_entered_at == {}
+
+
+def test_models_documents_move_among_siblings_records_nothing():
+    """Reordering a document under the same parent enters and leaves nothing."""
+    folder = factories.DocumentFactory()
+    sibling = factories.DocumentFactory(parent=folder)
+    document = factories.DocumentFactory(parent=folder)
+
+    document.move(sibling, pos="left")
+
+    document.refresh_from_db()
+    assert document.ancestors_entered_at is None

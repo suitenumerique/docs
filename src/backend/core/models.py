@@ -4,11 +4,12 @@ Declare and configure the models for the impress core application
 
 # pylint: disable=too-many-lines
 
+import json
 import operator
 import smtplib
 import string
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial, reduce
 from logging import getLogger
 
@@ -23,6 +24,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Left, Length
 from django.dispatch import Signal
 from django.template.loader import render_to_string
@@ -1108,6 +1110,11 @@ class Document(MP_Node, BaseModel):
         blank=True,
         null=True,
     )
+    # When this document last entered the subtree of each of its ancestors, as ISO
+    # dates by ancestor id: an access inherited from an ancestor opens the history
+    # only from then on. No key means under that ancestor since its creation.
+    # Kept up to date for a whole subtree by `move`.
+    ancestors_entered_at = models.JSONField(null=True, blank=True, editable=False)
 
     # Tree structure
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -1188,6 +1195,51 @@ class Document(MP_Node, BaseModel):
             self.path[:pos]
             for pos in range(self.steplen, len(self.path) + 1, self.steplen)
         ]
+
+    def move(self, target, pos=None):
+        """
+        Move the document and its subtree, and record which ancestors they entered.
+
+        Every node of the subtree enters the ancestors the document was not under,
+        and leaves those it is no longer under; the ancestors kept, and those inside
+        the subtree, keep their dates. So each node's `ancestors_entered_at` stays
+        complete and is read alone. The in-memory instance is left stale, as
+        treebeard leaves it.
+        """
+        old_ancestors = {
+            str(pk) for pk in self.get_ancestors().values_list("id", flat=True)
+        }
+        new_ancestors = {
+            str(pk) for pk in target.get_ancestors().values_list("id", flat=True)
+        }
+        if pos is not None and pos.endswith("-child"):
+            new_ancestors.add(str(target.id))
+
+        moved_at = timezone.now().isoformat()
+        entered = dict.fromkeys(sorted(new_ancestors - old_ancestors), moved_at)
+        left = sorted(old_ancestors - new_ancestors)
+
+        with transaction.atomic():
+            super().move(target, pos=pos)
+            if not entered and not left:
+                return
+
+            path = Document.objects.values_list("path", flat=True).get(pk=self.pk)
+            Document.objects.filter(path__startswith=path).update(
+                ancestors_entered_at=RawSQL(
+                    "(COALESCE(ancestors_entered_at, '{}'::jsonb) - %s::text[])"
+                    " || %s::jsonb",
+                    (left, json.dumps(entered)),
+                )
+            )
+
+    def get_entered_at(self, ancestor_id):
+        """
+        When this document last entered the subtree of an ancestor, or None if it
+        has been under it since its creation.
+        """
+        entered = (self.ancestors_entered_at or {}).get(str(ancestor_id))
+        return datetime.fromisoformat(entered) if entered else None
 
     def get_nb_accesses_cache_key(self):
         """Generate a unique cache key for each document."""
@@ -1411,8 +1463,8 @@ class Document(MP_Node, BaseModel):
         #
         # This is what `versions_list` reports. The history itself lives in the
         # collaboration server, which reads the ability to decide whether to ask
-        # this backend for the caller's access — the `created_at` it answers with
-        # bounds what it serves. So the ability and `accesses/me/` have to agree,
+        # this backend for the caller's access — the `history_from` it answers
+        # with bounds what it serves. So the ability and `accesses/me/` have to agree,
         # and a test holds them to it
         # (test_api_document_accesses_me_agrees_with_the_versions_list_ability).
         has_access_role = bool(role) and not is_deleted
