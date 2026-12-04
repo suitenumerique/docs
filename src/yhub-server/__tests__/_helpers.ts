@@ -111,6 +111,8 @@ export const makeYhub = (overrides: AnyRecord = {}): YHub => {
       // ydocExists: no messages on the stream by default
       getMessages: vi.fn(async () => [{ messages: [] }]),
       addMessage: vi.fn(async () => {}),
+      // the redis clock the lazy seed persists its row at
+      getTime: vi.fn(async () => 1700000000000),
     },
     persistence: {
       // ydocExists: lastClock '0' means "yhub does not know this room"

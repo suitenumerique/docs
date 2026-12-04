@@ -1,7 +1,6 @@
 import {
   apiError,
   createAuthPlugin,
-  createAuthorize,
   createYHub,
   logger,
 } from '@y/hub';
@@ -126,196 +125,204 @@ const seedFromLegacyStore = async (docRef: DocRef): Promise<void> => {
 const auth = createAuthPlugin<AppAuthInfo>({
   /**
    * Who is asking. Returning `null` here would mean "an anonymous caller" — it is
-   * not a refusal, and `authorize` is still asked — so every rejection below is a
-   * thrown `apiError(401)` and every unauthenticated caller gets an identity.
+   * not a refusal, and permission getters are still asked — so every rejection below
+   * is a thrown `apiError(401)` and every unauthenticated caller gets an identity.
    * Under 0.7 this callback denied by returning `null`, which is the one change
    * in this file that would fail open rather than closed if it were missed.
    */
-  async authenticate(req) {
-    // uws req is only valid synchronously — read headers AND the url before the
-    // first await.
-    const authorization = req.getHeader('authorization');
-    const cookie = req.getHeader('cookie');
-    const origin = req.getHeader('origin');
-    // 0.8 dropped `accessPurpose`, and `authorize` is told the scope and the
-    // resource but not the route. The seed below needs to know one thing about
-    // the route — whether this is the `migrate` call — so the endpoint name is
-    // read off the path here, where the request still exists, and carried on the
-    // identity. `/collaboration/{name}/{version}/...` → index 2.
-    const endpoint = req.getUrl().split('/')[2] ?? '';
-
-    if (authorization !== '') {
-      // backend-to-server call: RS256 JWT signed by Django, verified against
-      // its JWKS. A browser cannot attach an Authorization header to a ws
-      // upgrade or a credentialed cross-origin fetch, so this never shadows a
-      // real user session. present-but-invalid is rejected here (401) instead of
-      // falling through to the cookie flow, which would mask a misconfiguration
-      // as an anonymous browse.
-      const token = authorization.startsWith('Bearer ')
-        ? authorization.slice('Bearer '.length)
-        : authorization;
-      let payload: JWTPayload;
-      try {
-        // clockTolerance absorbs Django's cache-at-exp race (the admin token
-        // is cached for exactly its lifetime, so it can arrive here moments
-        // after exp) plus small clock skew — without it a kick would be
-        // silently dropped as a 401.
-        ({ payload } = await jwtVerify(token, JWKS, {
-          algorithms: ['RS256'],
-          audience: YHUB_AUDIENCE,
-          clockTolerance: 5,
-        }));
-      } catch (err) {
-        // jose tags every token-validation failure with an `ERR_J…` code (bad
-        // signature, expired, wrong or missing audience) — those are permanent,
-        // fail closed. A JWKS fetch that times out or never connects has no
-        // such code (or ERR_JWKS_TIMEOUT): the token may be perfectly valid and
-        // we simply cannot check it, so report it as retryable instead of
-        // accusing the caller of forging it.
-        const code = errCode(err);
-        if (
-          code === 'ERR_JWKS_TIMEOUT' ||
-          typeof code !== 'string' ||
-          !code.startsWith('ERR_J')
-        ) {
-          throw apiError(503, 'Token verification keys are unavailable');
-        }
-        throw apiError(401, 'Invalid token');
-      }
-      if (payload.admin !== true) {
-        // a valid token that is not an admin one is a credential we refuse, not
-        // an anonymous caller: returning null here — which is what 0.7 did —
-        // would now silently downgrade a service call into a public browse
-        throw apiError(401, 'Not an admin token');
-      }
-      // admin tokens act as the "system" user (no per-user admin identities yet)
-      return { userid: 'system', admin: true, endpoint };
-    }
-    // No origin check here: `server.cors` below is the allowlist, and yhub applies it to the
-    // websocket upgrade and to every REST request before this runs. Checking it a second time
-    // would also refuse the http fallback's polls — a same-origin `fetch` GET carries no
-    // `Origin` header at all, so on a deployment where the page and /collaboration/ share a
-    // host every round would 401 while the PATCH beside it succeeded.
-    //
-    // The backend only ever speaks sessions through its one session cookie
-    // (`docs_sessionid`): a caller whose `Cookie` header does not carry it can
-    // only resolve to the anonymous identity, and is answered as such without
-    // the `users/me` roundtrip. This is not just the cookie-less case — the
-    // probes and a public document in a fresh browser — but every signed-out
-    // tab: since the backend stopped forcing a session onto anonymous users,
-    // they hold no `docs_sessionid` at all, and browsers still send their other
-    // cookies (csrf, consent, …) on this header. What an anonymous caller may
-    // do is `authorize`'s answer, as before.
-    if (!carriesSessionCookie(cookie)) {
-      return { userid: ANONYMOUS_USERID, origin, endpoint };
-    }
-    try {
-      const userid = await resolveUserid(cookie, origin);
-      return { userid, cookie, origin, endpoint };
-    } catch (err) {
-      // Only a genuine "not signed in" falls back to the anonymous identity.
-      // On backend failure (5xx/network) still refuse to admit the connection —
-      // a signed-in editor authorized under an anon userid would be invisible
-      // to the targeted reset-connections recheck (users: [<uuid>]) for the
-      // connection's whole lifetime — but report it as retryable rather than as
-      // an authentication failure the client should give up on.
-      const status = errStatus(err);
-      if (status !== 401 && status !== 403) {
-        throw apiError(503, 'Authentication backend is unavailable');
-      }
-      // the cookie is kept: it is a session the backend still answers document
-      // questions about, which is how a public document resolves below
-      return { userid: ANONYMOUS_USERID, cookie, origin, endpoint };
-    }
-  },
-  /**
-   * What that caller may do. One handler per scope; a scope without a handler
-   * denies, which is what closes `org` and `branch` here. Denial is a value —
-   * returning `null`, never throwing: an error thrown during a websocket recheck
-   * disconnects with the transient close code 1013 instead of the revoke code
-   * 4401.
-   */
-  authorize: createAuthorize<AppAuthInfo>({
-    async document({ org, docid, branch }, user) {
-      if (user?.admin === true) {
-        // Django's admin token: full access. It still goes through the legacy
-        // seed, on the same terms as a user, but not for `migrate` — that call
-        // replays the whole version history itself, and seeding first would put
-        // the newest version in the room underneath it. Without the seed a
-        // backend read of an unmigrated document would answer with an *empty*
-        // doc, and a create-ydoc against one would write a second lineage next
-        // to the legacy content the first user access is about to seed in.
-        // Access itself is never in question here — the token already granted it.
-        // The same org/branch fence the user path applies below. The admin token
-        // is the only identity that can name an arbitrary org or branch, and the
-        // legacy store is branchless — `{docid}/file` *is* main — so seeding any
-        // other room would write main's content into an orphan room, and the
-        // per-docid verdict cache would then report that docid as done and leave
-        // the real room empty.
-        if (
-          SOFT_MIGRATION &&
-          user.endpoint !== 'migrate' &&
-          org === ORG &&
-          branch === 'main' &&
-          UUID4.test(docid)
-        ) {
-          await seedFromLegacyStore({ org, docid, branch });
-        }
-        return adminDocumentPermissions;
-      }
-      if (org !== ORG || branch !== 'main' || !UUID4.test(docid)) {
-        return null;
-      }
-      const { abilities, identified } = await resolveAbilities(
-        yhub,
-        org,
-        docid,
-        user,
-      );
-      if (!abilities.retrieve) {
-        return null;
-      }
-      // the backend has already decided the caller may read this document; the
-      // seed only decides what is in it
-      if (SOFT_MIGRATION) {
-        await seedFromLegacyStore({ org, docid, branch });
-      }
-
-      // When this caller was given access, which is where the history they may
-      // read starts. `resolveHistoryFrom` decides whether to ask for it at all
-      // and what an unusable answer means — see permissions.ts. An anonymous
-      // caller holds no access row, so they are not asked at all.
-      const accessSince = identified
-        ? await resolveHistoryFrom(abilities, () =>
-            resolveAccess(yhub, org, docid, user),
-          )
-        : null;
-      return browserDocumentPermissions(abilities.update === true, accessSince);
-    },
-    async global() {
-      return publicGlobalPermissions;
-    },
-  }),
-});
-
-// The same plugin, timed from the outside: what a connection costs is these two
-// callbacks — the backend calls they make, and the legacy seed — and wrapping
-// them here leaves the policy above exactly as it reads. `authorize` is generic
-// over the scope it is asked about, which a wrapper cannot carry: hence the cast
-// back to the type it was given.
-const timedAuthPlugin = createAuthPlugin<AppAuthInfo>({
   authenticate: timedAuth(
     'authenticate',
     // `/collaboration/{name}/{version}/...` → index 2, as `authenticate` reads it
-    (req) => req.getUrl().split('/')[2],
-    (req) => auth.authenticate(req),
+    (_yhub, req) => req.getUrl().split('/')[2],
+    async (_yhub, req) => {
+      // uws req is only valid synchronously — read headers AND the url before the
+      // first await.
+      const authorization = req.getHeader('authorization');
+      const cookie = req.getHeader('cookie');
+      const origin = req.getHeader('origin');
+      // The seed below needs to know one thing about the route — whether this is
+      // the `migrate` call — so the endpoint name is read off the path here, where
+      // the request still exists, and carried on the identity.
+      // `/collaboration/{name}/{version}/...` → index 2.
+      const endpoint = req.getUrl().split('/')[2] ?? '';
+
+      if (authorization !== '') {
+        // backend-to-server call: RS256 JWT signed by Django, verified against
+        // its JWKS. A browser cannot attach an Authorization header to a ws
+        // upgrade or a credentialed cross-origin fetch, so this never shadows a
+        // real user session. present-but-invalid is rejected here (401) instead of
+        // falling through to the cookie flow, which would mask a misconfiguration
+        // as an anonymous browse.
+        const token = authorization.startsWith('Bearer ')
+          ? authorization.slice('Bearer '.length)
+          : authorization;
+        let payload: JWTPayload;
+        try {
+          // clockTolerance absorbs Django's cache-at-exp race (the admin token
+          // is cached for exactly its lifetime, so it can arrive here moments
+          // after exp) plus small clock skew — without it a kick would be
+          // silently dropped as a 401.
+          ({ payload } = await jwtVerify(token, JWKS, {
+            algorithms: ['RS256'],
+            audience: YHUB_AUDIENCE,
+            clockTolerance: 5,
+          }));
+        } catch (err) {
+          // jose tags every token-validation failure with an `ERR_J…` code (bad
+          // signature, expired, wrong or missing audience) — those are permanent,
+          // fail closed. A JWKS fetch that times out or never connects has no
+          // such code (or ERR_JWKS_TIMEOUT): the token may be perfectly valid and
+          // we simply cannot check it, so report it as retryable instead of
+          // accusing the caller of forging it.
+          const code = errCode(err);
+          if (
+            code === 'ERR_JWKS_TIMEOUT' ||
+            typeof code !== 'string' ||
+            !code.startsWith('ERR_J')
+          ) {
+            throw apiError(503, 'Token verification keys are unavailable');
+          }
+          throw apiError(401, 'Invalid token');
+        }
+        if (payload.admin !== true) {
+          // a valid token that is not an admin one is a credential we refuse, not
+          // an anonymous caller: returning null here — which is what 0.7 did —
+          // would now silently downgrade a service call into a public browse
+          throw apiError(401, 'Not an admin token');
+        }
+        // admin tokens act as the "system" user (no per-user admin identities yet)
+        return { userid: 'system', admin: true, endpoint };
+      }
+      // No origin check here: `server.cors` below is the allowlist, and yhub applies it to the
+      // websocket upgrade and to every REST request before this runs. Checking it a second time
+      // would also refuse the http fallback's polls — a same-origin `fetch` GET carries no
+      // `Origin` header at all, so on a deployment where the page and /collaboration/ share a
+      // host every round would 401 while the PATCH beside it succeeded.
+      //
+      // The backend only ever speaks sessions through its one session cookie
+      // (`docs_sessionid`): a caller whose `Cookie` header does not carry it can
+      // only resolve to the anonymous identity, and is answered as such without
+      // the `users/me` roundtrip. This is not just the cookie-less case — the
+      // probes and a public document in a fresh browser — but every signed-out
+      // tab: since the backend stopped forcing a session onto anonymous users,
+      // they hold no `docs_sessionid` at all, and browsers still send their other
+      // cookies (csrf, consent, …) on this header.
+      if (!carriesSessionCookie(cookie)) {
+        return { userid: ANONYMOUS_USERID, origin, endpoint };
+      }
+      try {
+        const userid = await resolveUserid(cookie, origin);
+        return { userid, cookie, origin, endpoint };
+      } catch (err) {
+        // Only a genuine "not signed in" falls back to the anonymous identity.
+        // On backend failure (5xx/network) still refuse to admit the connection —
+        // a signed-in editor authorized under an anon userid would be invisible
+        // to the targeted reset-connections recheck (users: [<uuid>]) for the
+        // connection's whole lifetime — but report it as retryable rather than as
+        // an authentication failure the client should give up on.
+        const status = errStatus(err);
+        if (status !== 401 && status !== 403) {
+          throw apiError(503, 'Authentication backend is unavailable');
+        }
+        // the cookie is kept: it is a session the backend still answers document
+        // questions about, which is how a public document resolves below
+        return { userid: ANONYMOUS_USERID, cookie, origin, endpoint };
+      }
+    },
   ),
-  authorize: timedAuth(
+  /**
+   * What that caller may do on a document. Denial is a value — returning
+   * `null` permissions for a resource, never throwing: an error thrown during a
+   * websocket recheck disconnects with the transient close code 1013 instead of
+   * the revoke code 4401.
+   */
+  getDocumentPermissions: timedAuth(
     'authorize',
-    (_scope, _resourceId, user) => user?.endpoint,
-    (...args: Parameters<typeof auth.authorize>) => auth.authorize(...args),
-  ) as typeof auth.authorize,
-});
+    (_yhub, _docRefs, user) => user?.endpoint,
+    async (_yhub, docRefs, authInfo) =>
+      Promise.all(
+        // `resource` is answered back as given: yhub deep-compares it with
+        // what it asked about. The seed gets only the three fields it keys on.
+        docRefs.map(async (resource) => {
+          const { org, docid, branch } = resource;
+          const docRef = { org, docid, branch };
+          if (authInfo?.admin === true) {
+            // Django's admin token: full access. It still goes through the legacy
+            // seed, on the same terms as a user, but not for `migrate` — that call
+            // replays the whole version history itself, and seeding first would put
+            // the newest version in the room underneath it. Without the seed a
+            // backend read of an unmigrated document would answer with an *empty*
+            // doc, and a create-ydoc against one would write a second lineage next
+            // to the legacy content the first user access is about to seed in.
+            // Access itself is never in question here — the token already granted it.
+            // The same org/branch fence the user path applies below. The admin token
+            // is the only identity that can name an arbitrary org or branch, and the
+            // legacy store is branchless — `{docid}/file` *is* main — so seeding any
+            // other room would write main's content into an orphan room, and the
+            // per-docid verdict cache would then report that docid as done and leave
+            // the real room empty.
+            if (
+              SOFT_MIGRATION &&
+              authInfo.endpoint !== 'migrate' &&
+              org === ORG &&
+              branch === 'main' &&
+              UUID4.test(docid)
+            ) {
+              await seedFromLegacyStore(docRef);
+            }
+            return { resource, permissions: adminDocumentPermissions };
+          }
+          if (org !== ORG || branch !== 'main' || !UUID4.test(docid)) {
+            return { resource, permissions: null };
+          }
+          const { abilities, identified } = await resolveAbilities(
+            yhub,
+            org,
+            docid,
+            authInfo,
+          );
+          if (!abilities.retrieve) {
+            return { resource, permissions: null };
+          }
+          // the backend has already decided the caller may read this document; the
+          // seed only decides what is in it
+          if (SOFT_MIGRATION) {
+            await seedFromLegacyStore(docRef);
+          }
+          // When this caller was given access, which is where the history they may
+          // read starts. `resolveHistoryFrom` decides whether to ask for it at all
+          // and what an unusable answer means — see permissions.ts. An anonymous
+          // caller holds no access row, so they are not asked at all.
+          const accessSince = identified
+            ? await resolveHistoryFrom(abilities, () =>
+                resolveAccess(yhub, org, docid, authInfo),
+              )
+            : null;
+          return {
+            resource,
+            permissions: browserDocumentPermissions(
+              abilities.update === true,
+              accessSince,
+            ),
+          };
+        }),
+      ),
+  ),
+  // Deny all org-level access — closes GET /updated/v1/{org} with 403.
+  getOrgPermissions: timedAuth(
+    'authorize',
+    (_yhub, _orgs, user) => user?.endpoint,
+    (_yhub, orgs) =>
+      Promise.resolve(orgs.map((resource) => ({ resource, permissions: null }))),
+  ),
+  getGlobalPermissions: timedAuth(
+    'authorize',
+    (_yhub, user) => user?.endpoint,
+    (_yhub, _authInfo) => Promise.resolve(publicGlobalPermissions),
+  ),
+// see AUTH_TIMEOUT_MS: yhub's own default is shorter than the legacy
+// seed `getDocumentPermissions` may legitimately wait on
+}, { timeout: AUTH_TIMEOUT_MS });
 
 // `docUpdate` is the worker event for "this compaction found new content": the
 // task returns before it when it has nothing to persist, so the awareness-only
@@ -473,10 +480,10 @@ const yhub: YHub = (await createYHub({
   //
   // apiPrefix mounts every route — built-ins, our custom endpoints, and the
   // websocket (/collaboration/ws/v1/{org}/{docid}) — under /collaboration/.
+  auth,
   server: RUNS_SERVER
     ? {
         port: PORT,
-        auth: timedAuthPlugin,
         api,
         apiPrefix: API_PREFIX,
         // What a browser may reach this server from, applied by yhub to the websocket upgrade
@@ -485,9 +492,6 @@ const yhub: YHub = (await createYHub({
         // on a cross-origin `fetch`; it is also why the list has to be concrete, browsers
         // refusing "*" together with Access-Control-Allow-Credentials.
         cors: { origin: allowedOrigins, credentials: true },
-        // see AUTH_TIMEOUT_MS: yhub's own default is shorter than the legacy
-        // seed `authorize` may legitimately wait on
-        authTimeout: AUTH_TIMEOUT_MS,
       }
     : null,
   worker: RUNS_WORKER
