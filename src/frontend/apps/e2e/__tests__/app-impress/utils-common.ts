@@ -46,6 +46,7 @@ export const CONFIG = {
     ['es-es', 'Español'],
   ],
   LANGUAGE_CODE: 'en-us',
+  PAGE_BREAK_FEATURE_ENABLED: true,
   POSTHOG_CAPTURE_PAGEVIEW: true,
   POSTHOG_HOST: 'https://eu.i.posthog.com',
   POSTHOG_KEY: null,

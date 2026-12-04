@@ -216,6 +216,13 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
+    # Offer the page break block in the editor
+    PAGE_BREAK_FEATURE_ENABLED = values.BooleanValue(
+        default=True,
+        environ_name="PAGE_BREAK_FEATURE_ENABLED",
+        environ_prefix=None,
+    )
+
     DATA_UPLOAD_MAX_MEMORY_SIZE = values.IntegerValue(20 * MB)  # 20 MB
 
     REACTIONS_MAX_PER_COMMENT = values.IntegerValue(

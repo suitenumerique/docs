@@ -19,6 +19,7 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- 🚩(frontend) put the page break slash menu item behind a feature flag #2218
 
 ### Fixed
 
