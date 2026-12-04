@@ -37,6 +37,8 @@ and this project adheres to
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
 - 🐛(frontend) show an error when requesting access to a doc fails #2999
+- 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
+
 
 ## [v6.1.1] - 2026-11-24
 
