@@ -31,8 +31,10 @@ the following command inside your docker container:
   (start, stop, restart of a worker) stay plain text in the same stream: a
   pipeline parsing the logs as JSON must let them through.
   The client IP address is only logged with
-  `DJANGO_STRUCTLOG_IP_LOGGING_ENABLED`: see `IPWARE_META_PROXY_COUNT` behind
-  a proxy.
+  `DJANGO_STRUCTLOG_IP_LOGGING_ENABLED`, as the `ip` field of the request logs
+  (see `IPWARE_META_PROXY_COUNT` behind a proxy). This setting does not cover
+  the uvicorn access log, which always writes the address of the connection:
+  the reverse proxy's behind one, the client's otherwise.
 
 ## [6.1.1] - 2026-11-24
 
