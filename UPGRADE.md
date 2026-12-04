@@ -26,8 +26,10 @@ the following command inside your docker container:
   `LOGGING_LEVEL_REQUEST_STARTED` raises it, e.g. to follow requests that
   never finish. They replace the `request.summary` and `django.request` logs,
   so `LOGGING_LEVEL_REQUEST_SUMMARY` is no longer read.
-  The messages of uvicorn, its access log included, are JSON lines too, with
-  the same `request_id`.
+  The messages of the uvicorn workers, their access log included, are JSON
+  lines too, with the same `request_id`. Those of the uvicorn parent process
+  (start, stop, restart of a worker) stay plain text in the same stream: a
+  pipeline parsing the logs as JSON must let them through.
   The client IP address is only logged with
   `DJANGO_STRUCTLOG_IP_LOGGING_ENABLED`: see `IPWARE_META_PROXY_COUNT` behind
   a proxy.
