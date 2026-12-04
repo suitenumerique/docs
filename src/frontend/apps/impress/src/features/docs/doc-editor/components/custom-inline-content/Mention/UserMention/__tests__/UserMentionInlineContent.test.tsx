@@ -26,6 +26,45 @@ describe('UserMention', () => {
     ).toBeInTheDocument();
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
+
+  it('keeps the avatar and the name on the same line', () => {
+    const { container } = render(<UserMention fullName="Dupont Thomas" />, {
+      wrapper: AppWrapper,
+    });
+
+    expect(
+      container.querySelector('.--docs--user-mention-inline-content'),
+    ).toHaveStyle({ display: 'inline-flex', maxWidth: '100%' });
+    expect(screen.getByText('Dupont Thomas')).toHaveStyle(
+      'white-space: nowrap',
+    );
+  });
+
+  it('uses the font size of the surrounding text', () => {
+    render(
+      <div style={{ fontSize: '14px' }}>
+        <UserMention fullName="Dupont Thomas" />
+      </div>,
+      { wrapper: AppWrapper },
+    );
+
+    expect(screen.getByText('Dupont Thomas')).toHaveStyle('font-size: 14px');
+  });
+
+  it('cuts a long name with CSS only and keeps the full name', () => {
+    const fullName = 'Jean-Baptiste Alexandre de La Fontaine-Dupont';
+    const { container } = render(<UserMention fullName={fullName} />, {
+      wrapper: AppWrapper,
+    });
+
+    expect(screen.getByText(fullName)).toHaveStyle({
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    });
+    expect(
+      container.querySelector('.--docs--user-mention-inline-content'),
+    ).toHaveAttribute('title', fullName);
+  });
 });
 
 describe('UserMentionInlineContent', () => {

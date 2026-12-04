@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
 
+### Fixed
+
+- 🐛(frontend) keep a user mention on one line and truncate long names #3124
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
