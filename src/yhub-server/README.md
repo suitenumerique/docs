@@ -158,17 +158,24 @@ Six of those cells are decisions rather than transcriptions:
   release adds. Under 0.7 this fence was a `purpose != null` check, which
   `create-ydoc` slipped through by declaring no purpose.
 - **`history.from` is the moment the user got access**, not the beginning of the
-  document. It is the backend's `user_access_since` — the earliest access they
-  hold on the document or on one of its ancestors — and it is the same rule the
-  version endpoints have always applied ("only those created after the user got
-  access to the document"). yhub clamps `from` up to it on every
-  `activity`/`changeset` read, so a client asks for whatever range it likes and
-  gets back only its own share: the bound is silent, enforced server-side, and a
-  stale client cannot widen it. Two properties fall out of it and are worth
-  keeping true:
+  document. It is the `history_from` of the backend's `accesses/me/` — the
+  earliest access they hold on the document or on one of its ancestors — and it
+  is the same rule the version endpoints have always applied ("only those
+  created after the user got access to the document"). An access on an ancestor
+  only counts from the moment the document was moved under it
+  (`Document.ancestors_entered_at`): otherwise the readers of a folder would
+  read what a document contained before it was moved into it. Moves made
+  before that field existed were not recorded: a document moved earlier keeps
+  the older rule, and the readers of its new ancestors can still read its
+  history from their own access date, pre-move content included. A backend
+  that serves no `history_from` falls back on `created_at`. yhub clamps `from` up
+  to it on every `activity`/`changeset` read, so a client asks for whatever
+  range it likes and gets back only its own share: the bound is silent,
+  enforced server-side, and a stale client cannot widen it. Two properties fall
+  out of it and are worth keeping true:
   - a **`gc=false` connection stays refused**, because that requires
     `from === 0` exactly and a real access date never is;
-  - the ray is a **stored** bound (`DocumentAccess.created_at`), not a
+  - the ray is a **stored** bound (access and move dates), not a
     wall-clock-relative one, which is what yhub's determinism contract asks for —
     it re-derives identically on every websocket recheck instead of flapping the
     connection.
@@ -341,7 +348,7 @@ it holds go stale differently, so each has its own layer:
   callers share one entry per document (`…:anon`): what they may do is the
   document's link configuration, and nothing about them distinguishes one
   from another.
-- **access** (`accesses/me` → the stored `created_at` bounding history
+- **access** (`accesses/me` → the stored `history_from` bounding history
   reads): keyed per user, in redis like the abilities and retired by the same
   kick. Not frozen: an access removed then granted again comes back with a
   later date, and a stale earlier one would widen the history.

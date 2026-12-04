@@ -1129,3 +1129,26 @@ def test_api_documents_move_resets_nothing_when_refused(
 
     assert response.status_code == 400
     mock_reset_service_connections.assert_not_called()
+
+
+def test_api_documents_move_records_nothing_when_refused():
+    """A move refused for being into a descendant records no ancestor entered."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    document = factories.DocumentFactory(users=[(user, "owner")])
+    child = factories.DocumentFactory(parent=document)
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={
+            "target_document_id": str(child.id),
+            "position": enums.MoveNodePositionChoices.LAST_CHILD,
+        },
+    )
+
+    assert response.status_code == 400
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at is None
