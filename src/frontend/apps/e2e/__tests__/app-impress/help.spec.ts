@@ -250,11 +250,30 @@ test.describe('Help feature', () => {
     }
   });
 
+  test.describe('Version', () => {
+    test('is displayed and opens the repository', async ({ page }) => {
+      const { RELEASE_VERSION } = await getCurrentConfig(page);
+      test.skip(RELEASE_VERSION === 'NA', 'The version is not available');
+
+      await page.getByRole('button', { name: 'Open help menu' }).click();
+      const versionItem = page.getByRole('menuitem', {
+        name: `LaSuite Docs v${RELEASE_VERSION}`,
+      });
+      await expect(versionItem).toBeVisible();
+
+      const [newPage] = await Promise.all([
+        page.context().waitForEvent('page'),
+        versionItem.click(),
+      ]);
+
+      await expect(newPage).toHaveURL('https://github.com/suitenumerique/docs');
+    });
+  });
+
   test.describe('Onboarding modal', () => {
-    test('Help menu not displayed if onboarding is disabled', async ({
-      page,
-    }) => {
+    test('Help menu not displayed if it has no entry', async ({ page }) => {
       await overrideConfig(page, {
+        RELEASE_VERSION: 'NA',
         theme_customization: {
           onboarding: {
             enabled: false,
