@@ -19,11 +19,20 @@ import { useConfig } from '@/core';
 
 import { OnBoarding } from './OnBoarding';
 
+const REPOSITORY_URL = 'https://github.com/suitenumerique/docs';
+const VERSION_TEST_ID = 'help-menu-version';
+
 // HelpMenuStyle is mounted only when isMenuOpen is true so this global
 // `.c__dropdown-menu { overflow: visible; }` rule does not affect other dropdowns.
 const HelpMenuStyle = createGlobalStyle`
   .c__dropdown-menu {
     overflow: visible;
+  }
+
+  .c__dropdown-menu-item[data-testid='${VERSION_TEST_ID}'] {
+    color: var(--c--contextuals--content--semantic--neutral--tertiary);
+    font-size: var(--c--globals--font--sizes--xs);
+    font-weight: 400;
   }
 `;
 
@@ -40,13 +49,18 @@ export const HelpMenu = ({
   const documentationUrl = config?.theme_customization?.help?.documentation_url;
   const supportMailto = config?.theme_customization?.help?.support_mailto;
   const legalLinks = config?.theme_customization?.help?.legal_links;
+  // The backend answers "NA" when it cannot read its own version.
+  const releaseVersion =
+    config?.RELEASE_VERSION && config.RELEASE_VERSION !== 'NA'
+      ? config.RELEASE_VERSION
+      : undefined;
   /**
-   * The onboarding can be disable, so we need to check if it's enabled before displaying the help menu.
-   * TODO: As soon as we get more than one fixed element in the help menu,
-   * we should remove this condition and display the help menu even if the onboarding is disabled
+   * Every entry of the help menu is optional, so the menu is displayed
+   * only when at least one of them is.
    */
   const showHelpMenu =
     onboardingEnabled ||
+    !!releaseVersion ||
     !!documentationUrl ||
     !!supportMailto ||
     !!legalLinks?.personal_data ||
@@ -157,6 +171,21 @@ export const HelpMenu = ({
           },
         ],
       },
+      ...(releaseVersion
+        ? ([
+            { type: 'separator' },
+            {
+              label: t('LaSuite Docs v{{version}}', {
+                description:
+                  'Help menu entry showing the running version of Docs, links to its source code repository',
+                version: releaseVersion,
+              }),
+              testId: VERSION_TEST_ID,
+              opensInNewWindow: true,
+              callback: () => openExternalLink(REPOSITORY_URL),
+            },
+          ] satisfies DropdownMenuItem[])
+        : []),
     ],
     [
       t,
@@ -168,6 +197,7 @@ export const HelpMenu = ({
       openExternalLink,
       legalLinks,
       hasLegalLinks,
+      releaseVersion,
     ],
   );
 
