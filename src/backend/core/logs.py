@@ -83,12 +83,24 @@ def redact_authorization_code(_logger, _method_name, event_dict):
     return event_dict
 
 
+def render_requests(_logger, _method_name, event_dict):
+    """
+    Write a request that a log carries in its extra fields, as Django's
+    security logs do, as its method and path: the redaction then applies to it.
+    """
+    for key, value in event_dict.items():
+        if hasattr(value, "get_full_path") and hasattr(value, "method"):
+            event_dict[key] = f"{value.method} {value.get_full_path()}"
+    return event_dict
+
+
 JSON_FORMATTER = {
     "()": structlog.stdlib.ProcessorFormatter,
     "foreign_pre_chain": [
         structlog.contextvars.merge_contextvars,
         add_asgi_request_id,
         structlog.stdlib.ExtraAdder(),
+        render_requests,
         drop_celery_task_data,
         drop_uvicorn_color_message,
         redact_authorization_code,

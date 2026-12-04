@@ -48,6 +48,28 @@ def test_logging_structlog_event(console_logs):
     ]
 
 
+def test_logging_request_in_extra_fields(console_logs, rf):
+    """
+    A request carried by a log, as by the security logs of Django, should be
+    written as its method and path, without the OIDC authorization code.
+    """
+    request = rf.get("/api/v1.0/callback/?code=secret-code&state=abc")
+
+    logging.getLogger("django.security.SuspiciousOperation").error(
+        "state mismatch", extra={"status_code": 400, "request": request}
+    )
+
+    assert console_logs == [
+        {
+            "event": "state mismatch",
+            "level": "error",
+            "logger": "django.security.SuspiciousOperation",
+            "request": "GET /api/v1.0/callback/?code=[redacted]&state=abc",
+            "status_code": 400,
+        }
+    ]
+
+
 def test_logging_extra_fields(console_logs):
     """The extra fields of a log should be written as text."""
     document_id = uuid4()
