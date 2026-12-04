@@ -27,9 +27,15 @@ export interface DocumentAbilities {
   versions_list?: boolean;
 }
 
-/** The `GET /api/v1.0/documents/{id}/accesses/me/` payload, likewise trimmed. */
+/**
+ * The `GET /api/v1.0/documents/{id}/accesses/me/` payload, likewise trimmed.
+ * `history_from` is `created_at`, or later when the access is held on an
+ * ancestor the document was moved under since; a backend predating it only
+ * serves `created_at`.
+ */
 export interface AccessPayload {
   created_at?: string | null;
+  history_from?: string | null;
 }
 
 /**
@@ -51,9 +57,10 @@ export interface AccessPayload {
  * first write.
  *
  * `historyFrom` is the moment this user gained access to the document, in unix
- * milliseconds — the `created_at` of the earliest access they hold on the
- * document or on one of its ancestors, which the backend serves as
- * `GET /accesses/me/` and `resolveHistoryFrom` below turns into this number. It
+ * milliseconds — the `history_from` the backend serves on `GET /accesses/me/`
+ * and `resolveHistoryFrom` below turns into this number: the earliest access
+ * they hold on the document or on one of its ancestors, an ancestor's counting
+ * only from the moment the document was moved under it. It
  * becomes the start of the history they may read, which is the rule Docs has
  * always had rather than a new one: the version endpoints have always shown
  * "only those created after the user got access to the document". yhub clamps
@@ -68,8 +75,8 @@ export interface AccessPayload {
  * `changeset` answer 403 on their own, so their endpoint entries are withheld
  * together with it rather than granting a route that opens nothing.
  *
- * A bounded ray is not a wall-clock-relative grant: it comes from a stored
- * `created_at`, so it re-derives identically on every websocket recheck, which is
+ * A bounded ray is not a wall-clock-relative grant: it comes from stored dates
+ * (accesses, moves), so it re-derives identically on every websocket recheck, which is
  * what yhub's determinism contract asks for. And it never unlocks a `gc=false`
  * connection, which requires `from === 0` exactly — see the guard in server.ts.
  *
@@ -210,7 +217,13 @@ export const resolveHistoryFrom = async (
     throw err;
   }
 
-  const from = Date.parse(access?.created_at ?? '');
+  // Only a backend predating `history_from` leaves it out: served but unusable
+  // (null, empty, unparsable), it is no history, never the older `created_at`
+  const bound =
+    access && 'history_from' in access
+      ? access.history_from
+      : access?.created_at;
+  const from = Date.parse(bound ?? '');
   return Number.isFinite(from) && from > 0 ? from : null;
 };
 

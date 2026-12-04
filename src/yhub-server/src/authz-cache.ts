@@ -19,7 +19,7 @@
  *              by the backend — where the `reset-connections` endpoint
  *              retires it cluster-wide before the recheck it triggers
  *              re-derives fresh verdicts. Shortest TTL of the three.
- *   access     the `created_at` bounding the history a user may read. A
+ *   access     the `history_from` bounding the history a user may read. A
  *              stored date designed to "re-derive identically on every
  *              recheck" (`permissions.ts`), but not a frozen one: an access
  *              removed then granted again comes back with a later date, and a
@@ -261,7 +261,7 @@ export const cachedAbilities = async (
 
 /**
  * The access lookup for one (identified user, document) pair — the
- * `accesses/me/` payload whose `created_at` bounds the history they may read.
+ * `accesses/me/` payload whose `history_from` bounds the history they may read.
  * Only called for identified users holding `versions_list`; `fetch` resolves
  * the backend's payload on a miss. The payload is cached raw — parsing it into
  * a date stays `resolveHistoryFrom`'s job, so every rule about unusable

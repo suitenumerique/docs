@@ -277,6 +277,32 @@ describe('resolveHistoryFrom', () => {
     expect(from).toBe(Date.parse('2023-11-14T22:13:20Z'));
   });
 
+  it('prefers history_from, bounded by the moves, to created_at', async () => {
+    const from = await resolveHistoryFrom({ versions_list: true }, async () => ({
+      created_at: '2023-11-14T22:13:20Z',
+      history_from: '2024-02-01T00:00:00Z',
+    }));
+    expect(from).toBe(Date.parse('2024-02-01T00:00:00Z'));
+  });
+
+  it('falls back on created_at only for a backend serving no history_from', async () => {
+    const from = await resolveHistoryFrom({ versions_list: true }, async () => ({
+      created_at: '2023-11-14T22:13:20Z',
+    }));
+    expect(from).toBe(Date.parse('2023-11-14T22:13:20Z'));
+  });
+
+  it('never falls back on created_at for an unusable history_from', async () => {
+    for (const history_from of [null, '', 'not a date']) {
+      expect(
+        await resolveHistoryFrom({ versions_list: true }, async () => ({
+          created_at: '2023-11-14T22:13:20Z',
+          history_from,
+        })),
+      ).toBe(null);
+    }
+  });
+
   it('grants no history when the backend refuses the access', async () => {
     for (const status of [401, 403, 404]) {
       expect(
