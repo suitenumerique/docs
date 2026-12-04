@@ -6,8 +6,13 @@
 # variables of nginx stay, and an unset one is empty.
 set -eu
 
-# A `$` of the policy stays literal, see `$csp_dollar` in the template
-FRONTEND_CSP_POLICY=$(printf '%s' "${FRONTEND_CSP_POLICY:-}" | sed 's/\$/${csp_dollar}/g')
+# The policy goes into a quoted nginx string: a line break (a YAML `|` block)
+# would break the header, a `"` or a `\` the configuration, so the whitespace
+# becomes single spaces and both are escaped. A `$` stays literal, see
+# `$csp_dollar` in the template.
+FRONTEND_CSP_POLICY=$(printf '%s' "${FRONTEND_CSP_POLICY:-}" \
+  | tr -s '\r\n\t ' ' ' \
+  | sed -e 's/^ //' -e 's/ $//' -e 's/[\\"]/\\&/g' -e 's/\$/${csp_dollar}/g')
 export FRONTEND_CSP_POLICY
 
 mkdir -p /tmp/impress

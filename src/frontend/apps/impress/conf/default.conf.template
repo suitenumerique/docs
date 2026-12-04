@@ -37,6 +37,12 @@ server {
 
   root /app;
 
+  # The CSP headers come from the environment, not from the files: a `304`
+  # keeps the cached headers, and an empty one is not sent, so after a change of
+  # `FRONTEND_CSP_MODE` the browser would keep applying the previous policy.
+  etag off;
+  if_modified_since off;
+
   # Files under /_next/static/ have a content hash in their name: they never
   # change, so browsers can keep them for good.
   # `add_header` is not inherited when a location defines its own.

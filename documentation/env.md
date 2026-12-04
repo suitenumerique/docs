@@ -261,10 +261,10 @@ container, the conversion service. It no longer serves the collaboration.
 These are the environment variables you can set for the `impress-frontend`
 container, the nginx serving the pages of the application.
 
-| Option              | Description                                                                                                                                                                                                                                                         | default     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| FRONTEND_CSP_MODE   | How the pages send their Content-Security-Policy: `report-only` (`Content-Security-Policy-Report-Only`: the browser only reports the violations, in its console or to the `report-uri` of the policy), `enforce` (`Content-Security-Policy`) or `off` (no header) | report-only |
-| FRONTEND_CSP_POLICY | Content-Security-Policy of the pages, on one line and without double quotes. Empty sends no header: see the base policy below                                                                                                                                       |             |
+| Option              | Description                                                                                                                                                                                                                                                                                         | default     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| FRONTEND_CSP_MODE   | How the pages send their Content-Security-Policy: `report-only` (`Content-Security-Policy-Report-Only`: the browser only reports the violations, in its console or to the `report-uri` of the policy), `enforce` (`Content-Security-Policy`) or `off` (no header); any other value is `report-only` | report-only |
+| FRONTEND_CSP_POLICY | Content-Security-Policy of the pages, its line breaks become spaces. Empty sends no header: see the base policy below                                                                                                                                                                               |             |
 
 The image ships no policy, as it depends on the hosts of each instance. Start
 from this base policy, the application served over `https:` with its API and
@@ -286,7 +286,7 @@ It allows:
 Then add the hosts of your instance:
 
 - the host of `FRONTEND_JS_URL` to `script-src` and the one of
-  `FRONTEND_CSS_URL` to `style-src`;
+  `FRONTEND_CSS_URL` to `style-src`, and to `font-src` if it loads fonts;
 - the hosts the optional integrations you enable load their scripts from, to
   `script-src`;
 - `http:` or `ws:` hosts, such as a backend or a collaboration server not served
