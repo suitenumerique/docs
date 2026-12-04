@@ -601,7 +601,7 @@ class UserReconciliation(BaseModel):
         super().save(*args, **kwargs)
 
     @transaction.atomic
-    def process_reconciliation_request(self):
+    def process_reconciliation_request(self, notify=True):
         """
         Process the reconciliation request as a transaction.
 
@@ -614,6 +614,7 @@ class UserReconciliation(BaseModel):
           to the active user.
         - Activate the active user and deactivate the inactive user.
         - Update the reconciliation entry itself.
+        - Email the active user, unless `notify` is False.
         """
 
         # Prepare the data to perform the reconciliation on
@@ -710,7 +711,8 @@ class UserReconciliation(BaseModel):
 
         # Once committed: a reconciliation processed with others in one transaction,
         # from the admin, may still be rolled back with them
-        transaction.on_commit(self.send_reconciliation_done_email)
+        if notify:
+            transaction.on_commit(self.send_reconciliation_done_email)
 
     def prepare_documentaccess_reconciliation(self):
         """
