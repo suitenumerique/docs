@@ -115,6 +115,44 @@ test.describe('Config', () => {
     ).toBeAttached();
   });
 
+  test('it hides the page break block when PAGE_BREAK_FEATURE_ENABLED is off', async ({
+    page,
+    browserName,
+  }) => {
+    await overrideConfig(page, {
+      PAGE_BREAK_FEATURE_ENABLED: false,
+    });
+
+    await page.goto('/');
+
+    await createDoc(page, 'doc-page-break-off', browserName, 1);
+
+    const { suggestionMenu } = await openSuggestionMenu({ page });
+
+    await expect(
+      suggestionMenu.getByText('Heading 1', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      suggestionMenu.getByText('Page Break', { exact: true }),
+    ).toBeHidden();
+  });
+
+  test('it offers the page break block by default', async ({
+    page,
+    browserName,
+  }) => {
+    await page.goto('/');
+
+    await createDoc(page, 'doc-page-break-on', browserName, 1);
+
+    const { editor } = await openSuggestionMenu({
+      page,
+      suggestion: 'Page Break',
+    });
+
+    await expect(editor.locator('[data-page-break]')).toBeVisible();
+  });
+
   if (process.env.IS_INSTANCE !== 'true') {
     test('it checks the config api is called', async ({ page }) => {
       const responsePromise = page.waitForResponse(
