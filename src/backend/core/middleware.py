@@ -4,6 +4,7 @@ import uuid
 from secrets import compare_digest
 
 from django.conf import settings
+from django.db import DatabaseError
 from django.http import HttpResponse
 from django.utils.deprecation import MiddlewareMixin
 from django.utils.functional import SimpleLazyObject
@@ -112,6 +113,10 @@ class RequestLogMiddleware(RequestMiddleware):
     view without authentication: the AnonymousIdMiddleware then reads it, and
     the public configuration (ConfigView) gets "Vary: Cookie", which keeps it
     out of the shared caches.
+
+    A user that cannot be read is not logged: django-structlog reads it again
+    from its receiver of got_request_exception, where an error would escape
+    the error handling of Django, without any request_failed log.
     """
 
     @staticmethod
@@ -126,7 +131,12 @@ class RequestLogMiddleware(RequestMiddleware):
 
         user = request.user
         if user is not None:
-            user_id = getattr(user, user_id_field, None)
+            try:
+                user_id = getattr(user, user_id_field, None)
+            except DatabaseError:
+                # The database is down: the view meets the same error, and
+                # Django answers it as usual
+                return
             if isinstance(user_id, uuid.UUID):
                 user_id = str(user_id)
             structlog.contextvars.bind_contextvars(user_id=user_id)
