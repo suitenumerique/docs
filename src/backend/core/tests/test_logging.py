@@ -498,6 +498,36 @@ def test_logging_request_id_middleware_generated():
     assert scope["headers"] == [(b"host", b"docs.example.com")]
 
 
+def test_logging_request_id_middleware_empty_header():
+    """An empty request id should be replaced by a generated one, not joined to it."""
+    scope = {"type": "http", "headers": [(b"x-request-id", b""), (b"host", b"docs")]}
+
+    scope_seen, request_id = run_request_id_middleware(scope)
+
+    assert str(UUID(request_id)) == request_id
+    assert scope_seen["headers"] == [
+        (b"host", b"docs"),
+        (b"x-request-id", request_id.encode()),
+    ]
+
+
+def test_logging_request_id_middleware_several_headers():
+    """Of several request ids, the first one should be kept, alone."""
+    scope = {
+        "type": "http",
+        "headers": [
+            (b"x-request-id", b"a"),
+            (b"host", b"docs"),
+            (b"x-request-id", b"b"),
+        ],
+    }
+
+    scope_seen, request_id = run_request_id_middleware(scope)
+
+    assert request_id == "a"
+    assert scope_seen["headers"] == [(b"host", b"docs"), (b"x-request-id", b"a")]
+
+
 def test_logging_request_id_middleware_other_scopes():
     """The lifespan and websocket scopes should be handed over untouched."""
     for scope in ({"type": "lifespan"}, {"type": "websocket", "headers": []}):

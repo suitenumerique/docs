@@ -28,20 +28,24 @@ class RequestIdMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
+            sent_ids = [
+                value for name, value in scope["headers"] if name == b"x-request-id"
+            ]
+            # The first one sent, as uvicorn keeps it, unless empty
             request_id = next(
-                (
-                    value.decode("latin-1")
-                    for name, value in scope["headers"]
-                    if name == b"x-request-id"
-                ),
+                (value.decode("latin-1") for value in sent_ids if value),
                 None,
-            )
-            if not request_id:
-                request_id = str(uuid.uuid4())
+            ) or str(uuid.uuid4())
+            if sent_ids != [request_id.encode("latin-1")]:
+                # Exactly one header: Django would join several with commas
                 scope = {
                     **scope,
                     "headers": [
-                        *scope["headers"],
+                        *(
+                            (name, value)
+                            for name, value in scope["headers"]
+                            if name != b"x-request-id"
+                        ),
                         (b"x-request-id", request_id.encode("latin-1")),
                     ],
                 }
