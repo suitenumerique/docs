@@ -280,14 +280,20 @@ export const DocsEditorStyle = createGlobalStyle`
 
     /**
     * Sub-docs: BlockNote draws the node selection as an ::after overlay
-    * (translucent fill + inset ring), which is unwanted around the list.
+    * (translucent fill + inset ring). The fill is unwanted over the list, the
+    * ring is kept, around the block, to show what the keyboard would delete.
+    * Forced colors drop the box-shadow and paint the transparent outline.
     */
     .bn-block-content[data-content-type='docChildren'].ProseMirror-selectednode
       > *::after,
     .ProseMirror-selectednode
       > .bn-block-content[data-content-type='docChildren']
       > *::after {
-      content: none;
+      inset: -2px -6px;
+      background-color: transparent;
+      box-shadow: inset 0 0 0 2px var(--c--globals--colors--brand-400);
+      outline: 2px solid transparent;
+      outline-offset: -2px;
     }
 
     /**

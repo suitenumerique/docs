@@ -50,4 +50,45 @@ test.describe('Doc Editor - Children block', () => {
     await links.nth(1).click();
     await verifyDocName(page, secondChild);
   });
+
+  test('it is selected and deleted with the keyboard', async ({
+    page,
+    browserName,
+  }) => {
+    const [docTitle] = await createDoc(
+      page,
+      'children-block-keyboard',
+      browserName,
+      1,
+    );
+    await verifyDocName(page, docTitle);
+
+    await openSuggestionMenu({ page, suggestion: 'Sub-docs' });
+
+    const editor = await getEditor({ page });
+    const emptyState = editor.getByText('No sub-docs yet');
+    await expect(emptyState).toBeVisible();
+
+    // The cursor is in the paragraph that follows the block
+    await page.keyboard.press('ArrowUp');
+
+    const selectedBlock = editor
+      .locator('.ProseMirror-selectednode')
+      .filter({ hasText: 'No sub-docs yet' });
+    await expect(selectedBlock).toBeVisible();
+
+    // The selection is drawn as a ring on an ::after overlay
+    const ring = await emptyState.evaluate((element) => {
+      const { content, boxShadow } = getComputedStyle(
+        element.parentElement as HTMLElement,
+        '::after',
+      );
+      return { content, boxShadow };
+    });
+    expect(ring.content).not.toBe('none');
+    expect(ring.boxShadow).not.toBe('none');
+
+    await page.keyboard.press('Backspace');
+    await expect(emptyState).toBeHidden();
+  });
 });
