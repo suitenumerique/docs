@@ -48,6 +48,8 @@ and this project adheres to
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 - 🐛(frontend) resize the page when the keyboard opens on Android #3085
+- 🐛(frontend) keep a user mention on one line and truncate names over 30
+  characters #3124
 
 ## [v6.1.1] - 2026-11-24
 
