@@ -3426,6 +3426,7 @@ class ConfigView(drf.views.APIView):
             "FRONTEND_CSS_URL",
             "FRONTEND_HOMEPAGE_FEATURE_ENABLED",
             "FRONTEND_JS_URL",
+            "FRONTEND_PAGE_BREAK_FEATURE_ENABLED",
             "FRONTEND_REPOSITORY_URL",
             "FRONTEND_SILENT_LOGIN_ENABLED",
             "FRONTEND_THEME",

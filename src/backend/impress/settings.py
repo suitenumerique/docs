@@ -714,6 +714,12 @@ class Base(Configuration):
     FRONTEND_JS_URL = values.Value(
         None, environ_name="FRONTEND_JS_URL", environ_prefix=None
     )
+    # Offer the page break block in the editor
+    FRONTEND_PAGE_BREAK_FEATURE_ENABLED = values.BooleanValue(
+        default=True,
+        environ_name="FRONTEND_PAGE_BREAK_FEATURE_ENABLED",
+        environ_prefix=None,
+    )
     # Source code of the running instance, to change when it runs a fork
     FRONTEND_REPOSITORY_URL = values.Value(
         "https://github.com/suitenumerique/docs",

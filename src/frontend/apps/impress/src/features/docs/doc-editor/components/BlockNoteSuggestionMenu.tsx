@@ -13,6 +13,8 @@ import {
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useConfig } from '@/core/config/api';
+
 import {
   DocsBlockSchema,
   DocsInlineContentSchema,
@@ -47,6 +49,10 @@ export const BlockNoteSuggestionMenu = ({
     DocsStyleSchema
   >();
   const { t } = useTranslation();
+  const { data: conf } = useConfig();
+  // On unless the instance turns it off
+  const isPageBreakEnabled =
+    conf?.FRONTEND_PAGE_BREAK_FEATURE_ENABLED !== false;
   const dictionaryDate = useDictionary();
   const basicBlocksName = dictionaryDate.slash_menu.page_break.group;
   const fileBlocksName = dictionaryDate.slash_menu.file.group;
@@ -64,7 +70,8 @@ export const BlockNoteSuggestionMenu = ({
 
     const combinedMenu = combineByGroup(
       defaultMenu,
-      getPageBreakReactSlashMenuItems(editor),
+      // The block stays in the schema: docs that already have one keep it
+      isPageBreakEnabled ? getPageBreakReactSlashMenuItems(editor) : [],
       getMultiColumnSlashMenuItems?.(editor) || [],
       getPdfReactSlashMenuItems(editor, t, fileBlocksName),
       getCalloutReactSlashMenuItems(editor, t, basicBlocksName),
@@ -94,6 +101,7 @@ export const BlockNoteSuggestionMenu = ({
     fileBlocksName,
     basicBlocksName,
     aiAllowed,
+    isPageBreakEnabled,
     getInterlinkingMenuItems,
   ]);
 

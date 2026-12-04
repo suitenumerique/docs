@@ -20,6 +20,7 @@ and this project adheres to
 - 🔧(compose) use Valkey for the backend development service #3011
 - ⬆️(dependencies) upgrade to Django 6.0 and use its native backend CSP
 - 🔧(compose) run the dev celery worker with 2 processes #3205
+- 🚩(frontend) put the page break slash menu item behind a feature flag #3128
 
 ### Fixed
 
