@@ -107,6 +107,11 @@ class RequestLogMiddleware(RequestMiddleware):
     The request logs of django-structlog, without making a response vary on the
     cookie when its user does not come from the session.
 
+    Installed above the other middlewares, so that the responses they build or
+    change are logged as sent (CORS preflights, redirects). The user is not
+    known yet when the request starts: UserLogMiddleware binds it once the
+    authentication middleware has run.
+
     To log the user id, django-structlog reads the user, then wraps it so that
     reading it later marks the session as read again. It wraps any user, even
     one the session did not give, such as the anonymous user that DRF sets on a
@@ -151,6 +156,19 @@ class RequestLogMiddleware(RequestMiddleware):
                 return user
 
             request.user = SimpleLazyObject(get_user)
+
+
+class UserLogMiddleware(MiddlewareMixin):
+    """
+    Bind the id of the user to the logs of the request as soon as it is known,
+    so that the logs written by the view and the tasks it sends carry it.
+    Installed after the authentication middleware, and after SessionLogMiddleware
+    whose user it reads.
+    """
+
+    def process_request(self, request):
+        """Bind the user id, leaving the session as unread as it was."""
+        RequestLogMiddleware.bind_user_id(request)
 
 
 class SaveRawBodyMiddleware(MiddlewareMixin):

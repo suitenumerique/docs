@@ -374,6 +374,10 @@ class Base(Configuration):
     MIDDLEWARE = [
         "django.middleware.security.SecurityMiddleware",
         "dockerflow.django.middleware.DockerflowMiddleware",
+        # After DockerflowMiddleware, whose heartbeats it does not log, and above
+        # the others, so that the responses they build or change are logged as
+        # sent; UserLogMiddleware binds the user once it is known
+        "core.middleware.RequestLogMiddleware",
         "servestatic.middleware.ServeStaticMiddleware",
         "django.contrib.sessions.middleware.SessionMiddleware",
         "django.middleware.locale.LocaleMiddleware",
@@ -383,16 +387,12 @@ class Base(Configuration):
         "django.middleware.csrf.CsrfViewMiddleware",
         "django.contrib.auth.middleware.AuthenticationMiddleware",
         "core.middleware.SessionLogMiddleware",
+        "core.middleware.UserLogMiddleware",
         "core.middleware.AnonymousIdMiddleware",
         "core.middleware.SaveRawBodyMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
         "csp.middleware.CSPMiddleware",
         "waffle.middleware.WaffleMiddleware",
-        # Last, once request.user is set. The responses built by a middleware
-        # above without calling the view (heartbeats, CORS preflights, HTTPS
-        # redirects) are only in the uvicorn access log, and a redirect added on
-        # the way out (APPEND_SLASH) is logged as the 404 it replaces.
-        "core.middleware.RequestLogMiddleware",
     ]
 
     AUTHENTICATION_BACKENDS = [

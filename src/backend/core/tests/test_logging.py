@@ -118,6 +118,7 @@ def test_logging_request_started(client, console_logs, settings):
         "/api/v1.0/unknown/", HTTP_X_REQUEST_ID="ingress-42", HTTP_USER_AGENT="Firefox"
     )
 
+    # The user is not known yet: authentication runs after
     assert console_logs[0] == {
         "event": "request_started",
         "level": "info",
@@ -125,7 +126,6 @@ def test_logging_request_started(client, console_logs, settings):
         "request": "GET /api/v1.0/unknown/",
         "request_id": "ingress-42",
         "user_agent": "Firefox",
-        "user_id": None,
     }
     assert [line["event"] for line in console_logs] == [
         "request_started",
