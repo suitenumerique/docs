@@ -35,6 +35,10 @@ and this project adheres to
 - 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
 
 
+### Fixed
+
+- 📝(documentation) fix links to moved or missing documentation pages #3079
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added
