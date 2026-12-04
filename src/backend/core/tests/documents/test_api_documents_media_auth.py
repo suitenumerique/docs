@@ -2,6 +2,7 @@
 Test media-auth authorization API endpoint in docs core app.
 """
 
+from datetime import timedelta
 from io import BytesIO
 from unittest.mock import patch
 from urllib.parse import urlparse
@@ -544,6 +545,149 @@ def test_api_documents_media_auth_grant_via_deep_ancestor():
     # A user with no access anywhere in the tree is denied.
     other = factories.UserFactory()
     assert _media_auth_ready(other, key).status_code == 403
+
+
+def _attachment_key(document):
+    """Add one attachment to `document` and return its key."""
+    key = f"{document.id!s}/attachments/{uuid4()!s}.jpg"
+    document.attachments = [*document.attachments, key]
+    document.save()
+    return key
+
+
+@pytest.mark.parametrize("via", VIA)
+@pytest.mark.parametrize(
+    "role", [role for role in models.RoleChoices if role != models.RoleChoices.OWNER]
+)
+def test_api_documents_media_auth_deleted_document_member(role, via, mock_user_teams):
+    """
+    Members of a soft-deleted document who are not owners lose access to its
+    attachments, like they lose access to the document itself.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(link_reach="restricted")
+    if via == USER:
+        factories.UserDocumentAccessFactory(document=document, user=user, role=role)
+    elif via == TEAM:
+        mock_user_teams.return_value = ["lasuite", "unknown"]
+        factories.TeamDocumentAccessFactory(
+            document=document, team="lasuite", role=role
+        )
+    key = _attachment_key(document)
+    assert _media_auth_ready(user, key).status_code == 200
+
+    document.soft_delete()
+
+    response = _media_auth_ready(user, key)
+    assert response.status_code == 403
+    assert "Authorization" not in response
+
+    # Access comes back with the document
+    document.restore()
+    assert _media_auth_ready(user, key).status_code == 200
+
+
+@pytest.mark.parametrize("via", VIA)
+def test_api_documents_media_auth_deleted_document_owner(via, mock_user_teams):
+    """
+    The owner of a soft-deleted document can still read it from the trashbin,
+    and so its attachments, until the trashbin cutoff.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(link_reach="restricted")
+    if via == USER:
+        factories.UserDocumentAccessFactory(document=document, user=user, role="owner")
+    elif via == TEAM:
+        mock_user_teams.return_value = ["lasuite", "unknown"]
+        factories.TeamDocumentAccessFactory(
+            document=document, team="lasuite", role="owner"
+        )
+    key = _attachment_key(document)
+
+    document.soft_delete()
+
+    response = _media_auth_ready(user, key)
+    assert response.status_code == 200
+    assert "AWS4-HMAC-SHA256 Credential=" in response["Authorization"]
+
+
+def test_api_documents_media_auth_deleted_document_owner_past_cutoff(settings):
+    """Past the trashbin cutoff, not even the owner can read the attachments."""
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(
+        link_reach="restricted", users=[(user, "owner")]
+    )
+    key = _attachment_key(document)
+
+    past_cutoff = timezone.now() - timedelta(days=settings.TRASHBIN_CUTOFF_DAYS + 1)
+    with patch("django.utils.timezone.now", return_value=past_cutoff):
+        document.soft_delete()
+
+    assert _media_auth_ready(user, key).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "role, status_code",
+    [
+        (role, 200 if role == models.RoleChoices.OWNER else 403)
+        for role in models.RoleChoices
+    ],
+)
+def test_api_documents_media_auth_deleted_ancestor(role, status_code):
+    """
+    A document under a soft-deleted ancestor is deleted too: only an owner of
+    the tree may still read its attachments.
+    """
+    user = factories.UserFactory()
+    root = factories.DocumentFactory(link_reach="restricted", users=[(user, role)])
+    parent = factories.DocumentFactory(parent=root, link_reach="restricted")
+    child = factories.DocumentFactory(parent=parent, link_reach="restricted")
+    key = _attachment_key(child)
+    assert _media_auth_ready(user, key).status_code == 200
+
+    parent.soft_delete()
+
+    assert _media_auth_ready(user, key).status_code == status_code
+
+
+@pytest.mark.parametrize(
+    "reach, authenticated",
+    [("public", False), ("public", True), ("authenticated", True)],
+)
+def test_api_documents_media_auth_deleted_document_link_reach(reach, authenticated):
+    """
+    The link reach of a soft-deleted document no longer grants access to its
+    attachments.
+    """
+    user = factories.UserFactory() if authenticated else None
+    document = factories.DocumentFactory(link_reach=reach)
+    key = _attachment_key(document)
+    assert _media_auth_ready(user, key).status_code == 200
+
+    document.soft_delete()
+
+    assert _media_auth_ready(user, key).status_code == 403
+
+
+def test_api_documents_media_auth_deleted_document_attachment_shared():
+    """
+    An attachment also held by a document that is not deleted, a duplicate for
+    instance, stays readable through that document.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(
+        link_reach="restricted", users=[(user, "reader")]
+    )
+    key = _attachment_key(document)
+    duplicate = factories.DocumentFactory(
+        link_reach="restricted", users=[(user, "reader")], attachments=[key]
+    )
+
+    document.soft_delete()
+    assert _media_auth_ready(user, key).status_code == 200
+
+    duplicate.soft_delete()
+    assert _media_auth_ready(user, key).status_code == 403
 
 
 # Number of DB queries a single media-auth authorization performs, end to end
