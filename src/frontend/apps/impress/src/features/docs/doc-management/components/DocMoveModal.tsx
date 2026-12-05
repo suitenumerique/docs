@@ -276,7 +276,13 @@ export const DocMoveModal = ({
                   }
                   search={search}
                   filter={searchInTree ? 'current' : 'all'}
-                  filterResults={(docResults) => docResults.id !== doc.id}
+                  filterResults={(docResults) =>
+                    // The id catches the document itself when the cached `doc`
+                    // and the search result disagree on `path`; the prefix
+                    // catches every descendant.
+                    docResults.id !== doc.id &&
+                    !docResults.path.startsWith(doc.path)
+                  }
                   parentDocId={searchInTree ? rootId : undefined}
                   onSelect={handleSelect}
                   onLoadingChange={setLoading}

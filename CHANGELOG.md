@@ -23,6 +23,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) identify posthog users before reading feature flags
+- 🐛(frontend) keep the document's sub-docs out of the move dialog #3097
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads
 - 🐛(frontend) keep the skeleton until a big doc is rendered #2858
