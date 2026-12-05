@@ -200,7 +200,7 @@ class InvitationFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = models.Invitation
 
-    email = factory.Faker("email")
+    email = factory.Sequence(lambda n: f"invitee{n}@invitation.example.com")
     document = factory.SubFactory(DocumentFactory)
     role = factory.fuzzy.FuzzyChoice([role[0] for role in models.RoleChoices.choices])
     issuer = factory.SubFactory(UserFactory)
