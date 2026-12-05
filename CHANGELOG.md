@@ -28,6 +28,8 @@ and this project adheres to
 - 🐛(backend) erase the documents of a deleted user for good #3153
 - 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
 - 🐛(yhub) allow PostgreSQL PG environment settings and Unix sockets #3042
+- 🐛(backend) use unique sequential email in InvitationFactory #3132
+
 
 ## [v6.2.0] - 2026-12-17
 
