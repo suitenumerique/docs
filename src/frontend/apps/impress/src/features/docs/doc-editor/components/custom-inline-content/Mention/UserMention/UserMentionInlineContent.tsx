@@ -67,7 +67,20 @@ export const UserMentionInlineContent = createReactInlineContentSpec<
   },
 );
 
+const MAX_DISPLAYED_NAME_LENGTH = 30;
+
 export const UserMention = ({ fullName }: { fullName: string }) => {
+  const characters = Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
+      fullName,
+    ),
+    ({ segment }) => segment,
+  );
+  const isTruncated = characters.length > MAX_DISPLAYED_NAME_LENGTH;
+  const displayedName = isTruncated
+    ? `${characters.slice(0, MAX_DISPLAYED_NAME_LENGTH).join('').trimEnd()}…`
+    : fullName;
+
   return (
     <Box
       as="span"
@@ -77,8 +90,10 @@ export const UserMention = ({ fullName }: { fullName: string }) => {
       $display="inline"
       $direction="row"
       $cursor="default"
+      title={isTruncated ? fullName : undefined}
       $css={css`
         border-radius: 4px;
+        white-space: nowrap;
         & svg {
           display: inline;
           position: relative;
@@ -93,11 +108,12 @@ export const UserMention = ({ fullName }: { fullName: string }) => {
       <Text
         $weight="500"
         spellCheck="false"
-        $size="md"
         $margin={{ left: '2px' }}
+        aria-hidden={isTruncated ? 'true' : undefined}
       >
-        {fullName}
+        {displayedName}
       </Text>
+      {isTruncated && <span className="sr-only">{fullName}</span>}
     </Box>
   );
 };
