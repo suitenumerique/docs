@@ -6,6 +6,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(backend) use unique sequential email in InvitationFactory #3132
+
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
