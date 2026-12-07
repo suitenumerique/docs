@@ -105,6 +105,21 @@ You can activate it with the `header.icon` configuration: https://github.com/sui
 
 This configuration is optional. If not set, the default icon will be used.
 
+Every image of the theme customization (`header.logo`, `header.icon`, `home.icon-banner`, `footer.*.logo`) accepts a `dark` object, whose properties replace the ones of the image when the dark color scheme is active, so that the image stays readable on a dark background:
+
+```json
+"icon": {
+  "src": "/assets/icon-docs.svg",
+  "width": 40,
+  "height": 40,
+  "style": { "width": "40px", "height": "auto" },
+  "alt": "",
+  "dark": { "src": "/assets/icon-docs-dark.svg" }
+}
+```
+
+Each Docs icon shipped in `/assets/` has a dark twin, named with a `-dark` suffix: `icon-docs-dark.svg`, `icon-docs-dsfr-dark.svg`, `icon-docs-dsfr-v2-dark.svg`, `icon-docs-dsfr-v2-dark.png`, `icon-docs-dsfr-v3-dark.png` and `icon-docs-dsfr-v4-dark.png`.
+
 ----
 
 ## **Footer Configuration** 📝

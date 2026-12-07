@@ -68,9 +68,8 @@ export const DocHeaderInfo = ({ doc }: DocHeaderInfoProps) => {
             $margin="0"
           >
             <Icon
-              $layer="background"
               $theme="neutral"
-              $variation="primary"
+              $variation="tertiary"
               $size="sm"
               icon={<StarIcon aria-hidden="true" width={16} height={16} />}
             />

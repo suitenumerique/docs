@@ -46,7 +46,7 @@ const outerCss = css`
   padding-bottom: ${PRESENTER_FRAME_PADDING_Y}px;
   overflow-y: auto;
   overflow-x: hidden;
-  background: white;
+  background: var(--c--contextuals--background--surface--primary);
   transition: opacity ${PRESENTER_SLIDE_FADE_MS}ms ease;
 `;
 

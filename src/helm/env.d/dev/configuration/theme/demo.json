@@ -13,7 +13,8 @@
         "src": "/assets/icon-docs.svg",
         "width": "54px",
         "alt": "Docs Logo",
-        "withTitle": true
+        "withTitle": true,
+        "dark": { "src": "/assets/icon-docs-dark.svg" }
       },
       "externalLinks": [
         {
@@ -143,7 +144,8 @@
         "height": "auto"
       },
       "alt": "",
-      "withTitle": true
+      "withTitle": true,
+      "dark": { "src": "/assets/icon-docs-dark.svg" }
     }
   },
   "waffle": {
@@ -179,7 +181,8 @@
         "width": "64px",
         "height": "auto"
       },
-      "alt": ""
+      "alt": "",
+      "dark": { "src": "/assets/icon-docs-dark.svg" }
     }
   },
   "favicon": {

@@ -4,6 +4,7 @@ import { CSSProperties, Ref, useEffect, useRef } from 'react';
 import { css } from 'styled-components';
 
 import { Box } from '@/components';
+import { useCunninghamTheme } from '@/cunningham';
 import {
   blockNoteDomAttributes,
   blockNoteSchema,
@@ -69,6 +70,7 @@ export const PresenterSlideContent = ({
   style,
 }: PresenterSlideContentProps) => {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const colorScheme = useCunninghamTheme((state) => state.colorScheme);
   const editor = useCreateBlockNote({
     initialContent:
       // BlockNote rejects an empty initialContent array — fall back to one empty paragraph.
@@ -109,7 +111,7 @@ export const PresenterSlideContent = ({
       <BlockNoteView
         editor={editor}
         editable={false}
-        theme="light"
+        theme={colorScheme}
         formattingToolbar={false}
         slashMenu={false}
         comments={false}

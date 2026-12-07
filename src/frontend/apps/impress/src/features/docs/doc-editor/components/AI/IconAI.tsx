@@ -57,8 +57,8 @@ export const IconAI = ({
   return (
     <Icon
       $css={css`
-        border: 1px solid var(--c--globals--colors--gray-100);
-        color: var(--c--globals--colors--gray-700);
+        border: 1px solid var(--c--contextuals--border--surface--primary);
+        color: var(--c--contextuals--content--semantic--neutral--secondary);
         transition: all 0.1s ease-in;
         box-shadow: 0 1px 4px 0 rgba(0, 0, 0, 0.05);
         ${

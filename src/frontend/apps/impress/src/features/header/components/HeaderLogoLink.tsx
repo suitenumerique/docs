@@ -1,7 +1,6 @@
-import Image from 'next/image';
 import { css } from 'styled-components';
 
-import { Box, StyledLink } from '@/components';
+import { Box, StyledLink, ThemedImage } from '@/components';
 import { Title } from '@/components/Title';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
@@ -41,12 +40,12 @@ export const HeaderLogoLink = ({ headingLevel }: HeaderLogoLinkProps) => {
         $margin={{ top: 'auto' }}
       >
         {icon && (
-          <Image
+          <ThemedImage
             data-testid="header-icon-docs"
             width={0}
             height={0}
             priority
-            {...(({ withTitle: _, ...rest }) => rest)(icon)}
+            {...icon}
           />
         )}
         <Title

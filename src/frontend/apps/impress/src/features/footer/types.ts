@@ -1,6 +1,6 @@
-import Image from 'next/image';
+import type { ThemedImageType } from '@/components/ThemedImage';
 
-type Imagetype = React.ComponentProps<typeof Image>;
+type Imagetype = ThemedImageType;
 
 export interface FooterType {
   default: ContentType;

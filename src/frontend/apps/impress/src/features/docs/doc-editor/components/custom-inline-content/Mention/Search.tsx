@@ -25,7 +25,7 @@ const inputStyle = css`
   background-color: transparent;
   border: none;
   outline: none;
-  color: var(--c--globals--colors--gray-700);
+  color: var(--c--contextuals--content--semantic--neutral--secondary);
   font-size: var(--c--globals--font--sizes--md);
   width: 100%;
   font-family: var(--bn-font-family);

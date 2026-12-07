@@ -1,6 +1,4 @@
-import Image from 'next/image';
-
-import { Box } from '@/components';
+import { Box, ThemedImage } from '@/components';
 import { Title } from '@/components/Title';
 import { Waffle } from '@/components/Waffle';
 import { useConfig } from '@/core';
@@ -41,7 +39,7 @@ export const HomeHeader = () => {
         $justify="center"
       >
         {!isSmallMobile && logo?.src && (
-          <Image
+          <ThemedImage
             priority
             width={0}
             height={0}
@@ -57,7 +55,7 @@ export const HomeHeader = () => {
           $height="fit-content"
         >
           {icon && (
-            <Image
+            <ThemedImage
               data-testid="header-icon-docs"
               width={0}
               height={0}
@@ -66,7 +64,7 @@ export const HomeHeader = () => {
                 height: icon.height,
               }}
               priority
-              {...(({ withTitle: _, ...rest }) => rest)(icon)}
+              {...icon}
             />
           )}
           {icon?.withTitle && <Title />}

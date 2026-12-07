@@ -7,7 +7,8 @@
         "width": 54,
         "height": 63,
         "style": { "width": "54px", "height": "auto" },
-        "withTitle": true
+        "withTitle": true,
+        "dark": { "src": "/assets/icon-docs-dark.svg" }
       },
       "externalLinks": [
         {
@@ -138,7 +139,8 @@
         "width": "64px",
         "height": "auto"
       },
-      "alt": ""
+      "alt": "",
+      "dark": { "src": "/assets/icon-docs-dark.svg" }
     }
   },
   "header": {
@@ -152,7 +154,8 @@
         "height": "auto"
       },
       "alt": "",
-      "withTitle": true
+      "withTitle": true,
+      "dark": { "src": "/assets/icon-docs-dark.svg" }
     }
   },
   "favicon": {

@@ -4,7 +4,7 @@ export const QuickSearchStyle = createGlobalStyle`
   .quick-search-container {
     [cmdk-root] {
       width: 100%;
-      background: #ffffff;
+      background: var(--c--contextuals--background--surface--secondary);
       border-radius: 12px;
       overflow: hidden;
       transition: transform 100ms ease;
@@ -16,7 +16,7 @@ export const QuickSearchStyle = createGlobalStyle`
       border: none;
       width: 100%;
       font-size: 16px;
-      background: white;
+      background: var(--c--contextuals--background--surface--secondary);
       outline: none;
       color: var(--c--contextuals--content--semantic--neutral--primary);
       border-radius: var(--c--globals--spacings--0);
@@ -53,7 +53,7 @@ export const QuickSearchStyle = createGlobalStyle`
       }
 
       &[data-disabled='true'] {
-        color: var(--c--globals--colors--gray-500);
+        color: var(--c--contextuals--content--semantic--neutral--tertiary);
         cursor: not-allowed;
       }
 
@@ -79,8 +79,8 @@ export const QuickSearchStyle = createGlobalStyle`
         padding: var(--c--globals--spacings--st);
         height: 20px;
         border-radius: var(--c--globals--spacings--st);
-        color: white;
-        background: var(--c--globals--colors--gray-500);
+        color: var(--c--contextuals--content--semantic--neutral--on-neutral);
+        background: var(--c--contextuals--background--semantic--neutral--primary);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -91,7 +91,7 @@ export const QuickSearchStyle = createGlobalStyle`
     [cmdk-separator] {
       height: 1px;
       width: 100%;
-      background: var(--c--globals--colors--gray-500);
+      background: var(--c--contextuals--border--semantic--neutral--primary);
       margin: var(--c--globals--spacings--st) 0;
     }
 
@@ -102,7 +102,7 @@ export const QuickSearchStyle = createGlobalStyle`
     [cmdk-group-heading] {
       user-select: none;
       font-size: var(--c--globals--font--sizes--sm);
-      color: var(--c--globals--colors--gray-700);
+      color: var(--c--contextuals--content--semantic--neutral--secondary);
       font-weight: bold;
 
       display: flex;

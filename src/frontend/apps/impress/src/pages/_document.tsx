@@ -6,6 +6,7 @@ import Document, {
   NextScript,
 } from 'next/document';
 
+import { COLOR_SCHEME_SCRIPT_PATH } from '../cunningham/colorScheme';
 import { fallbackLng } from '../i18n/config';
 
 class MyDocument extends Document<{ locale: string }> {
@@ -20,7 +21,10 @@ class MyDocument extends Document<{ locale: string }> {
   render() {
     return (
       <Html lang={this.props.locale}>
-        <Head />
+        <Head>
+          {/* Blocking on purpose: it must run before the first paint */}
+          <script src={COLOR_SCHEME_SCRIPT_PATH} />
+        </Head>
         <body>
           <Main />
           <NextScript />

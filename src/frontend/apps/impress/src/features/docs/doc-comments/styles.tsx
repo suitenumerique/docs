@@ -28,7 +28,7 @@ export const DocsCommentsStyle = createGlobalStyle<{
             border-bottom: 2px solid
               var(--c--contextuals--background--palette--yellow--secondary);
 
-            mix-blend-mode: multiply;
+            mix-blend-mode: var(--docs--highlight-blend-mode, multiply);
 
             transition:
               background-color var(--c--globals--transitions--duration),
@@ -50,7 +50,7 @@ export const DocsCommentsStyle = createGlobalStyle<{
             border-bottom: 2px solid
               var(--c--contextuals--background--palette--blue-1--secondary);
 
-            mix-blend-mode: multiply;
+            mix-blend-mode: var(--docs--highlight-blend-mode, multiply);
 
             transition:
               background-color var(--c--globals--transitions--duration),
@@ -117,7 +117,7 @@ export const DocsCommentsStyle = createGlobalStyle<{
         & .bn-editor {
           padding-left: var(--c--globals--spacings--lg);
           .bn-inline-content {
-            color: var(--c--globals--colors--gray-700);
+            color: var(--c--contextuals--content--semantic--neutral--secondary);
           }
         }
 
@@ -141,8 +141,8 @@ export const DocsCommentsStyle = createGlobalStyle<{
             top: 0.3rem !important;
             background: linear-gradient(
               to left,
-              #fff 90%,
-              rgba(255, 255, 255, 0) 100%
+              var(--c--contextuals--background--surface--primary) 90%,
+              transparent 100%
             );
           }
 
@@ -174,12 +174,16 @@ export const DocsCommentsStyle = createGlobalStyle<{
               padding: var(--c--globals--spacings--0);
 
               &:hover {
-                background-color: var(--c--globals--colors--gray-100);
+                background-color: var(
+                  --c--contextuals--background--semantic--neutral--secondary
+                );
               }
             }
 
             button[role='menuitem'] svg {
-              color: var(--c--globals--colors--gray-600);
+              color: var(
+                --c--contextuals--content--semantic--neutral--secondary
+              );
             }
           }
 
@@ -214,12 +218,12 @@ export const DocsCommentsStyle = createGlobalStyle<{
               }
 
               &:last-child {
-                background: white;
+                background: var(
+                  --c--contextuals--background--surface--primary
+                );
                 border: 1px solid
                   var(--c--contextuals--border--surface--primary);
-                color: var(
-                  --c--contextuals--background--semantic--brand--primary
-                );
+                color: var(--c--contextuals--content--semantic--brand--tertiary);
               }
             }
           }
@@ -278,7 +282,9 @@ export const DocsCommentsStyle = createGlobalStyle<{
             padding: var(--c--globals--spacings--0);
 
             &:disabled {
-              background: var(--c--globals--colors--gray-300);
+              background: var(
+                --c--contextuals--content--semantic--disabled--primary
+              );
             }
 
             & .mantine-Button-label::before {
@@ -370,7 +376,7 @@ export const DocsCommentsStyle = createGlobalStyle<{
               background: linear-gradient(
                 to left,
                 var(--c--contextuals--background--semantic--neutral--tertiary) 90%,
-                rgba(255, 255, 255, 0) 100%
+                transparent 100%
               );
             }
 

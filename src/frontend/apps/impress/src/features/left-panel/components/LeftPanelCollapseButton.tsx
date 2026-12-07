@@ -40,7 +40,7 @@ export const LeftPanelCollapseButton = ({
             <Text
               $size="sm"
               $weight={700}
-              $color="var(--c--globals--colors--gray-1000)"
+              $color="var(--c--contextuals--content--semantic--neutral--primary)"
               $display="unset"
               $ellipsis
             >

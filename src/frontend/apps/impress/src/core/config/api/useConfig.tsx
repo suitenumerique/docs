@@ -1,16 +1,14 @@
 import { LaGaufreV2Props } from '@gouvfr-lasuite/ui-components';
 import { useQuery } from '@tanstack/react-query';
 import type { Resource } from 'i18next';
-import Image from 'next/image';
 import type { LinkHTMLAttributes } from 'react';
 
 import { APIError, errorCauses, fetchAPI } from '@/api';
+import type { ThemedImageType } from '@/components/ThemedImage';
 import type { Theme } from '@/cunningham/';
 import type { FooterType } from '@/features/footer';
 import { HeaderType } from '@/features/left-panel/types';
 import type { PostHogConf } from '@/services/Posthog/PosthogAnalytic';
-
-type Imagetype = React.ComponentProps<typeof Image>;
 
 interface ThemeCustomization {
   favicon?: {
@@ -31,7 +29,7 @@ interface ThemeCustomization {
   };
   home: {
     'with-proconnect'?: boolean;
-    'icon-banner'?: Imagetype;
+    'icon-banner'?: ThemedImageType;
   };
   onboarding?: {
     enabled: true;

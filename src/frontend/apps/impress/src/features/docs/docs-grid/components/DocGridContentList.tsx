@@ -334,7 +334,9 @@ export const DraggableDocGridItem = ({
           isDragTarget
             ? css`
                 & > div {
-                  background-color: var(--c--globals--colors--brand-100);
+                  background-color: var(
+                    --c--contextuals--background--semantic--brand--secondary
+                  );
                   border: 1.5px solid var(--c--globals--colors--brand-500);
                   border-radius: var(--c--globals--spacings--st);
                 }

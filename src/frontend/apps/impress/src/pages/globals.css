@@ -10,6 +10,8 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  background-color: var(--c--contextuals--background--surface--primary);
+  color: var(--c--contextuals--content--semantic--neutral--primary);
 }
 
 /* stylelint-disable-next-line selector-id-pattern */
@@ -43,7 +45,9 @@ main ::-webkit-scrollbar-track,
 
 main ::-webkit-scrollbar-thumb,
 .ReactModalPortal ::-webkit-scrollbar-thumb {
-  background-color: #d6dee1;
+  background-color: var(
+    --c--contextuals--background--semantic--neutral--secondary
+  );
   border-radius: 20px;
   border: 6px solid transparent;
   background-clip: content-box;
@@ -51,7 +55,7 @@ main ::-webkit-scrollbar-thumb,
 
 main ::-webkit-scrollbar-thumb:hover,
 .ReactModalPortal ::-webkit-scrollbar-thumb:hover {
-  background-color: #a8bbbf;
+  background-color: var(--c--contextuals--border--semantic--neutral--secondary);
 }
 
 .btn-unstyled {

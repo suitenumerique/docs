@@ -4,9 +4,9 @@ import {
   whiteLabelGlobals,
 } from '@gouvfr-lasuite/ui-components';
 
-const themeWhiteLabelLight = getUIKitThemesFromGlobals(whiteLabelGlobals, {
+const themesWhiteLabel = getUIKitThemesFromGlobals(whiteLabelGlobals, {
   prefix: 'default',
-  variants: ['light'],
+  variants: ['light', 'dark'],
   overrides: {
     globals: {
       spacing: {
@@ -28,13 +28,18 @@ const themeWhiteLabelLight = getUIKitThemesFromGlobals(whiteLabelGlobals, {
   },
 });
 
+/**
+ * The dark variant of a theme is named `<theme>-dark`, except the one of
+ * `default` which replaces the generic `dark` theme of Cunningham.
+ */
 const themeDefault = {
-  default: themeWhiteLabelLight['default-light'],
+  default: themesWhiteLabel['default-light'],
+  dark: themesWhiteLabel['default-dark'],
 };
 
-const themesDSFRLight = getUIKitThemesFromGlobals(dsfrGlobals, {
+const themesDSFRVariants = getUIKitThemesFromGlobals(dsfrGlobals, {
   prefix: 'dsfr',
-  variants: ['light'],
+  variants: ['light', 'dark'],
   overrides: {
     globals: {
       font: {
@@ -48,7 +53,8 @@ const themesDSFRLight = getUIKitThemesFromGlobals(dsfrGlobals, {
 });
 
 const themesDSFR = {
-  dsfr: themesDSFRLight['dsfr-light'],
+  dsfr: themesDSFRVariants['dsfr-light'],
+  'dsfr-dark': themesDSFRVariants['dsfr-dark'],
 };
 
 const docsTokens = {

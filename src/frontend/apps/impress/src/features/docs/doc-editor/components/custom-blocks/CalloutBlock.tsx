@@ -149,7 +149,9 @@ const CalloutComponent = ({
               isEditable &&
               `
           &:hover {
-            background-color: rgba(0, 0, 0, 0.1);
+            background-color: var(
+              --c--contextuals--background--semantic--overlay--primary-hover
+            );
           }
           `
             }

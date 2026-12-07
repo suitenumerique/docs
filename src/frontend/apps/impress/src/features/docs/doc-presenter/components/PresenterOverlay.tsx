@@ -34,7 +34,7 @@ const overlayCss = css`
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: white;
+  background: var(--c--contextuals--background--surface--primary);
   display: flex;
   flex-direction: column;
 `;
@@ -43,7 +43,7 @@ const slideAreaCss = css`
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: white;
+  background: var(--c--contextuals--background--surface--primary);
 `;
 
 const clampSlideIndex = (index: number, total: number) =>

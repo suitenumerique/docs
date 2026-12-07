@@ -15,7 +15,7 @@ const coverCss = css`
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: white;
+  background: var(--c--contextuals--background--surface--primary);
 `;
 
 const PresenterOverlay = dynamic(
