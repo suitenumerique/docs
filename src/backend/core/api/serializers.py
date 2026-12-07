@@ -7,7 +7,7 @@ from os.path import splitext
 from django.conf import settings
 from django.db import transaction
 from django.utils.functional import lazy
-from django.utils.text import slugify
+from django.utils.text import format_lazy, slugify
 from django.utils.translation import gettext_lazy as _
 
 import emoji
@@ -468,6 +468,9 @@ class ServerCreateDocumentSerializer(serializers.Serializer):
         required=False, choices=lazy(lambda: settings.LANGUAGES, tuple)()
     )
     send_notification_email = serializers.BooleanField(required=False, default=True)
+    notification_template = serializers.ChoiceField(
+        choices=("transcription",), required=False
+    )
     # Invitation
     message = serializers.CharField(required=False)
     subject = serializers.CharField(required=False)
@@ -556,6 +559,23 @@ class ServerCreateDocumentSerializer(serializers.Serializer):
             or _("You have been granted ownership of a new document:"),
             "title": subject,
         }
+        if validated_data.get("notification_template") == "transcription":
+            title = _("Your transcription is available in Docs")
+            subject = validated_data.get("subject") or format_lazy(
+                _('Your transcription "{title}" is available in Docs'),
+                title=" ".join(document.title.splitlines()),
+            )
+            context = {
+                "title": title,
+                "message": validated_data.get("message") or _("Your transcription"),
+                "after_link_message": _(
+                    "is available in Docs. Currently, only you have access to it. "
+                    'Click "Share" to open it to other participants.'
+                ),
+                "follow_up_message": _(
+                    "It was generated automatically: please review it before sharing."
+                ),
+            }
         document.send_email(subject, [email], context, language)
 
     def update(self, instance, validated_data):

@@ -17,6 +17,7 @@ and this project adheres to
 
 ### Changed
 
+- ✨(backend) support a transcription notification email #3131
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one

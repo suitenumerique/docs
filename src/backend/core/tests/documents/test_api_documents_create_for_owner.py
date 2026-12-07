@@ -783,3 +783,37 @@ def test_api_documents_create_for_owner_collaboration_server_unavailable(mock_yh
     assert response.json() == {"content": ["Could not save the document content"]}
     assert Document.objects.exists() is False
     assert len(mail.outbox) == 0
+
+
+def test_api_documents_create_for_owner_transcription_email(
+    settings,
+    mock_convert_md,
+    mock_yhub,  # pylint: disable=unused-argument
+):
+    """The caller can opt into the transcription notification without changing access."""
+    settings.SERVER_TO_SERVER_API_TOKENS = ["DummyToken"]
+    user = factories.UserFactory(language="en-us")
+
+    response = APIClient().post(
+        "/api/v1.0/documents/create-for-owner/",
+        {
+            "title": "Team meeting",
+            "content": "Meeting notes",
+            "sub": str(user.sub),
+            "email": user.email,
+            "notification_template": "transcription",
+        },
+        format="json",
+        HTTP_AUTHORIZATION="Bearer DummyToken",
+    )
+
+    assert response.status_code == 201
+    document = Document.objects.get()
+    assert document.link_reach == "restricted"
+    assert len(mail.outbox) == 1
+    email = mail.outbox[0]
+    assert email.to == [user.email]
+    assert email.subject == 'Your transcription "Team meeting" is available in Docs'
+    assert "Your transcription is available in Docs" in email.body
+    assert "please review it before sharing" in email.body
+    assert f"/docs/{document.id}/" in email.body

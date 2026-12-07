@@ -28,6 +28,8 @@
           <mj-text font-family="Inter, sans-serif">
             {{message|capfirst}}
             <a href="{{link}}">{{link_label}}</a>
+            {% if after_link_message %}{{after_link_message}}{% endif %}
+            {% if follow_up_message %}<p>{{follow_up_message}}</p>{% endif %}
           </mj-text>
           <mj-button
             href="{{link}}"
