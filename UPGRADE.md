@@ -16,6 +16,12 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- Backend Job pods now use the `app.kubernetes.io/component: backend-job`
+  label instead of `backend`, preventing the backend Service from routing
+  traffic to them. If custom NetworkPolicies select
+  `app.kubernetes.io/component: backend`, review whether they should also
+  include `backend-job`.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.
