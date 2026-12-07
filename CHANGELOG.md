@@ -13,6 +13,7 @@ and this project adheres to
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
+- ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3103
 
 ### Changed
 
