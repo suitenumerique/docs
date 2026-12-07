@@ -42,6 +42,16 @@ the following command inside your docker container:
   `/docker-entrypoint.sh`: keep it when you override the entrypoint or the
   command of the container, and keep `/tmp` writable.
 
+- The backend now sends its PostHog events under the user id, as the frontend
+  does, instead of the email. Once deployed, run
+  `python manage.py posthog_alias_emails` (`--dry-run` to count the users
+  first) to merge the PostHog person keyed by the email of each user into the
+  one keyed by their id; run it again if it reports aliases it could not send.
+  PostHog only reports a refused merge as an ingestion warning: check them,
+  and that the `doc_created` events of a user now show on the person holding
+  their `$pageview`. PostHog insights filtering backend events on an email
+  `distinct_id` must filter on the `email` person property instead.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.
