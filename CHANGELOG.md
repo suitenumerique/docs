@@ -39,6 +39,7 @@ and this project adheres to
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
 - 🐛(frontend) show an error when requesting access to a doc fails #2999
+- 🐛(frontend) let columns be resized again by dragging their border #3094
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
 
 

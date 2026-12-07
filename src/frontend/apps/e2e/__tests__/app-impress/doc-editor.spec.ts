@@ -427,6 +427,37 @@ test.describe('Doc Editor', () => {
     await expect(columns).toHaveCount(2);
   });
 
+  test('it resizes columns by dragging their border', async ({
+    page,
+    browserName,
+  }) => {
+    await createDoc(page, 'doc-columns-resize', browserName, 1);
+
+    const { editor, suggestionMenu } = await openSuggestionMenu({ page });
+    await suggestionMenu.getByText('Two Columns', { exact: true }).click();
+    const columns = editor.locator('[data-node-type="column"]');
+    await expect(columns).toHaveCount(2);
+
+    const widthGap = async () => {
+      const left = await columns.first().boundingBox();
+      const right = await columns.last().boundingBox();
+      return (left?.width ?? 0) - (right?.width ?? 0);
+    };
+    const initialGap = await widthGap();
+
+    // Grab the border between the two columns and drag it to the right
+    const leftColumn = await columns.first().boundingBox();
+    expect(leftColumn).not.toBeNull();
+    const borderX = leftColumn!.x + leftColumn!.width - 2;
+    const borderY = leftColumn!.y + leftColumn!.height / 2;
+    await page.mouse.move(borderX, borderY);
+    await page.mouse.down();
+    await page.mouse.move(borderX + 150, borderY, { steps: 10 });
+    await page.mouse.up();
+
+    await expect.poll(widthGap).toBeGreaterThan(initialGap + 100);
+  });
+
   test('it checks if callout custom block', async ({ page, browserName }) => {
     await createDoc(page, 'doc-toolbar', browserName, 1);
 
