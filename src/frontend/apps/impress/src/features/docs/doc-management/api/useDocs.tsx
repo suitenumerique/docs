@@ -16,6 +16,7 @@ export type DocsParams = {
   ordering?: DocsOrdering;
   is_creator_me?: boolean;
   is_favorite?: boolean;
+  accessed_by_link?: boolean;
 };
 
 export const constructParams = (params: DocsParams): URLSearchParams => {
@@ -32,6 +33,10 @@ export const constructParams = (params: DocsParams): URLSearchParams => {
   }
   if (params.is_favorite !== undefined) {
     searchParams.set('is_favorite', params.is_favorite.toString());
+  }
+
+  if (params.accessed_by_link !== undefined) {
+    searchParams.set('accessed_by_link', params.accessed_by_link.toString());
   }
 
   return searchParams;

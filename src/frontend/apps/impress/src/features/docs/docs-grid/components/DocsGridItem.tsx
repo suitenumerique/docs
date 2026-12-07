@@ -9,6 +9,7 @@ import { Box, Icon, StyledLink, Text } from '@/components';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
 import { Doc, LinkReach, SimpleDocItem, useTrans } from '@/docs/doc-management';
+import { DocCollaboratorsIndicator } from '@/docs/doc-management/components/DocCollaboratorsIndicator';
 import { useLeftPanelStore } from '@/features/left-panel';
 import { useDate } from '@/hooks';
 import GlobeLockIcon from '@/icons/globe-lock.svg';
@@ -17,7 +18,6 @@ import StarIcon from '@/icons/star-filled.svg';
 import { useResponsiveStore } from '@/stores';
 
 import { DocsGridActions } from './DocsGridActions';
-import { DocsGridItemSharedButton } from './DocsGridItemSharedButton';
 
 type DocsGridItemProps = BoxType & {
   doc: Doc;
@@ -150,9 +150,6 @@ export const DocsGridItem = ({
           $gap="sm"
           onKeyDown={(e) => e.stopPropagation()}
         >
-          {!isSmallMobile && (
-            <DocsGridItemSharedButton doc={doc} disabled={isInTrashbin} />
-          )}
           <DocsGridActions doc={doc} isInTrashbin={isInTrashbin} />
         </Box>
       </Box>
@@ -207,6 +204,9 @@ export const DocsGridItemTitle = ({
               })}
             </span>
           </>
+        )}
+        {!isShared && (
+          <DocCollaboratorsIndicator count={doc.nb_accesses_direct} />
         )}
         {isShared && !withTooltip && <IconPublic isPublic={isPublic} />}
         {isShared && withTooltip && (

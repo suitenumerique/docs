@@ -11,6 +11,7 @@ import {
   getDocRole,
   useTrans,
 } from '@/docs/doc-management';
+import { DocCollaboratorsIndicator } from '@/docs/doc-management/components/DocCollaboratorsIndicator';
 import { useDate } from '@/hooks';
 import PublicSVG from '@/icons/public.svg';
 import StarIcon from '@/icons/star-filled.svg';
@@ -152,4 +153,6 @@ const VisibilityDoc = ({ doc }: { doc: Doc }) => {
       </>
     );
   }
+
+  return <DocCollaboratorsIndicator count={doc.nb_accesses_direct} />;
 };

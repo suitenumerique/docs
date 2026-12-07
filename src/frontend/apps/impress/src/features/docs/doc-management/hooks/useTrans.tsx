@@ -28,6 +28,10 @@ export const useTrans = () => {
     [DocDefaultFilter.SHARED_WITH_ME]: t('Shared with me', {
       description: 'Name of the filter listing docs shared with the user',
     }),
+    [DocDefaultFilter.PUBLIC]: t('Public', {
+      description:
+        'Name of the filter listing documents visited through a link',
+    }),
     [DocDefaultFilter.STARRED]: t('Starred', {
       description: "Name of the filter listing the user's favorite docs",
     }),

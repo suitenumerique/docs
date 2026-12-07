@@ -363,3 +363,30 @@ def test_api_documents_list_filter_title(query, nb_results):
     # Ensure all results contain the query in their title
     for result in results:
         assert query.lower().strip() in result["title"].lower()
+
+
+def test_api_documents_list_filter_accessed_by_link():
+    """Public lists previously visited documents available through a link only."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    via_public_link = factories.DocumentFactory(link_reach="public", link_traces=[user])
+    via_connected_link = factories.DocumentFactory(
+        link_reach="authenticated", link_traces=[user]
+    )
+    factories.DocumentFactory(link_reach="public")
+    factories.DocumentFactory(link_reach="restricted", link_traces=[user])
+    factories.DocumentFactory(link_reach="public", link_traces=[user], users=[user])
+    shared_parent = factories.DocumentFactory(users=[user])
+    factories.DocumentFactory(
+        parent=shared_parent, link_reach="public", link_traces=[user]
+    )
+
+    response = client.get("/api/v1.0/documents/", {"accessed_by_link": "true"})
+
+    assert response.status_code == 200
+    assert {item["id"] for item in response.json()["results"]} == {
+        str(via_public_link.id),
+        str(via_connected_link.id),
+    }

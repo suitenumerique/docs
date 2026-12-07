@@ -34,10 +34,11 @@ export const useDocsGridQuery = (
     {
       page: 1,
       ordering,
-      ...(target &&
-        target !== DocDefaultFilter.ALL_DOCS && {
-          is_creator_me: target === DocDefaultFilter.MY_DOCS,
-        }),
+      ...(target === DocDefaultFilter.PUBLIC
+        ? { accessed_by_link: true }
+        : target !== DocDefaultFilter.ALL_DOCS && {
+            is_creator_me: target === DocDefaultFilter.MY_DOCS,
+          }),
     },
     {
       enabled:
