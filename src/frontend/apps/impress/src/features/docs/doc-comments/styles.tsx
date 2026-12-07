@@ -33,12 +33,17 @@ export const DocsCommentsStyle = createGlobalStyle<{
             transition:
               background-color var(--c--globals--transitions--duration),
               border-bottom-color var(--c--globals--transitions--duration);
+          }
 
-            &:has(.bn-thread-mark-selected) {
-              background-color: var(
-                --c--contextuals--background--palette--yellow--tertiary
-              );
-            }
+          // Inline selection decorations can sit outside a comment mark.
+          .bn-thread-mark:not([data-orphan='true']).bn-thread-mark-selected,
+          .bn-thread-mark-selected .bn-thread-mark:not([data-orphan='true']),
+          .bn-thread-mark:not([data-orphan='true']):has(
+              .bn-thread-mark-selected
+            ) {
+            background-color: var(
+              --c--contextuals--background--palette--yellow--tertiary
+            );
           }
 
           .bn-thread-mark[data-orphan='true']:has(> .bn-thread-mark-selected) {
