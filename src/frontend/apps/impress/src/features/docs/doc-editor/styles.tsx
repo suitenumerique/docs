@@ -302,6 +302,15 @@ export const DocsEditorStyle = createGlobalStyle`
     .bn-block-content[data-content-type='checkListItem'] > div > input {
       accent-color: var(--c--contextuals--content--semantic--brand--secondary);
     }
+    /**
+    * Keep the non-editable checkbox wrapper out of the vertical caret
+    * navigation, otherwise ArrowUp from the start of an item skips the item
+    * above. Remove once BlockNote ships this fix:
+    * https://github.com/TypeCellOS/BlockNote/pull/3223
+    */
+    .bn-block-content[data-content-type='checkListItem'] > div:has(> input) {
+      user-select: none;
+    }
 
     /**
       * Headings
