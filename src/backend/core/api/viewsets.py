@@ -1040,15 +1040,88 @@ class DocumentViewSet(
 
         return drf_response.Response(status=status.HTTP_204_NO_CONTENT)
 
+    @staticmethod
+    def _check_move_permissions(user, document, new_parent, new_parent_role):
+        """
+        Check what a move takes away from others and gives to the user, beyond the
+        privileged role required on the document and on its new parent (`None` when
+        it becomes a root). Return whether the document changes scope.
+        """
+        steplen = models.Document.steplen
+
+        # A root carries its own scope, and a document leaving its tree or promoted
+        # to root changes scope: it must lose its accesses and those of its
+        # descendants, everyone who had access through the tree loses it. Only an
+        # owner of the root can take it away from all of them.
+        scope_changes = (
+            document.is_root()
+            or new_parent is None
+            or new_parent.path[:steplen] != document.path[:steplen]
+        )
+        if scope_changes:
+            if document.get_root_role(user) != models.RoleChoices.OWNER:
+                raise drf.exceptions.PermissionDenied(
+                    _("Only an owner can move a document out of its tree.")
+                )
+        else:
+            # The document leaves the branch below the deepest ancestor shared by
+            # its old and new parents: everyone with access on that branch loses
+            # it, so the user must be able to manage the top of the branch.
+            old_parent_path = document.path[:-steplen]
+            shared_length = 0
+            while (
+                shared_length < len(old_parent_path)
+                and old_parent_path[shared_length : shared_length + steplen]
+                == new_parent.path[shared_length : shared_length + steplen]
+            ):
+                shared_length += steplen
+            branch_top_path = document.path[: shared_length + steplen]
+            if (
+                branch_top_path != document.path
+                and models.Document.objects.annotate_user_roles(user)
+                .only("path")
+                .get(path=branch_top_path)
+                .get_role(user)
+                not in models.PRIVILEGED_ROLES
+            ):
+                raise drf.exceptions.PermissionDenied(
+                    _(
+                        "You do not have permission to move this document "
+                        "out of its branch."
+                    )
+                )
+
+        # The owner role is only granted by an owner: an administrator must not
+        # get it by moving a document under a document they own
+        if (
+            new_parent_role == models.RoleChoices.OWNER
+            and document.get_role(user) != models.RoleChoices.OWNER
+        ):
+            raise drf.exceptions.PermissionDenied(
+                _("Only an owner can move a document under a document they own.")
+            )
+
+        return scope_changes
+
     @drf.decorators.action(detail=True, methods=["post"])
     @transaction.atomic
     def move(self, request, *args, **kwargs):
         """
-        Move a document to another location within the document tree.
+        Move a document to another location in the document tree.
 
-        The user must be an administrator or owner of both the document being moved
-        and the target parent document, and an owner of the document being moved when
-        it leaves its tree (to another tree or as a new root).
+        The user must be an administrator or owner of the document and of its new
+        parent. Within its tree, they must also be an administrator or owner of the
+        top of the branch the document leaves (the child, on the document's side, of
+        the deepest ancestor shared by its old and new parents), and the move must not
+        make them an owner of the document through its new parent: a move never gives
+        more than the user could grant, nor takes a document away from people whose
+        access the user could not remove.
+
+        Moving a root, or moving a document out of its tree (into another tree or as
+        a new root), requires the owner role on the root of its tree. The direct
+        accesses and invitations of the document and of all its descendants are then
+        deleted: it inherits those of its new tree. A document promoted to root gets
+        the owners of its former root.
         """
         user = request.user
         document = self.get_object()  # including permission checks
@@ -1056,89 +1129,90 @@ class DocumentViewSet(
         # Validate the input payload
         serializer = serializers.MoveDocumentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        validated_data = serializer.validated_data
-
-        target_document_id = validated_data["target_document_id"]
+        target_document_id = serializer.validated_data["target_document_id"]
+        documents = models.Document.objects.annotate_user_roles(user)
         try:
-            target_document = models.Document.objects.get(
+            target_document = documents.get(
                 id=target_document_id, ancestors_deleted_at__isnull=True
             )
         except models.Document.DoesNotExist:
             return drf.response.Response(
-                {"target_document_id": "Target parent document does not exist."},
+                {"target_document_id": _("Target parent document does not exist.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        position = validated_data["position"]
-        message = None
-        owner_accesses = []
-        if position in [
+        position = serializer.validated_data["position"]
+        as_child = position in [
             enums.MoveNodePositionChoices.FIRST_CHILD,
             enums.MoveNodePositionChoices.LAST_CHILD,
-        ]:
-            if not target_document.get_abilities(user).get("move"):
-                message = (
-                    "You do not have permission to move documents "
-                    "as a child to this target document."
-                )
+        ]
+        new_parent = None
+        owner_accesses = []
+        if as_child:
+            new_parent = target_document
         elif target_document.is_root():
             owner_accesses = list(
                 document.get_root().accesses.filter(role=models.RoleChoices.OWNER)
             )
-        elif not target_document.get_parent().get_abilities(user).get("move"):
-            message = (
-                "You do not have permission to move documents "
-                "as a sibling of this target document."
+        else:
+            new_parent = documents.get(
+                path=target_document.path[: -models.Document.steplen]
             )
 
-        if message:
+        new_parent_role = new_parent.get_role(user) if new_parent else None
+        if new_parent and new_parent_role not in models.PRIVILEGED_ROLES:
             return drf.response.Response(
-                {"target_document_id": message},
+                {
+                    "target_document_id": _(
+                        "You do not have permission to move documents "
+                        "as a child to this target document."
+                    )
+                    if as_child
+                    else _(
+                        "You do not have permission to move documents "
+                        "as a sibling of this target document."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # A move changes the document's permission scope in any of these cases:
-        #   - it is currently a root (it carries its own scope),
-        #   - it is moving into a different tree (different current root than target's),
-        #   - it is being promoted to root as a sibling of its own current root.
-        # In all these cases, direct accesses and pending invitations must be wiped so
-        # the document inherits the new scope. Deletions and the move share the same
-        # atomic transaction, so a failure rolls everything back.
-        becomes_sibling_root = (
-            position
-            not in [
-                enums.MoveNodePositionChoices.FIRST_CHILD,
-                enums.MoveNodePositionChoices.LAST_CHILD,
-            ]
-            and target_document.is_root()
-        )
-        leaves_tree = (
-            not becomes_sibling_root
-            and document.get_root() != target_document.get_root()
-        )
-        scope_changes = document.is_root() or becomes_sibling_root or leaves_tree
-
-        # Wiping the accesses takes the document away from everyone who has access to
-        # it through its current tree: into another tree, an administrator would be
-        # left as its only owner, and a promotion to root drops everyone but the
-        # owners of the root, owners of intermediate documents included.
-        # Same rule as the `move_to_another_tree` ability, without its queries.
-        if scope_changes and document.get_role(user) != models.RoleChoices.OWNER:
-            raise drf.exceptions.PermissionDenied(
-                "Only an owner can move a document out of its tree."
+        # Checked before anything is deleted: a response does not roll back
+        if new_parent and new_parent.path.startswith(document.path):
+            return drf.response.Response(
+                {
+                    "target_document_id": _(
+                        "Cannot move a document to its own descendant."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
+
+        scope_changes = self._check_move_permissions(
+            user, document, new_parent, new_parent_role
+        )
+
+        if scope_changes:
+            # Deleted before the move, while the subtree is still under its path.
+            # Deletions and the move share the same atomic transaction, so a failure
+            # rolls everything back.
+            subtree = models.Document.objects.filter(path__startswith=document.path)
+            models.DocumentAccess.objects.filter(document__in=subtree).delete()
+            models.Invitation.objects.filter(document__in=subtree).delete()
 
         try:
             document.move(target_document, pos=position)
-        except InvalidMoveToDescendant:
-            return drf.response.Response(
-                {"target_document_id": "Cannot move a document to its own descendant."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        except InvalidMoveToDescendant as exc:
+            # Refused above: never reached with deletions to roll back
+            raise drf.exceptions.ValidationError(
+                {
+                    "target_document_id": _(
+                        "Cannot move a document to its own descendant."
+                    )
+                }
+            ) from exc
 
-        if scope_changes:
-            document.accesses.all().delete()
-            document.invitations.all().delete()
+        # treebeard does not update the moved node in memory
+        document.refresh_from_db(fields=["path", "depth"])
 
         # Make sure we have at least one owner
         if (
@@ -1548,8 +1622,9 @@ class DocumentViewSet(
         in the payload.
 
         Optionally replicates sub-documents if `with_descendants` is set to
-        true in the payload. The `with_accesses` option is then applied to
-        every replicated document.
+        true in the payload. The `with_accesses` option then copies the link
+        definition of every replicated document, but the accesses of the top
+        one only, when its duplicate is a root: only roots get accesses.
         """
         with_accesses = serializer.validated_data.get("with_accesses", False)
         with_descendants = (
@@ -1591,14 +1666,8 @@ class DocumentViewSet(
                 creator=user,
                 **link_kwargs,
             )
-
-            # Handle access duplication for this child
-            if with_accesses and is_owner_or_admin:
-                models.DocumentAccess.objects.bulk_create(
-                    self._get_duplicate_accesses(
-                        document_to_duplicate, duplicated_document, user
-                    )
-                )
+            # No access is copied onto a sub-document: inside a tree, access
+            # comes from the ancestors or the link reach
 
         elif (
             not document_to_duplicate.is_root()
@@ -2807,7 +2876,9 @@ class DocumentAccessViewSet(
     POST /api/v1.0/documents/<resource_id>/accesses/ with expected data:
         - user: str
         - role: str [administrator|editor|reader]
-        Return newly created document access
+        Return newly created document access. Only a root document gets new
+        accesses: inside a tree, access comes from the ancestors or the link reach,
+        and an access left on a sub-document can only be lowered or deleted.
 
     PUT /api/v1.0/documents/<resource_id>/accesses/<document_access_id>/ with expected data:
         - role: str [owner|admin|editor|reader]
@@ -3050,7 +3121,8 @@ class InvitationViewset(
     POST /api/v1.0/documents/<document_id>/invitations/ with expected data:
         - email: str
         - role: str [administrator|editor|reader]
-        Return newly created invitation (issuer and document are automatically set)
+        Return newly created invitation (issuer and document are automatically set).
+        Only a root document gets new invitations, as for accesses.
 
     PATCH /api/v1.0/documents/<document_id>/invitations/:<invitation_id>/ with expected data:
         - role: str [owner|admin|editor|reader]

@@ -42,6 +42,12 @@ and this project adheres to
 - 🐛(frontend) move the caret to the checklist item above on ArrowUp #2955
 - 🐛(frontend) let columns be resized again by dragging their border #3094
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
+- 🔒️(backend) give accesses and invitations on a root document only
+- 🔒️(backend) stop copying the accesses of sub-docs on duplication
+- 🔒️(backend) check what a document move gives the mover and takes from others
+- 🐛(frontend) offer to share a doc only where the backend accepts it
+- 🌐(backend) translate the reasons a document move is refused
+- 🐛(frontend) apply the move rules to the tree and show why a move fails
 
 
 ## [v6.1.1] - 2026-11-24

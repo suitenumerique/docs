@@ -43,7 +43,7 @@ export const DocShareAddMemberList = ({
   const [isLoading, setIsLoading] = useState(false);
   const { spacingsTokens } = useCunninghamTheme();
   const [invitationRole, setInvitationRole] = useState<Role>(Role.EDITOR);
-  const canShare = doc.abilities.accesses_manage;
+  const canShare = doc.abilities.accesses_create;
   const { mutateAsync: createInvitation } = useCreateDocInvitation();
   const { mutateAsync: createDocAccess } = useCreateDocAccess();
 

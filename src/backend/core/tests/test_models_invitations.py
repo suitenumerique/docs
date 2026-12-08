@@ -307,7 +307,10 @@ def test_models_document_invitations_get_abilities_owner_invitation(
 def test_models_document_invitations_get_abilities_ancestors(
     ancestor_role, direct_role, expected, invitation_role
 ):
-    """The role of the user on the ancestors of the document counts."""
+    """
+    The role of the user on the ancestors of the document counts. The invitation
+    is on a sub-document: its role can only be lowered.
+    """
     user = factories.UserFactory()
     root = factories.DocumentFactory()
     parent = factories.DocumentFactory(parent=root)
@@ -332,7 +335,8 @@ def test_models_document_invitations_get_abilities_ancestors(
         set_role_to = [
             r
             for r in models.RoleChoices.values
-            if expected == "owner" or r != models.RoleChoices.OWNER
+            if models.RoleChoices.get_priority(r)
+            <= models.RoleChoices.get_priority(invitation_role)
         ]
     assert abilities == {
         "destroy": can_manage,

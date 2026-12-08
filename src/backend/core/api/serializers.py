@@ -772,6 +772,17 @@ class InvitationSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = getattr(request, "user", None)
 
+        # Only roots get new invitations: one left on a sub-document is never raised
+        if (
+            self.instance
+            and self.instance.document.depth > 1
+            and models.RoleChoices.get_priority(role)
+            > models.RoleChoices.get_priority(self.instance.role)
+        ):
+            raise serializers.ValidationError(
+                "The role of an invitation to a sub-document can only be lowered."
+            )
+
         # Only owners, of the document or of an ancestor, may invite owners
         if role == models.RoleChoices.OWNER:
             document = (
