@@ -305,6 +305,26 @@ def test_clean_document_s3_errors_do_not_stop_command(settings):
         call_command("clean_document", str(doc.id), "--force")
 
 
+def test_clean_document_enables_interop_versions_listing(settings):
+    """
+    The purge lists object versions, so the command must register the GCS
+    interop header on the storage bucket's client, or the purge cannot read
+    the versions of a bucket hosted on Google Cloud Storage.
+    """
+    settings.DEBUG = True
+
+    doc = factories.DocumentFactory()
+
+    with mock.patch(
+        "core.management.commands.clean_document.default_storage"
+    ) as mock_storage:
+        call_command("clean_document", str(doc.id), "--force")
+
+    register = mock_storage.bucket.meta.client.meta.events.register
+    event_name = register.call_args.args[0]
+    assert event_name == "before-call.s3.ListObjectVersions"
+
+
 def test_clean_document_with_options(settings):
     """Run the command using optional argument link_reach and link_role."""
 

@@ -201,6 +201,15 @@ class Base(Configuration):
         environ_name="AWS_S3_SIGNATURE_VERSION",
         environ_prefix=None,
     )
+    # How the bucket is addressed in the url ("auto", "path" or "virtual").
+    # Providers whose endpoint is not AWS, like Google Cloud Storage, want the
+    # bucket in the path: see "Running on Google Cloud Storage" in
+    # documentation/s3.md.
+    AWS_S3_ADDRESSING_STYLE = values.Value(
+        None,
+        environ_name="AWS_S3_ADDRESSING_STYLE",
+        environ_prefix=None,
+    )
 
     # Document images
     DOCUMENT_IMAGE_MAX_SIZE = values.IntegerValue(

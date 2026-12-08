@@ -248,6 +248,30 @@ interface LegacyVersion {
 // Every version of the legacy object, oldest first. Delete markers are skipped
 // (they record a deletion and carry no body), and so are keys that merely share
 // the prefix — S3 has no exact-key version listing.
+
+// Google Cloud Storage's S3-interoperability XML API answers a `?versions`
+// listing with its own legacy tag set, which the SDK cannot parse, unless the
+// request opts into the AWS-compatible one with this header. It is added at
+// the `build` step, before the `finalizeRequest` signing middleware, so it
+// travels inside the SigV4 signature; every other provider ignores it.
+const GCS_INTEROP_LIST_OBJECTS_FORMAT_HEADER =
+  'x-goog-interop-list-objects-format';
+const withGcsInteropListing = (
+  command: ListObjectVersionsCommand,
+): ListObjectVersionsCommand => {
+  command.middlewareStack.add(
+    (next) => async (args) => {
+      // the SDK types leave `request` opaque on the stack; at the `build`
+      // step it is the serialized http request, headers included
+      const request = args.request as { headers: Record<string, string> };
+      request.headers[GCS_INTEROP_LIST_OBJECTS_FORMAT_HEADER] = 'enabled';
+      return next(args);
+    },
+    { step: 'build', name: 'gcsInteropListObjectsFormat' },
+  );
+  return command;
+};
+
 const listLegacyVersions = async (
   docid: string,
 ): Promise<{ versions: LegacyVersion[]; dropped: number }> => {
@@ -261,12 +285,14 @@ const listLegacyVersions = async (
     let truncated = true;
     while (truncated) {
       const page = await requireS3().send(
-        new ListObjectVersionsCommand({
-          Bucket: LEGACY_S3_BUCKET_NAME,
-          Prefix: key,
-          KeyMarker: keyMarker,
-          VersionIdMarker: versionIdMarker,
-        }),
+        withGcsInteropListing(
+          new ListObjectVersionsCommand({
+            Bucket: LEGACY_S3_BUCKET_NAME,
+            Prefix: key,
+            KeyMarker: keyMarker,
+            VersionIdMarker: versionIdMarker,
+          }),
+        ),
         { abortSignal },
       );
       // delete markers record a deletion and carry no body; they come in a

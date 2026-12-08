@@ -517,6 +517,10 @@ the process it belongs to.
 
 A few things worth knowing before turning it on:
 
+- **any S3-compatible provider works, Google Cloud Storage included**: point
+  `YHUB_S3_ENDPOINT_URL` at `https://storage.googleapis.com` with HMAC keys and
+  set `YHUB_S3_REGION_NAME=auto` (the minio client yhub embeds addresses buckets
+  path-style, which is what GCS expects there),
 - **the settings are what must not be dropped, not the toggle.** A row pointing
   at an object is unreadable without the plugin, and yhub reports such a version
   as having no content rather than as an error — so removing the `YHUB_S3_*`
@@ -990,6 +994,9 @@ Operational notes:
   would fail closed instead of starting empty.
 - `LEGACY_S3_ENDPOINT_URL` must not contain a path (the minio client cannot
   address a base path); the server refuses to boot otherwise.
+- The version listing carries `x-goog-interop-list-objects-format: enabled`,
+  so a legacy bucket on Google Cloud Storage answers in the AWS dialect the
+  SDK parses; nothing to configure (see `documentation/s3.md`).
 - After manually wiping a room's yhub state (postgres row + stream key),
   **restart yhub** so the in-process verdict cache cannot serve a stale
   "exists" and suppress the re-seed.

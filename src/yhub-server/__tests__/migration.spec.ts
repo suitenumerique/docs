@@ -61,6 +61,14 @@ vi.mock('@aws-sdk/client-s3', () => ({
   ListObjectVersionsCommand: class {
     input: unknown;
     kind = 'list';
+    middlewares: any[] = [];
+    middlewareOptions: unknown[] = [];
+    middlewareStack = {
+      add: (mw: any, options: unknown) => {
+        this.middlewares.push(mw);
+        this.middlewareOptions.push(options);
+      },
+    };
     constructor(input: unknown) {
       this.input = input;
     }
@@ -500,6 +508,31 @@ describe('fullMigrate — the version-history backfill', () => {
 
     expect(result).toMatchObject({ status: 'empty', versions: 0 });
     expect(yhub.persistence.store).not.toHaveBeenCalled();
+  });
+
+  it('asks GCS for the interoperable versions dialect, before signing', async () => {
+    // the versions listing the SDK parses is the AWS dialect; GCS only
+    // answers it to requests carrying the interop header, which must join
+    // the request at the build step so the signature covers it
+    routeS3({ list: { Versions: [], IsTruncated: false } });
+    const { fullMigrate } = await load();
+
+    await fullMigrate(makeYhub(), docRef());
+
+    const listed = s3send.mock.calls
+      .map(([c]: any[]) => c)
+      .find((c) => c.kind === 'list');
+    expect(listed.middlewareOptions).toEqual([
+      { step: 'build', name: 'gcsInteropListObjectsFormat' },
+    ]);
+
+    const request = { headers: {} as Record<string, string> };
+    const next = vi.fn(async (args: unknown) => ({ response: args }));
+    await listed.middlewares[0](next, {})({ request });
+    expect(request.headers['x-goog-interop-list-objects-format']).toBe(
+      'enabled',
+    );
+    expect(next).toHaveBeenCalledOnce();
   });
 
   it('reports a duration that a backwards clock step cannot make negative', async () => {

@@ -50,3 +50,27 @@ def get_s3_client():
 def get_unsigned_s3_client():
     """Return a process-global unsigned S3 client, for presigning URLs."""
     return _cached("unsigned", lambda: default_storage.unsigned_connection.meta.client)
+
+
+GCS_INTEROP_LIST_OBJECTS_FORMAT_HEADER = "x-goog-interop-list-objects-format"
+
+
+def _add_interop_list_objects_format(params, **kwargs):
+    """Add the interop header to a serialized ListObjectVersions request."""
+    params["headers"][GCS_INTEROP_LIST_OBJECTS_FORMAT_HEADER] = "enabled"
+
+
+def enable_interop_versions_listing(client):
+    """Make ``ListObjectVersions`` answers parseable on Google Cloud Storage.
+
+    The GCS S3-interoperability XML API answers a ``?versions`` listing with a
+    legacy tag set (different root, marker and version-id tags) unless the
+    request opts into the AWS-compatible one with this header, which botocore
+    then cannot parse. The header is attached at ``before-call``, so it is
+    covered by the SigV4 signature, and unconditionally: every other S3
+    implementation ignores unknown headers, while detecting GCS from the
+    endpoint would break as soon as it sits behind a rewriting proxy.
+    """
+    client.meta.events.register(
+        "before-call.s3.ListObjectVersions", _add_interop_list_objects_format
+    )

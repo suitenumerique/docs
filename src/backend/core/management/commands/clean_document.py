@@ -21,6 +21,7 @@ from core.models import (
     Thread,
 )
 from core.services.yhub_services import YHubError, YHubService
+from core.utils.s3 import enable_interop_versions_listing
 
 logger = logging.getLogger("impress.commands.clean_document")
 
@@ -127,6 +128,9 @@ class Command(BaseCommand):
 
         # Delete S3 content outside the transaction (S3 is not transactional)
         bucket = default_storage.bucket
+        # the purge below lists object versions, which GCS only answers in the
+        # AWS-compatible dialect boto3 can parse when asked for it
+        enable_interop_versions_listing(bucket.meta.client)
 
         for doc in all_documents:
             try:
