@@ -1061,7 +1061,7 @@ class DocumentViewSet(
         if scope_changes:
             if document.get_root_role(user) != models.RoleChoices.OWNER:
                 raise drf.exceptions.PermissionDenied(
-                    "Only an owner can move a document out of its tree."
+                    _("Only an owner can move a document out of its tree.")
                 )
         else:
             # The document leaves the branch below the deepest ancestor shared by
@@ -1085,8 +1085,10 @@ class DocumentViewSet(
                 not in models.PRIVILEGED_ROLES
             ):
                 raise drf.exceptions.PermissionDenied(
-                    "You do not have permission to move this document "
-                    "out of its branch."
+                    _(
+                        "You do not have permission to move this document "
+                        "out of its branch."
+                    )
                 )
 
         # The owner role is only granted by an owner: an administrator must not
@@ -1096,7 +1098,7 @@ class DocumentViewSet(
             and document.get_role(user) != models.RoleChoices.OWNER
         ):
             raise drf.exceptions.PermissionDenied(
-                "Only an owner can move a document under a document they own."
+                _("Only an owner can move a document under a document they own.")
             )
 
         return scope_changes
@@ -1135,7 +1137,7 @@ class DocumentViewSet(
             )
         except models.Document.DoesNotExist:
             return drf.response.Response(
-                {"target_document_id": "Target parent document does not exist."},
+                {"target_document_id": _("Target parent document does not exist.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1159,11 +1161,17 @@ class DocumentViewSet(
 
         new_parent_role = new_parent.get_role(user) if new_parent else None
         if new_parent and new_parent_role not in models.PRIVILEGED_ROLES:
-            relation = "a child to" if as_child else "a sibling of"
             return drf.response.Response(
                 {
-                    "target_document_id": "You do not have permission to move "
-                    f"documents as {relation} this target document."
+                    "target_document_id": _(
+                        "You do not have permission to move documents "
+                        "as a child to this target document."
+                    )
+                    if as_child
+                    else _(
+                        "You do not have permission to move documents "
+                        "as a sibling of this target document."
+                    )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -1171,7 +1179,11 @@ class DocumentViewSet(
         # Checked before anything is deleted: a response does not roll back
         if new_parent and new_parent.path.startswith(document.path):
             return drf.response.Response(
-                {"target_document_id": "Cannot move a document to its own descendant."},
+                {
+                    "target_document_id": _(
+                        "Cannot move a document to its own descendant."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1192,7 +1204,11 @@ class DocumentViewSet(
         except InvalidMoveToDescendant as exc:
             # Refused above: never reached with deletions to roll back
             raise drf.exceptions.ValidationError(
-                {"target_document_id": "Cannot move a document to its own descendant."}
+                {
+                    "target_document_id": _(
+                        "Cannot move a document to its own descendant."
+                    )
+                }
             ) from exc
 
         # treebeard does not update the moved node in memory
