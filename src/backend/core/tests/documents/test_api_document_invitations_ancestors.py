@@ -1,6 +1,7 @@
 """
 Test the rights on the invitations of a sub-page, which count the roles of the
-user on the ancestors of the document, as for its accesses.
+user on the ancestors of the document, as for its accesses. Only roots get new
+invitations: those left on a sub-page can only be lowered or deleted.
 """
 
 import pytest
@@ -52,8 +53,8 @@ def test_api_document_invitations_ancestors_create(
     role, via, invitation_role, mock_user_teams
 ):
     """
-    Owners and administrators of an ancestor invite users on a sub-page, and only
-    owners invite them as owners.
+    Inside a tree, access comes from the ancestors or the link reach: even owners
+    and administrators of an ancestor cannot invite users on a sub-page.
     """
     user = factories.UserFactory()
     document = create_sub_page(user, role, via, mock_user_teams)
@@ -67,17 +68,11 @@ def test_api_document_invitations_ancestors_create(
         format="json",
     )
 
-    if role not in ["administrator", "owner"]:
-        assert response.status_code == 403
-    elif invitation_role == "owner" and role != "owner":
-        assert response.status_code == 400
+    assert response.status_code == 403
+    if role in ["administrator", "owner"]:
         assert response.json() == {
-            "role": ["Only owners of a document can invite other users as owners."]
+            "detail": "Invitations can only be sent for a root document."
         }
-    else:
-        assert response.status_code == 201
-        assert models.Invitation.objects.get(document=document).role == invitation_role
-        return
     assert not models.Invitation.objects.exists()
 
 
@@ -146,7 +141,7 @@ def test_api_document_invitations_ancestors_owner_direct_administrator():
     """
     An owner of the parent who is also a direct administrator of the sub-page
     manages the owner invitations of the sub-page, as they manage its owner
-    accesses.
+    accesses: they lower or delete them, but cannot raise them back.
     """
     alice = factories.UserFactory()
     bob = factories.UserFactory()
@@ -178,7 +173,12 @@ def test_api_document_invitations_ancestors_owner_direct_administrator():
     assert invitation.role == "editor"
 
     response = client.patch(url, {"role": "owner"}, format="json")
-    assert response.status_code == 200
+    assert response.status_code == 400
+    assert response.json() == {
+        "role": ["The role of an invitation to a sub-document can only be lowered."]
+    }
+    invitation.refresh_from_db()
+    assert invitation.role == "editor"
 
     response = client.delete(url)
     assert response.status_code == 204

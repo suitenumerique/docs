@@ -77,6 +77,7 @@ def test_api_documents_trashbin_format():
             {
                 "id": str(other_document_to_delete.id),
                 "abilities": {
+                    "accesses_create": False,
                     "accesses_manage": False,
                     "accesses_view": False,
                     "ai_proxy": False,
@@ -142,6 +143,7 @@ def test_api_documents_trashbin_format():
             {
                 "id": str(document.id),
                 "abilities": {
+                    "accesses_create": False,
                     "accesses_manage": False,
                     "accesses_view": False,
                     "ai_proxy": False,

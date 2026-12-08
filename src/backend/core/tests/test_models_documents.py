@@ -152,6 +152,7 @@ def test_models_documents_get_abilities_forbidden(
     document = factories.DocumentFactory(link_reach=reach, link_role=role)
     user = factories.UserFactory() if is_authenticated else AnonymousUser()
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": False,
         "ai_proxy": False,
@@ -218,6 +219,7 @@ def test_models_documents_get_abilities_reader(
     document = factories.DocumentFactory(link_reach=reach, link_role="reader")
     user = factories.UserFactory() if is_authenticated else AnonymousUser()
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": False,
         "ai_proxy": False,
@@ -289,6 +291,7 @@ def test_models_documents_get_abilities_commenter(
     document = factories.DocumentFactory(link_reach=reach, link_role="commenter")
     user = factories.UserFactory() if is_authenticated else AnonymousUser()
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": False,
         "ai_proxy": False,
@@ -357,6 +360,7 @@ def test_models_documents_get_abilities_editor(
     document = factories.DocumentFactory(link_reach=reach, link_role="editor")
     user = factories.UserFactory() if is_authenticated else AnonymousUser()
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": False,
         "ai_proxy": is_authenticated,
@@ -414,6 +418,7 @@ def test_models_documents_get_abilities_owner(django_assert_num_queries):
     user = factories.UserFactory()
     document = factories.DocumentFactory(users=[(user, "owner")])
     expected_abilities = {
+        "accesses_create": True,
         "accesses_manage": True,
         "accesses_view": True,
         "ai_proxy": True,
@@ -457,6 +462,7 @@ def test_models_documents_get_abilities_owner(django_assert_num_queries):
     document.soft_delete()
     document.refresh_from_db()
     assert document.get_abilities(user) == {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": False,
         "ai_proxy": False,
@@ -504,6 +510,7 @@ def test_models_documents_get_abilities_administrator(django_assert_num_queries)
     user = factories.UserFactory()
     document = factories.DocumentFactory(users=[(user, "administrator")])
     expected_abilities = {
+        "accesses_create": True,
         "accesses_manage": True,
         "accesses_view": True,
         "ai_proxy": True,
@@ -561,6 +568,7 @@ def test_models_documents_get_abilities_editor_user(django_assert_num_queries):
     user = factories.UserFactory()
     document = factories.DocumentFactory(users=[(user, "editor")])
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": True,
         "ai_proxy": True,
@@ -623,6 +631,7 @@ def test_models_documents_get_abilities_reader_user(
     )
 
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": True,
         # If you get your editor rights from the link role and not your access role
@@ -691,6 +700,7 @@ def test_models_documents_get_abilities_commenter_user(
     )
 
     expected_abilities = {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": True,
         # If you get your editor rights from the link role and not your access role
@@ -755,6 +765,7 @@ def test_models_documents_get_abilities_preset_role(django_assert_num_queries):
         abilities = access.document.get_abilities(access.user)
 
     assert abilities == {
+        "accesses_create": False,
         "accesses_manage": False,
         "accesses_view": True,
         "ai_proxy": False,
@@ -917,6 +928,27 @@ def test_models_documents_get_abilities_children_destroy_with_children(
     document.refresh_from_db()
     abilities = document.get_abilities(user)
     assert abilities["destroy"] is can_destroy
+
+
+@pytest.mark.parametrize("role", ["administrator", "owner"])
+@pytest.mark.parametrize("on_child", [False, True])
+def test_models_documents_get_abilities_accesses_create(role, on_child):
+    """
+    Only a root gets new accesses: a privileged user manages the accesses of a
+    child, whether their role is held on the root or on the child itself, but
+    cannot add any there.
+    """
+    user = factories.UserFactory()
+    root = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=root)
+    factories.UserDocumentAccessFactory(
+        document=child if on_child else root, user=user, role=role
+    )
+
+    child_abilities = child.get_abilities(user)
+    assert child_abilities["accesses_manage"] is True
+    assert child_abilities["accesses_create"] is False
+    assert root.get_abilities(user)["accesses_create"] is not on_child
 
 
 @pytest.mark.parametrize("parent_deleted", [False, True])
