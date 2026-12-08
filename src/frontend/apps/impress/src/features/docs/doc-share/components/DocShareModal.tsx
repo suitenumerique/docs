@@ -83,7 +83,9 @@ export const DocShareModal = ({ doc, onClose, isRootDoc = true }: Props) => {
   const [inputValue, setInputValue] = useState('');
 
   const [listHeight, setListHeight] = useState<string>('400px');
-  const canShare = doc.abilities.accesses_manage && isRootDoc;
+  // People are only added to a root: inside a tree, access comes from the
+  // ancestors or the link reach
+  const canShare = doc.abilities.accesses_create;
   const canViewAccesses = doc.abilities.accesses_view;
   const showMemberSection = inputValue === '' && selectedUsers.length === 0;
   const showFooter = selectedUsers.length === 0 && !inputValue;

@@ -305,6 +305,7 @@ export const mockedDocument = async (page: Page, data: object) => {
             destroy: false, // Means not owner
             link_configuration: false,
             versions_list: true,
+            accesses_create: false,
             accesses_manage: false, // Means not admin
             update: false,
             partial_update: false, // Means not editor

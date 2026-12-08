@@ -289,6 +289,7 @@ test.describe('Doc Header', () => {
   test('it checks the options available if administrator', async ({ page }) => {
     await mockedDocument(page, {
       abilities: {
+        accesses_create: true,
         accesses_manage: true, // Means admin
         accesses_view: true,
         destroy: false, // Means not owner
