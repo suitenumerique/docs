@@ -1,4 +1,5 @@
 import {
+  ContextMenuProvider,
   CunninghamProvider,
   TreeProvider,
 } from '@gouvfr-lasuite/ui-components';
@@ -21,11 +22,13 @@ export const AppWrapper = ({ children }: PropsWithChildren) => {
 
   return (
     <CunninghamProvider theme="default">
-      <TreeProvider initialTreeData={[]}>
-        <QueryClientProvider client={queryClient}>
-          {children}
-        </QueryClientProvider>
-      </TreeProvider>
+      <ContextMenuProvider>
+        <TreeProvider initialTreeData={[]}>
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        </TreeProvider>
+      </ContextMenuProvider>
     </CunninghamProvider>
   );
 };

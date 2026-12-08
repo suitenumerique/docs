@@ -8,6 +8,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(frontend) open document actions with right-click or Shift+F10
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100

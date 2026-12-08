@@ -10,7 +10,14 @@ import { Present } from '@gouvfr-lasuite/ui-components/icons';
 import { announce } from '@react-aria/live-announcer';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
-import { ReactNode, memo, useEffect, useMemo, useState } from 'react';
+import {
+  ReactNode,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Box } from '@/components/Box';
@@ -53,6 +60,11 @@ import {
   useDeleteFavoriteDoc,
 } from '../api';
 import { useCopyDocLink, useTrans } from '../hooks';
+import {
+  DOC_CONTEXT_MENU_OPEN,
+  useDocContextMenu,
+} from '../hooks/useDocContextMenu';
+import { DocContextMenuProps } from '../hooks/useDocContextMenuRequest';
 import { Doc } from '../types';
 
 const DUPLICATE_WITH_CHILDREN_FEATURE_FLAG = 'duplicate_with_children';
@@ -125,11 +137,12 @@ const ModalExport = dynamic(
  */
 type MenuOptionWithNodeLabel = Omit<DropdownMenuOption, 'label'> & {
   label: ReactNode;
+  contextMenuLabel?: string;
 };
 type DropdownMenuItemWithNodeLabel =
   MenuOptionWithNodeLabel | MenuItemSeparator;
 
-interface DocToolBoxProps {
+interface DocToolBoxProps extends DocContextMenuProps {
   doc: Doc;
   isCurrentDoc: boolean;
   buttonProps?: ButtonProps;
@@ -143,6 +156,8 @@ const DocToolBoxComponent = ({
   isCurrentDoc,
   onOpenChange,
   optionsDefault,
+  contextMenuRequest,
+  onContextMenuClose,
 }: DocToolBoxProps) => {
   const { t } = useTranslation();
   const { untitledDocument } = useTrans();
@@ -194,7 +209,7 @@ const DocToolBoxComponent = ({
     isModalHistoryOpen ||
     isModalLeaveOpen ||
     isModalMoveOpen;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onOpenChange?.(openDropdown || isModalOpen);
   }, [openDropdown, isModalOpen, onOpenChange]);
 
@@ -217,6 +232,18 @@ const DocToolBoxComponent = ({
   const makeFavoriteDoc = useCreateFavoriteDoc({
     listInvalidQueries: [KEY_LIST_DOC, KEY_DOC, KEY_LIST_FAVORITE_DOC],
   });
+
+  const presentLabel = t('Present', {
+    description: 'Dropdown menu item to open the document in presentation mode',
+  });
+  useLayoutEffect(() => {
+    if (!openDropdown) {
+      return;
+    }
+    const close = () => setOpenDropdown(false);
+    document.addEventListener(DOC_CONTEXT_MENU_OPEN, close);
+    return () => document.removeEventListener(DOC_CONTEXT_MENU_OPEN, close);
+  }, [openDropdown]);
 
   const options: DropdownMenuItemWithNodeLabel[] = [
     {
@@ -241,14 +268,10 @@ const DocToolBoxComponent = ({
       showSeparator: isCurrentDoc,
     },
     {
+      contextMenuLabel: presentLabel,
       label: (
         <Box $direction="row" $gap="xxs">
-          <Text>
-            {t('Present', {
-              description:
-                'Dropdown menu item to open the document in presentation mode',
-            })}
-          </Text>
+          <Text>{presentLabel}</Text>
           <Text
             $variation="tertiary"
             $size="xs"
@@ -431,10 +454,32 @@ const DocToolBoxComponent = ({
     },
   ];
 
+  const menuOptions: DropdownMenuItemWithNodeLabel[] =
+    optionsDefault ?? options;
+  useDocContextMenu({
+    contextMenuRequest,
+    onContextMenuClose,
+    isModalOpen,
+    items: contextMenuRequest
+      ? menuOptions
+          .map((item) => {
+            if ('type' in item) {
+              return item;
+            }
+            const { contextMenuLabel, label, ...action } = item;
+            const text =
+              contextMenuLabel ??
+              (typeof label === 'string' ? label : undefined);
+            return text === undefined ? null : { ...action, label: text };
+          })
+          .filter((item) => item !== null)
+      : [],
+  });
+
   return (
     <>
       <DropdownMenu
-        options={(optionsDefault ?? options) as DropdownMenuItem[]}
+        options={menuOptions as DropdownMenuItem[]}
         isOpen={openDropdown}
         shouldCloseOnInteractOutside={() => true}
         onOpenChange={setOpenDropdown}

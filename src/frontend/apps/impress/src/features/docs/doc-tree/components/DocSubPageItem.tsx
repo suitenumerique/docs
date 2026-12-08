@@ -17,6 +17,7 @@ import {
   getEmojiAndTitle,
   useTrans,
 } from '@/docs/doc-management';
+import { useDocContextMenuRequest } from '@/docs/doc-management/hooks/useDocContextMenuRequest';
 import { useLeftPanelStore } from '@/features/left-panel';
 import { useResponsiveStore } from '@/stores';
 
@@ -127,6 +128,28 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
     itemRef.current?.closest<HTMLElement>('.c__tree-view--row')?.focus();
   }, [node]);
 
+  const { onContextMenu, ...contextMenuProps } = useDocContextMenuRequest(
+    doc.id,
+    Boolean(doc.deleted_at) || node.isDragging,
+  );
+  useEffect(() => {
+    const row = itemRef.current?.closest<HTMLElement>('.c__tree-view--row');
+    if (!row) {
+      return;
+    }
+
+    // Keyboard context-menu events target the focusable row around the link.
+    const handleRowContextMenu = (event: MouseEvent) => {
+      if (event.target === row) {
+        onContextMenu(event);
+      }
+    };
+    row.addEventListener('contextmenu', handleRowContextMenu);
+    return () => row.removeEventListener('contextmenu', handleRowContextMenu);
+  }, [onContextMenu]);
+
+  const isContextMenuOpen = Boolean(contextMenuProps.contextMenuRequest);
+
   /**
    * F2 / arrows step through the item's actions (emoji button, then the toolbar
    * buttons) and Escape leaves them; the very first F2 is handled by the
@@ -139,6 +162,7 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
     handleActionsKeyDown,
     itemProps,
   } = useTreeItemActions({
+    isContextMenuOpen,
     isActive: node.isFocused,
     focusItem: focusRow,
   });
@@ -181,6 +205,7 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
   return (
     <StyledLink
       {...itemProps}
+      onContextMenu={onContextMenu}
       ref={itemRef}
       className="--docs-sub-page-item"
       /**
@@ -300,6 +325,7 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
             doc={doc}
             isTransparent={areActionsTransparent}
             onOpenChange={onMenuOpenChange}
+            {...contextMenuProps}
             onCreateSuccess={afterCreate}
           />
         )}

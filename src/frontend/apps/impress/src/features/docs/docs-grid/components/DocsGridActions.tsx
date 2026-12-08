@@ -14,11 +14,12 @@ import {
   useRestoreDoc,
 } from '@/docs/doc-management';
 import { DocToolBox } from '@/docs/doc-management/components/DocToolBox';
+import { DocContextMenuProps } from '@/docs/doc-management/hooks/useDocContextMenuRequest';
 import MoreIcon from '@/icons/more_horiz.svg';
 
 import { KEY_LIST_DOC_TRASHBIN } from '../api';
 
-interface DocsGridActionsProps {
+interface DocsGridActionsProps extends DocContextMenuProps {
   doc: Doc;
   isInTrashbin?: boolean;
 }
@@ -31,24 +32,27 @@ const TOOLBOX_BUTTON_PROPS: ButtonProps = {
 export const DocsGridActions = ({
   doc,
   isInTrashbin,
+  ...contextMenuProps
 }: DocsGridActionsProps) => {
   return isInTrashbin ? (
-    <DocsGridTrashbinActions doc={doc} />
+    <DocsGridTrashbinActions doc={doc} {...contextMenuProps} />
   ) : (
     <DocToolBox
       doc={doc}
       isCurrentDoc={false}
       buttonProps={TOOLBOX_BUTTON_PROPS}
+      {...contextMenuProps}
     />
   );
 };
 
-interface DocsGridTrashbinActionsProps {
+interface DocsGridTrashbinActionsProps extends DocContextMenuProps {
   doc: Doc;
 }
 
 export const DocsGridTrashbinActions = ({
   doc,
+  ...contextMenuProps
 }: DocsGridTrashbinActionsProps) => {
   const { t } = useTranslation();
   const { toast } = useToastProvider();
@@ -116,6 +120,7 @@ export const DocsGridTrashbinActions = ({
       doc={doc}
       isCurrentDoc={false}
       buttonProps={TOOLBOX_BUTTON_PROPS}
+      {...contextMenuProps}
       optionsDefault={options}
     />
   );
