@@ -1548,8 +1548,9 @@ class DocumentViewSet(
         in the payload.
 
         Optionally replicates sub-documents if `with_descendants` is set to
-        true in the payload. The `with_accesses` option is then applied to
-        every replicated document.
+        true in the payload. The `with_accesses` option then copies the link
+        definition of every replicated document, but the accesses of the top
+        one only, when its duplicate is a root: only roots get accesses.
         """
         with_accesses = serializer.validated_data.get("with_accesses", False)
         with_descendants = (
@@ -1591,14 +1592,8 @@ class DocumentViewSet(
                 creator=user,
                 **link_kwargs,
             )
-
-            # Handle access duplication for this child
-            if with_accesses and is_owner_or_admin:
-                models.DocumentAccess.objects.bulk_create(
-                    self._get_duplicate_accesses(
-                        document_to_duplicate, duplicated_document, user
-                    )
-                )
+            # No access is copied onto a sub-document: inside a tree, access
+            # comes from the ancestors or the link reach
 
         elif (
             not document_to_duplicate.is_root()
