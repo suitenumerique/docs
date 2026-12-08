@@ -951,6 +951,37 @@ def test_models_documents_get_abilities_accesses_create(role, on_child):
     assert root.get_abilities(user)["accesses_create"] is not on_child
 
 
+@pytest.mark.parametrize("annotated", [False, True])
+@pytest.mark.parametrize(
+    "root_role,child_role,expected",
+    [
+        ("owner", None, True),
+        ("owner", "administrator", True),
+        ("administrator", "owner", False),
+        (None, "owner", False),
+        ("administrator", None, False),
+    ],
+)
+def test_models_documents_get_abilities_move_to_another_tree(
+    root_role, child_role, expected, annotated
+):
+    """
+    Taking a document out of its tree requires the owner role on its root: an owner
+    of a sub-document through a legacy direct access cannot.
+    """
+    user = factories.UserFactory()
+    root = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=root)
+    for document, role in [(root, root_role), (child, child_role)]:
+        if role:
+            factories.UserDocumentAccessFactory(document=document, user=user, role=role)
+
+    if annotated:
+        child = models.Document.objects.annotate_user_roles(user).get(pk=child.pk)
+    assert child.get_abilities(user)["move_to_another_tree"] is expected
+    assert root.get_abilities(user)["move_to_another_tree"] is (root_role == "owner")
+
+
 @pytest.mark.parametrize("parent_deleted", [False, True])
 def test_models_documents_get_abilities_owner_ancestor_deleted(parent_deleted):
     """Test restore a child should not be enabled when a parent is deleted."""

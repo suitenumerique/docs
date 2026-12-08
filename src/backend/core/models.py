@@ -1023,24 +1023,36 @@ class DocumentQuerySet(MP_NodeQuerySet):
     def annotate_user_roles(self, user):
         """
         Annotate document queryset with the roles of the current user
-        on the document or its ancestors.
+        on the document or its ancestors (`user_roles`), and on the root of its
+        tree (`user_root_roles`).
         """
         output_field = ArrayField(base_field=models.CharField())
 
         if user.is_authenticated:
-            user_roles_subquery = DocumentAccess.objects.filter(
-                models.Q(user=user) | models.Q(team__in=user.teams),
+            user_accesses = DocumentAccess.objects.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams)
+            )
+            user_roles_subquery = user_accesses.filter(
                 document__path=Left(models.OuterRef("path"), Length("document__path")),
+            ).values_list("role", flat=True)
+            user_root_roles_subquery = user_accesses.filter(
+                document__path=Left(models.OuterRef("path"), Document.steplen),
             ).values_list("role", flat=True)
 
             return self.annotate(
                 user_roles=models.Func(
                     user_roles_subquery, function="ARRAY", output_field=output_field
-                )
+                ),
+                user_root_roles=models.Func(
+                    user_root_roles_subquery,
+                    function="ARRAY",
+                    output_field=output_field,
+                ),
             )
 
         return self.annotate(
             user_roles=models.Value([], output_field=output_field),
+            user_root_roles=models.Value([], output_field=output_field),
         )
 
     def annotate_user_has_link_trace(self, user):
@@ -1305,6 +1317,24 @@ class Document(MP_Node, BaseModel):
 
         return RoleChoices.max(*roles)
 
+    def get_root_role(self, user):
+        """Return the role a user has on the root of the document's tree."""
+        if not user.is_authenticated:
+            return None
+
+        if self.is_root():
+            return self.get_role(user)
+
+        try:
+            roles = self.user_root_roles or []
+        except AttributeError:
+            roles = DocumentAccess.objects.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams),
+                document__path=self.path[: self.steplen],
+            ).values_list("role", flat=True)
+
+        return RoleChoices.max(*roles)
+
     def has_link_trace(self, user):
         """Return if the user has a link trace on this document."""
 
@@ -1515,7 +1545,11 @@ class Document(MP_Node, BaseModel):
             "leave": can_leave,
             "mention": has_access_role and can_comment,
             "move": is_owner_or_admin and not is_deleted,
-            "move_to_another_tree": is_owner and not is_deleted,
+            # Taking a document out of its tree takes it away from everyone who
+            # has access to it through the tree: only the owners of the root may
+            "move_to_another_tree": is_owner
+            and not is_deleted
+            and (self.is_root() or self.get_root_role(user) == RoleChoices.OWNER),
             "partial_update": can_update,
             "restore": is_owner and bool(self.deleted_at),
             "retrieve": retrieve,
