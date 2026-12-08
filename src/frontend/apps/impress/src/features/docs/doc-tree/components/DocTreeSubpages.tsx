@@ -16,6 +16,7 @@ import { useResponsiveStore } from '@/stores/useResponsiveStore';
 
 import {
   addToNumchildInTree,
+  canMoveInTree,
   isDocNode,
   isWithinTreeItemActions,
 } from '../utils';
@@ -23,7 +24,6 @@ import {
 import { DocSubPageItem } from './DocSubPageItem';
 
 interface DocTreeSubPagesProps {
-  canMoveInto: boolean;
   isDeleted: boolean;
   treeRoot: HTMLElement;
   initialOpenState: OpenMap;
@@ -32,7 +32,6 @@ interface DocTreeSubPagesProps {
 }
 
 export const DocTreeSubpages = memo(function DocTreeSubpages({
-  canMoveInto,
   isDeleted,
   treeRoot,
   initialOpenState,
@@ -85,12 +84,17 @@ export const DocTreeSubpages = memo(function DocTreeSubpages({
 
   const handleMove = useCallback(
     async (result: TreeViewMoveResult) => {
-      await moveDoc({
-        sourceDocumentId: result.sourceId,
-        targetDocumentId: result.targetModeId,
-        position: result.mode,
-        skipTreeInvalidation: true,
-      });
+      try {
+        await moveDoc({
+          sourceDocumentId: result.sourceId,
+          targetDocumentId: result.targetModeId,
+          position: result.mode,
+          skipTreeInvalidation: true,
+        });
+      } catch {
+        // Refused: `useMoveDoc` tells why, and the tree is left as it was
+        return;
+      }
 
       // The tree holds its own `numchild` of the parents, which the actions
       // of their item (e.g. duplicate) read. Updated in place and before the
@@ -109,14 +113,38 @@ export const DocTreeSubpages = memo(function DocTreeSubpages({
   );
 
   const canDrop = useCallback(
-    ({ parentNode }: { parentNode: NodeApi<TreeDataItem<Doc>> | null }) => {
-      const parentValue = parentNode?.data.value;
-      if (!parentValue || !isDocNode(parentValue)) {
-        return canMoveInto && !hasCoarsePointer;
+    ({
+      parentNode,
+      dragNodes,
+    }: {
+      parentNode: NodeApi<TreeDataItem<Doc>> | null;
+      dragNodes: NodeApi<TreeDataItem<Doc>>[];
+    }) => {
+      const root = treeContext?.root;
+      if (hasCoarsePointer || !root) {
+        return false;
       }
-      return parentValue.abilities.move && !hasCoarsePointer;
+
+      // A node with its ancestors, from the root of the tree, which is not a
+      // node: the top-level nodes hang from react-arborist's internal root
+      const pathOf = (node: NodeApi<TreeDataItem<Doc>> | null) => {
+        const docs: Doc[] = [];
+        for (let current = node; current && !current.isRoot;) {
+          const value = current.data.value;
+          if (isDocNode(value)) {
+            docs.unshift(value);
+          }
+          current = current.parent;
+        }
+        return [root, ...docs];
+      };
+
+      const newParentPath = pathOf(parentNode);
+      return dragNodes.every((node) =>
+        canMoveInTree(pathOf(node), newParentPath),
+      );
     },
-    [canMoveInto, hasCoarsePointer],
+    [hasCoarsePointer, treeContext?.root],
   );
 
   const canDrag = useCallback(
