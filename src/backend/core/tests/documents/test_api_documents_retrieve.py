@@ -27,6 +27,7 @@ def test_api_documents_retrieve_anonymous_public_standalone():
     assert response.json() == {
         "id": str(document.id),
         "abilities": {
+            "accesses_create": False,
             "accesses_manage": False,
             "accesses_view": False,
             "ai_proxy": False,
@@ -105,6 +106,7 @@ def test_api_documents_retrieve_anonymous_public_parent():
     assert response.json() == {
         "id": str(document.id),
         "abilities": {
+            "accesses_create": False,
             "accesses_manage": False,
             "accesses_view": False,
             "ai_proxy": False,
@@ -213,6 +215,7 @@ def test_api_documents_retrieve_authenticated_unrelated_public_or_authenticated(
     assert response.json() == {
         "id": str(document.id),
         "abilities": {
+            "accesses_create": False,
             "accesses_manage": False,
             "accesses_view": False,
             "ai_proxy": document.link_role == "editor",
@@ -298,6 +301,7 @@ def test_api_documents_retrieve_authenticated_public_or_authenticated_parent(rea
     assert response.json() == {
         "id": str(document.id),
         "abilities": {
+            "accesses_create": False,
             "accesses_manage": False,
             "accesses_view": False,
             "ai_proxy": grand_parent.link_role == "editor",
@@ -495,6 +499,7 @@ def test_api_documents_retrieve_authenticated_related_parent():
     assert response.json() == {
         "id": str(document.id),
         "abilities": {
+            "accesses_create": False,
             "accesses_manage": access.role in ["administrator", "owner"],
             "accesses_view": True,
             "ai_proxy": access.role not in ["reader", "commenter"],

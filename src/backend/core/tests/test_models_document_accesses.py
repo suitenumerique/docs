@@ -170,6 +170,24 @@ def test_models_document_access_get_abilities_for_owner_of_self_last_on_child(
     }
 
 
+def test_models_document_access_get_abilities_child_only_lowered():
+    """
+    Only roots get new accesses: an access on a child document can be lowered
+    or deleted, even by an owner of the root, but never raised.
+    """
+    user = factories.UserFactory()
+    parent = factories.DocumentFactory(users=[(user, "owner")])
+    access = factories.UserDocumentAccessFactory(document__parent=parent, role="editor")
+
+    assert access.get_abilities(user) == {
+        "destroy": True,
+        "retrieve": True,
+        "update": True,
+        "partial_update": True,
+        "set_role_to": ["reader", "commenter", "editor"],
+    }
+
+
 def test_models_document_access_get_abilities_for_owner_of_owner():
     """Check abilities of owner access for the owner of a document."""
     access = factories.UserDocumentAccessFactory(role="owner")

@@ -1490,6 +1490,9 @@ class Document(MP_Node, BaseModel):
         )
 
         return {
+            # Inside a tree, access comes from the ancestors or the link reach:
+            # people are only added to a root
+            "accesses_create": is_owner_or_admin and self.is_root(),
             "accesses_manage": is_owner_or_admin,
             "accesses_view": has_access_role,
             "ai_proxy": ai_access,
@@ -1892,6 +1895,15 @@ class DocumentAccess(BaseAccess):
             for candidate_role in set_role_to
             if RoleChoices.get_priority(candidate_role) >= ancestors_role_priority
         ]
+        # An access on a sub-document predates the rule that only roots get
+        # accesses: it may be lowered or deleted, never raised
+        if self.document.depth > 1:
+            set_role_to = [
+                candidate_role
+                for candidate_role in set_role_to
+                if RoleChoices.get_priority(candidate_role)
+                <= RoleChoices.get_priority(self.role)
+            ]
         if len(set_role_to) == 1:
             set_role_to = []
 
@@ -2501,6 +2513,15 @@ class Invitation(BaseModel):
             if can_manage
             else []
         )
+        # As for accesses, an invitation on a sub-document predates the rule
+        # that only roots get them: it may be lowered or deleted, never raised
+        if self.document.depth > 1:
+            set_role_to = [
+                candidate_role
+                for candidate_role in set_role_to
+                if RoleChoices.get_priority(candidate_role)
+                <= RoleChoices.get_priority(self.role)
+            ]
 
         return {
             "destroy": can_manage,

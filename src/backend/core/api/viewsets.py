@@ -2807,7 +2807,9 @@ class DocumentAccessViewSet(
     POST /api/v1.0/documents/<resource_id>/accesses/ with expected data:
         - user: str
         - role: str [administrator|editor|reader]
-        Return newly created document access
+        Return newly created document access. Only a root document gets new
+        accesses: inside a tree, access comes from the ancestors or the link reach,
+        and an access left on a sub-document can only be lowered or deleted.
 
     PUT /api/v1.0/documents/<resource_id>/accesses/<document_access_id>/ with expected data:
         - role: str [owner|admin|editor|reader]
@@ -3050,7 +3052,8 @@ class InvitationViewset(
     POST /api/v1.0/documents/<document_id>/invitations/ with expected data:
         - email: str
         - role: str [administrator|editor|reader]
-        Return newly created invitation (issuer and document are automatically set)
+        Return newly created invitation (issuer and document are automatically set).
+        Only a root document gets new invitations, as for accesses.
 
     PATCH /api/v1.0/documents/<document_id>/invitations/:<invitation_id>/ with expected data:
         - role: str [owner|admin|editor|reader]

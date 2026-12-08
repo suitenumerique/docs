@@ -48,6 +48,8 @@ and this project adheres to
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 - 🐛(frontend) resize the page when the keyboard opens on Android #3085
+- 🔒️(backend) give accesses and invitations on a root document only #3144
+
 
 ## [v6.1.1] - 2026-11-24
 
