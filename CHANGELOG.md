@@ -49,6 +49,7 @@ and this project adheres to
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 - 🐛(frontend) resize the page when the keyboard opens on Android #3085
 - 🔒️(backend) give accesses and invitations on a root document only #3144
+- 🔒️(backend) stop copying the accesses of sub-docs on duplication #3144
 
 
 ## [v6.1.1] - 2026-11-24
