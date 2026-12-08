@@ -46,6 +46,7 @@ and this project adheres to
 - 🔒️(backend) stop copying the accesses of sub-docs on duplication
 - 🔒️(backend) check what a document move gives the mover and takes from others
 - 🐛(frontend) offer to share a doc only where the backend accepts it
+- 🌐(backend) translate the reasons a document move is refused
 
 
 ## [v6.1.1] - 2026-11-24
