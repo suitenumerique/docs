@@ -53,6 +53,9 @@ and this project adheres to
 - 🔒️(backend) check what a document move gives the mover and takes 
   from others #3144
 - 🐛(frontend) offer to share a doc only where the backend accepts it #3144
+- 🌐(backend) translate the reasons a document move is refused #3144
+
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added
