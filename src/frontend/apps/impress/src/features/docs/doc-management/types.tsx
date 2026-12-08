@@ -71,6 +71,7 @@ export interface Doc {
   updated_at: string;
   user_role: Role;
   abilities: {
+    accesses_create: boolean;
     accesses_manage: boolean;
     accesses_view: boolean;
     ai_proxy: boolean;
