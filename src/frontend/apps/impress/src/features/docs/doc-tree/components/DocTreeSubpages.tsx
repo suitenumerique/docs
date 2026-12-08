@@ -2,7 +2,6 @@ import {
   OpenMap,
   TreeDataItem,
   TreeView,
-  TreeViewMoveResult,
   useTreeContext,
 } from '@gouvfr-lasuite/ui-components';
 import { useRouter } from 'next/router';
@@ -10,20 +9,16 @@ import { RefObject, memo, useCallback, useEffect } from 'react';
 import { NodeApi } from 'react-arborist';
 
 import { Overlayer } from '@/components';
-import { Doc, useMoveDoc } from '@/docs/doc-management';
+import { Doc } from '@/docs/doc-management';
 import { focusMainContentStart } from '@/layouts/utils';
 import { useResponsiveStore } from '@/stores/useResponsiveStore';
 
-import {
-  addToNumchildInTree,
-  isDocNode,
-  isWithinTreeItemActions,
-} from '../utils';
+import { useMoveInTree } from '../hooks/useMoveInTree';
+import { canMoveInTree, isDocNode, isWithinTreeItemActions } from '../utils';
 
 import { DocSubPageItem } from './DocSubPageItem';
 
 interface DocTreeSubPagesProps {
-  canMoveInto: boolean;
   isDeleted: boolean;
   treeRoot: HTMLElement;
   initialOpenState: OpenMap;
@@ -32,7 +27,6 @@ interface DocTreeSubPagesProps {
 }
 
 export const DocTreeSubpages = memo(function DocTreeSubpages({
-  canMoveInto,
   isDeleted,
   treeRoot,
   initialOpenState,
@@ -41,7 +35,7 @@ export const DocTreeSubpages = memo(function DocTreeSubpages({
 }: DocTreeSubPagesProps) {
   const { hasCoarsePointer } = useResponsiveStore();
   const treeContext = useTreeContext<Doc | null>();
-  const { mutateAsync: moveDoc } = useMoveDoc();
+  const beforeMove = useMoveInTree(rootNodeId);
   const { query } = useRouter();
 
   /**
@@ -83,40 +77,39 @@ export const DocTreeSubpages = memo(function DocTreeSubpages({
     return () => treeRoot.removeEventListener('focusout', handleFocusOut);
   }, [treeRoot, treeApiRef]);
 
-  const handleMove = useCallback(
-    async (result: TreeViewMoveResult) => {
-      await moveDoc({
-        sourceDocumentId: result.sourceId,
-        targetDocumentId: result.targetModeId,
-        position: result.mode,
-        skipTreeInvalidation: true,
-      });
-
-      // The tree holds its own `numchild` of the parents, which the actions
-      // of their item (e.g. duplicate) read. Updated in place and before the
-      // move, as `updateNode` would resurrect the moved doc under its old parent.
-      const rootId = treeContext?.root?.id;
-      const oldParentId = result.oldParentId ?? rootId;
-      const newParentId = result.newParentId ?? rootId;
-      if (oldParentId && newParentId && oldParentId !== newParentId) {
-        addToNumchildInTree(treeContext, oldParentId, -1, { keepFocus: true });
-        addToNumchildInTree(treeContext, newParentId, 1, { keepFocus: true });
-      }
-
-      treeContext?.treeData.handleMove(result);
-    },
-    [moveDoc, treeContext],
-  );
-
   const canDrop = useCallback(
-    ({ parentNode }: { parentNode: NodeApi<TreeDataItem<Doc>> | null }) => {
-      const parentValue = parentNode?.data.value;
-      if (!parentValue || !isDocNode(parentValue)) {
-        return canMoveInto && !hasCoarsePointer;
+    ({
+      parentNode,
+      dragNodes,
+    }: {
+      parentNode: NodeApi<TreeDataItem<Doc>> | null;
+      dragNodes: NodeApi<TreeDataItem<Doc>>[];
+    }) => {
+      const root = treeContext?.root;
+      if (hasCoarsePointer || !root) {
+        return false;
       }
-      return parentValue.abilities.move && !hasCoarsePointer;
+
+      // A node with its ancestors, from the root of the tree, which is not a
+      // node: the top-level nodes hang from react-arborist's internal root
+      const pathOf = (node: NodeApi<TreeDataItem<Doc>> | null) => {
+        const docs: Doc[] = [];
+        for (let current = node; current && !current.isRoot;) {
+          const value = current.data.value;
+          if (isDocNode(value)) {
+            docs.unshift(value);
+          }
+          current = current.parent;
+        }
+        return [root, ...docs];
+      };
+
+      const newParentPath = pathOf(parentNode);
+      return dragNodes.every((node) =>
+        canMoveInTree(pathOf(node), newParentPath),
+      );
     },
-    [canMoveInto, hasCoarsePointer],
+    [hasCoarsePointer, treeContext?.root],
   );
 
   const canDrag = useCallback(
@@ -188,7 +181,7 @@ export const DocTreeSubpages = memo(function DocTreeSubpages({
       <TreeView
         dndRootElement={treeRoot}
         initialOpenState={initialOpenState}
-        afterMove={handleMove}
+        beforeMove={beforeMove}
         selectedNodeId={
           (query.id as string | undefined) ??
           treeContext?.initialTargetId ??

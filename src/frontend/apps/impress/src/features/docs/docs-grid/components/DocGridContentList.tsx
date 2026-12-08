@@ -88,6 +88,8 @@ export const DraggableDocGridContentList = ({
         targetDocumentId,
         position: TreeViewMoveModeEnum.FIRST_CHILD,
       });
+    } catch {
+      // Told by `useMoveDoc`
     } finally {
       onDragData.current = null;
     }

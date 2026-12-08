@@ -3,9 +3,7 @@ import {
   Modal,
   ModalSize,
   TreeViewMoveModeEnum,
-  VariantType,
   useModal,
-  useToastProvider,
 } from '@gouvfr-lasuite/ui-components';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
@@ -108,7 +106,6 @@ export const DocMoveModal = ({
   const { isDesktop, isTablet, isMobile } = useResponsiveStore();
   const isModal = (isDesktop || isTablet) && !isMobile;
   const handleInputSearch = useDebouncedCallback(setSearch, 700);
-  const { toast } = useToastProvider();
 
   const searchInTree = !doc.abilities.move_to_another_tree;
   // Only a document page has a tree, elsewhere (e.g. the grid) we fetch it.
@@ -142,12 +139,7 @@ export const DocMoveModal = ({
         onAfterMove?.();
       })
       .catch(() => {
-        toast(
-          t(`An error occurred while moving the document.`, {
-            description: 'Toast shown when moving a document failed',
-          }),
-          VariantType.ERROR,
-        );
+        // Told by `useMoveDoc`
       });
   };
 
