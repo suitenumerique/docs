@@ -329,12 +329,11 @@ def test_api_document_accesses_retrieve_set_role_to_child():
     result_dict = {
         result["id"]: result["abilities"]["set_role_to"] for result in content
     }
+    # An access on a sub-document can only be lowered
     assert result_dict[str(document_access_other_user.id)] == [
         "reader",
         "commenter",
         "editor",
-        "administrator",
-        "owner",
     ]
     assert result_dict[str(parent_access.id)] == []
 
@@ -355,8 +354,6 @@ def test_api_document_accesses_retrieve_set_role_to_child():
     assert result_dict[str(document_access_other_user.id)] == [
         "commenter",
         "editor",
-        "administrator",
-        "owner",
     ]
     assert result_dict[str(parent_access.id)] == []
     assert result_dict[str(parent_access_other_user.id)] == [
@@ -377,7 +374,7 @@ def test_api_document_accesses_retrieve_set_role_to_child():
                 ["reader", "commenter", "editor", "administrator"],
                 [],
                 [],
-                ["reader", "commenter", "editor", "administrator"],
+                [],
             ],
         ],
         [
@@ -386,7 +383,7 @@ def test_api_document_accesses_retrieve_set_role_to_child():
                 ["reader", "commenter", "editor", "administrator", "owner"],
                 [],
                 [],
-                ["reader", "commenter", "editor", "administrator", "owner"],
+                [],
             ],
         ],
         [
@@ -402,8 +399,9 @@ def test_api_document_accesses_retrieve_set_role_to_child():
 )
 def test_api_document_accesses_list_authenticated_related_same_user(roles, results):
     """
-    The maximum role across ancestor documents and set_role_to optionsfor
-    a given user should be filled as expected.
+    The maximum role across ancestor documents and set_role_to options for
+    a given user should be filled as expected. The document and its parent are
+    sub-documents: their accesses can only be lowered.
     """
     user = factories.UserFactory()
     client = APIClient()
@@ -459,7 +457,7 @@ def test_api_document_accesses_list_authenticated_related_same_user(roles, resul
                 ["reader", "commenter", "editor", "administrator"],
                 [],
                 [],
-                ["reader", "commenter", "editor", "administrator"],
+                [],
             ],
         ],
         [
@@ -468,7 +466,7 @@ def test_api_document_accesses_list_authenticated_related_same_user(roles, resul
                 ["reader", "commenter", "editor", "administrator", "owner"],
                 [],
                 [],
-                ["reader", "commenter", "editor", "administrator", "owner"],
+                [],
             ],
         ],
         [
@@ -483,7 +481,7 @@ def test_api_document_accesses_list_authenticated_related_same_user(roles, resul
         [
             ["reader", "reader", "reader", "owner"],
             [
-                ["reader", "commenter", "editor", "administrator", "owner"],
+                [],
                 [],
                 [],
                 ["reader", "commenter", "editor", "administrator", "owner"],
@@ -492,7 +490,7 @@ def test_api_document_accesses_list_authenticated_related_same_user(roles, resul
         [
             ["reader", "administrator", "reader", "editor"],
             [
-                ["reader", "commenter", "editor", "administrator"],
+                [],
                 ["reader", "commenter", "editor", "administrator"],
                 [],
                 [],
@@ -501,7 +499,7 @@ def test_api_document_accesses_list_authenticated_related_same_user(roles, resul
         [
             ["editor", "editor", "administrator", "editor"],
             [
-                ["reader", "commenter", "editor", "administrator"],
+                ["reader", "commenter", "editor"],
                 [],
                 ["editor", "administrator"],
                 [],
@@ -513,8 +511,9 @@ def test_api_document_accesses_list_authenticated_related_same_team(
     roles, results, mock_user_teams
 ):
     """
-    The maximum role across ancestor documents and set_role_to optionsfor
-    a given team should be filled as expected.
+    The maximum role across ancestor documents and set_role_to options for
+    a given team should be filled as expected. The document and its parent are
+    sub-documents: their accesses can only be lowered.
     """
     user = factories.UserFactory()
     client = APIClient()
@@ -1128,6 +1127,41 @@ def test_api_document_accesses_update_owner_self_child(
     assert response.status_code == 200
     access.refresh_from_db()
     assert access.role == new_role
+
+
+@pytest.mark.parametrize("via", VIA)
+def test_api_document_accesses_update_child_only_lowered(via, mock_user_teams):
+    """
+    Only roots get new accesses: an owner of the root can lower or delete an
+    access left on a sub-document, but not raise it.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    if via == USER:
+        parent = factories.DocumentFactory(users=[(user, "owner")])
+    else:
+        mock_user_teams.return_value = ["lasuite", "unknown"]
+        parent = factories.DocumentFactory(teams=[("lasuite", "owner")])
+    document = factories.DocumentFactory(parent=parent)
+    access = factories.UserDocumentAccessFactory(document=document, role="editor")
+    url = f"/api/v1.0/documents/{document.id!s}/accesses/{access.id!s}/"
+
+    for role in ["administrator", "owner"]:
+        response = client.patch(url, data={"role": role}, format="json")
+        assert response.status_code == 403
+    access.refresh_from_db()
+    assert access.role == "editor"
+
+    response = client.patch(url, data={"role": "reader"}, format="json")
+    assert response.status_code == 200
+    access.refresh_from_db()
+    assert access.role == "reader"
+
+    response = client.delete(url)
+    assert response.status_code == 204
+    assert not models.DocumentAccess.objects.filter(id=access.id).exists()
 
 
 # Delete
