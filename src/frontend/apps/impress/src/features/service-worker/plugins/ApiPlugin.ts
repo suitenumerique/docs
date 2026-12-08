@@ -245,6 +245,7 @@ export class ApiPlugin implements WorkboxPlugin {
       numchild: 0,
       updated_at: new Date().toISOString(),
       abilities: {
+        accesses_create: true,
         accesses_manage: true,
         accesses_view: true,
         ai_proxy: true,

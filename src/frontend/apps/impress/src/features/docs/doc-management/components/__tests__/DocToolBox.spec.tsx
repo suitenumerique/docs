@@ -62,6 +62,7 @@ const createDoc = (overrides: Partial<Doc> = {}): Doc => ({
   updated_at: '',
   user_role: Role.OWNER,
   abilities: {
+    accesses_create: false,
     accesses_manage: false,
     accesses_view: false,
     ai_proxy: false,

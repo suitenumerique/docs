@@ -45,6 +45,7 @@ and this project adheres to
 - 🔒️(backend) give accesses and invitations on a root document only
 - 🔒️(backend) stop copying the accesses of sub-docs on duplication
 - 🔒️(backend) check what a document move gives the mover and takes from others
+- 🐛(frontend) offer to share a doc only where the backend accepts it
 
 
 ## [v6.1.1] - 2026-11-24
