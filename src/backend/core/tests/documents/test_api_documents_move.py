@@ -1129,3 +1129,323 @@ def test_api_documents_move_resets_nothing_when_refused(
 
     assert response.status_code == 400
     mock_reset_service_connections.assert_not_called()
+
+
+def test_api_documents_move_wipes_the_accesses_of_the_whole_subtree():
+    """
+    A document changing scope inherits the accesses of its new tree, and so do its
+    descendants: their direct accesses and invitations are deleted with its own.
+    """
+    user, other = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    document = factories.DocumentFactory(users=[(user, "owner")])
+    child = factories.DocumentFactory(parent=document, users=[(other, "owner")])
+    grandchild = factories.DocumentFactory(parent=child, teams=[("team", "editor")])
+    factories.InvitationFactory(document=child)
+    factories.InvitationFactory(document=grandchild)
+
+    outsider = factories.DocumentFactory(users=[(other, "owner")])
+    factories.InvitationFactory(document=outsider)
+    target = factories.DocumentFactory(users=[(user, "owner")])
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={"target_document_id": str(target.id), "position": "last-child"},
+    )
+
+    assert response.status_code == 200
+    assert not models.DocumentAccess.objects.filter(
+        document__in=[document, child, grandchild]
+    ).exists()
+    assert not models.Invitation.objects.filter(
+        document__in=[document, child, grandchild]
+    ).exists()
+    # Documents outside of the subtree are left alone
+    assert outsider.accesses.count() == 1
+    assert outsider.invitations.count() == 1
+
+
+def test_api_documents_move_into_a_tree_drops_the_owners_of_its_sub_documents():
+    """
+    An administrator of a tree moves in one of their documents, whose sub-document
+    makes them its owner through a direct access. The access is deleted with the
+    move: they cannot take the sub-document, and what the owner of the tree wrote in
+    it since, out of the tree.
+    """
+    tree_owner, administrator = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(administrator)
+
+    tree = factories.DocumentFactory(
+        users=[(tree_owner, "owner"), (administrator, "administrator")]
+    )
+    own_document = factories.DocumentFactory(users=[(administrator, "owner")])
+    # A legacy direct access: none can be created on a sub-document anymore
+    sub_document = factories.DocumentFactory(
+        parent=own_document, users=[(administrator, "owner")]
+    )
+    own_root = factories.DocumentFactory(users=[(administrator, "owner")])
+
+    response = client.post(
+        f"/api/v1.0/documents/{own_document.id!s}/move/",
+        data={"target_document_id": str(tree.id), "position": "last-child"},
+    )
+
+    assert response.status_code == 200
+    assert not sub_document.accesses.exists()
+    sub_document = models.Document.objects.get(pk=sub_document.pk)
+    assert sub_document.get_role(administrator) == "administrator"
+    assert sub_document.get_abilities(administrator)["move_to_another_tree"] is False
+
+    for target, position in [
+        (own_root, "last-child"),
+        (own_root, "last-sibling"),
+        (tree, "last-sibling"),
+    ]:
+        response = client.post(
+            f"/api/v1.0/documents/{sub_document.id!s}/move/",
+            data={"target_document_id": str(target.id), "position": position},
+        )
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "Only an owner can move a document out of its tree."
+        }
+
+    sub_document = models.Document.objects.get(pk=sub_document.pk)
+    assert sub_document.get_root() == tree
+    assert sub_document.get_role(tree_owner) == "owner"
+
+
+@pytest.mark.parametrize("role_on_root", [None, "reader", "editor"])
+def test_api_documents_move_administrator_cannot_take_a_page_from_another_branch(
+    role_on_root,
+):
+    """
+    An administrator of a page only, and owner of another branch of the same tree,
+    must not be able to move the page into their branch: the people sharing the
+    branch the page comes from would lose it, and the administrator would become its
+    owner. Whether they can read the whole tree or not does not matter.
+    """
+    tree_owner, collaborator, user = factories.UserFactory.create_batch(3)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(tree_owner, "owner")])
+    if role_on_root:
+        factories.UserDocumentAccessFactory(document=root, user=user, role=role_on_root)
+    # Legacy direct accesses on sub-documents
+    branch = factories.DocumentFactory(parent=root, users=[(collaborator, "editor")])
+    page = factories.DocumentFactory(parent=branch, users=[(user, "administrator")])
+    own_branch = factories.DocumentFactory(parent=root, users=[(user, "owner")])
+    own_page = factories.DocumentFactory(parent=own_branch)
+
+    for target, position in [
+        (own_branch, "last-child"),
+        (own_page, "right"),
+    ]:
+        response = client.post(
+            f"/api/v1.0/documents/{page.id!s}/move/",
+            data={"target_document_id": str(target.id), "position": position},
+        )
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "You do not have permission to move this document "
+            "out of its branch."
+        }
+
+    page = models.Document.objects.get(pk=page.pk)
+    assert page.is_child_of(branch)
+    assert page.get_role(collaborator) == "editor"
+    assert page.get_role(user) == "administrator"
+
+
+def test_api_documents_move_administrator_cannot_become_owner():
+    """
+    An administrator of a document must not become its owner by moving it under a
+    document they own, even when they could take it out of its branch.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(owner, "owner")])
+    # Legacy direct accesses on sub-documents
+    branch = factories.DocumentFactory(parent=root, users=[(user, "administrator")])
+    document = factories.DocumentFactory(parent=branch)
+    sibling = factories.DocumentFactory(parent=branch, users=[(user, "owner")])
+    own_branch = factories.DocumentFactory(parent=root, users=[(user, "owner")])
+
+    for target in [own_branch, sibling]:
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/move/",
+            data={"target_document_id": str(target.id), "position": "last-child"},
+        )
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "Only an owner can move a document under a document they own."
+        }
+
+    document = models.Document.objects.get(pk=document.pk)
+    assert document.is_child_of(branch)
+    assert document.get_role(user) == "administrator"
+
+
+@pytest.mark.parametrize("position", enums.MoveNodePositionChoices.values)
+def test_api_documents_move_administrator_of_the_branch_left(position):
+    """
+    An administrator of the top of the branch a document leaves, and of its new
+    parent, can move it within its tree.
+    """
+    owner, user, editor = factories.UserFactory.create_batch(3)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(owner, "owner")])
+    # Legacy direct accesses on sub-documents
+    branch = factories.DocumentFactory(parent=root, users=[(user, "administrator")])
+    middle = factories.DocumentFactory(parent=branch, users=[(editor, "editor")])
+    document = factories.DocumentFactory(parent=middle)
+    other_branch = factories.DocumentFactory(
+        parent=root, users=[(user, "administrator")]
+    )
+    target = factories.DocumentFactory(parent=other_branch)
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={"target_document_id": str(target.id), "position": position},
+    )
+
+    assert response.status_code == 200
+    document = models.Document.objects.get(pk=document.pk)
+    assert document.get_root() == root
+    assert document.get_role(user) == "administrator"
+    assert document.get_role(editor) is None
+
+
+@pytest.mark.parametrize("position", enums.MoveNodePositionChoices.values)
+def test_api_documents_move_within_the_branch_needs_no_access_above(position):
+    """
+    A document moved under its old parent or one of its descendants leaves no branch:
+    an administrator of the old parent needs no access above it.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(owner, "owner")])
+    # A legacy direct access on a sub-document
+    parent = factories.DocumentFactory(parent=root, users=[(user, "administrator")])
+    document, sibling = factories.DocumentFactory.create_batch(2, parent=parent)
+    target = factories.DocumentFactory(parent=sibling)
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={"target_document_id": str(target.id), "position": position},
+    )
+
+    assert response.status_code == 200
+    document = models.Document.objects.get(pk=document.pk)
+    assert document.path.startswith(sibling.path)
+
+
+def test_api_documents_move_legacy_owner_of_a_sub_document():
+    """
+    The owner of a sub-document through a legacy direct access, with no role on the
+    root, still organizes its branch but cannot take it out of the tree.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(owner, "owner")])
+    document = factories.DocumentFactory(parent=root, users=[(user, "owner")])
+    child1, child2 = factories.DocumentFactory.create_batch(2, parent=document)
+    own_root = factories.DocumentFactory(users=[(user, "owner")])
+
+    document = models.Document.objects.annotate_user_roles(user).get(pk=document.pk)
+    abilities = document.get_abilities(user)
+    assert abilities["move"] is True
+    assert abilities["move_to_another_tree"] is False
+
+    response = client.post(
+        f"/api/v1.0/documents/{child2.id!s}/move/",
+        data={"target_document_id": str(child1.id), "position": "last-child"},
+    )
+    assert response.status_code == 200
+
+    for target, position in [
+        (own_root, "last-child"),
+        (own_root, "right"),
+        (root, "right"),
+    ]:
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/move/",
+            data={"target_document_id": str(target.id), "position": position},
+        )
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "Only an owner can move a document out of its tree."
+        }
+
+    document = models.Document.objects.get(pk=document.pk)
+    assert document.is_child_of(root)
+    assert document.accesses.get().user == user
+
+
+def test_api_documents_move_invalidates_the_nb_accesses_of_the_subtree():
+    """
+    A document moved within its tree inherits the accesses of its new ancestors:
+    the number of accesses cached for it and its descendants must be recomputed.
+    """
+    user, editor = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    document = factories.DocumentFactory(parent=root)
+    child = factories.DocumentFactory(parent=document)
+    target = factories.DocumentFactory(parent=root, users=[(editor, "editor")])
+    assert document.nb_accesses_ancestors == 1
+    assert child.nb_accesses_ancestors == 1
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={"target_document_id": str(target.id), "position": "last-child"},
+    )
+
+    assert response.status_code == 200
+    assert models.Document.objects.get(pk=document.pk).nb_accesses_ancestors == 2
+    assert models.Document.objects.get(pk=child.pk).nb_accesses_ancestors == 2
+
+
+def test_api_documents_move_num_queries(django_assert_num_queries):
+    """
+    The checks of a move within its tree, with a branch left, do not grow with the
+    size of the tree.
+    """
+    owner, user = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(owner, "owner")])
+    branch = factories.DocumentFactory(parent=root, users=[(user, "administrator")])
+    document = factories.DocumentFactory(parent=branch)
+    factories.DocumentFactory.create_batch(3, parent=document)
+    other_branch = factories.DocumentFactory(
+        parent=root, users=[(user, "administrator")]
+    )
+    target = factories.DocumentFactory(parent=other_branch)
+
+    with django_assert_num_queries(12):
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/move/",
+            data={"target_document_id": str(target.id), "position": "last-child"},
+        )
+
+    assert response.status_code == 200
