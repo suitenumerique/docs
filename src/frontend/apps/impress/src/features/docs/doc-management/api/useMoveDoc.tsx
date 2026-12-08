@@ -1,9 +1,14 @@
-import { TreeViewMoveModeEnum } from '@gouvfr-lasuite/ui-components';
+import {
+  TreeViewMoveModeEnum,
+  VariantType,
+  useToastProvider,
+} from '@gouvfr-lasuite/ui-components';
 import {
   UseMutationOptions,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 
 import { APIError, errorCauses, fetchAPI } from '@/api';
 import { KEY_LIST_DOC_CHILDREN } from '@/docs/doc-tree/api/useDocChildren';
@@ -43,6 +48,8 @@ type UseMoveDocOptions = UseMutationOptions<void, APIError, MoveDocParam>;
 
 export function useMoveDoc(options?: UseMoveDocOptions) {
   const queryClient = useQueryClient();
+  const { toast } = useToastProvider();
+  const { t } = useTranslation();
 
   return useMutation<void, APIError, MoveDocParam>({
     mutationFn: moveDoc,
@@ -58,6 +65,19 @@ export function useMoveDoc(options?: UseMoveDocOptions) {
       if (options?.onSuccess) {
         void options.onSuccess(data, variables, onMutateResult, context);
       }
+    },
+    onError(error, variables, onMutateResult, context) {
+      // The backend says why a move is refused, in the user's language
+      toast(
+        error.cause?.length
+          ? error.cause.join(' ')
+          : t('An error occurred while moving the document.', {
+              description: 'Toast shown when moving a document failed',
+            }),
+        VariantType.ERROR,
+      );
+
+      void options?.onError?.(error, variables, onMutateResult, context);
     },
   });
 }

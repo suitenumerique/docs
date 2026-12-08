@@ -1,8 +1,12 @@
 import { TreeContextType } from '@gouvfr-lasuite/ui-components';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Doc } from '../../doc-management';
-import { addToNumchildInTree, updateNodeKeepingButtonFocus } from '../utils';
+import { Doc, Role } from '../../doc-management';
+import {
+  addToNumchildInTree,
+  canMoveInTree,
+  updateNodeKeepingButtonFocus,
+} from '../utils';
 
 const setup = (numchild: number, isRoot: boolean) => {
   const parent = { id: 'parent-id', numchild } as Doc;
@@ -110,5 +114,69 @@ describe('updateNodeKeepingButtonFocus', () => {
     updateNodeKeepingButtonFocus(treeContext, 'doc-id', { title: 'New' });
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('canMoveInTree', () => {
+  const makeDoc = (id: string, move: boolean, user_role = Role.ADMIN) =>
+    ({ id, user_role, abilities: { move } }) as Doc;
+
+  // root ─┬─ branch ── doc ── child
+  //       └─ other ── target
+  const tree = (
+    roles: Partial<Record<string, [boolean, Role?]>>,
+  ): Record<string, Doc> =>
+    Object.fromEntries(
+      ['root', 'branch', 'doc', 'child', 'other', 'target'].map((id) => [
+        id,
+        makeDoc(id, ...(roles[id] ?? [false, undefined])),
+      ]),
+    );
+
+  it('needs the move ability on the new parent', () => {
+    const docs = tree({ root: [true], doc: [true], branch: [true] });
+    const { root, branch, doc, other, target } = docs;
+
+    expect(canMoveInTree([root, branch, doc], [root, other, target])).toBe(
+      false,
+    );
+    expect(canMoveInTree([root, branch, doc], [root])).toBe(true);
+  });
+
+  it('needs the move ability on the top of the branch left', () => {
+    const { root, branch, doc, other, target } = tree({
+      doc: [true],
+      target: [true],
+    });
+
+    expect(canMoveInTree([root, branch, doc], [root, other, target])).toBe(
+      false,
+    );
+  });
+
+  it('needs nothing above a doc that leaves no branch', () => {
+    const { branch, doc, child } = tree({ branch: [true], doc: [true] });
+
+    // Under its old parent: from the doc page, the branch is the root
+    expect(canMoveInTree([branch, doc], [branch])).toBe(true);
+    expect(canMoveInTree([branch, doc, child], [branch, doc])).toBe(true);
+  });
+
+  it('refuses to make the user owner of a doc through its new parent', () => {
+    const { root, branch, doc, other, target } = tree({
+      root: [true, Role.ADMIN],
+      branch: [true, Role.ADMIN],
+      doc: [true, Role.ADMIN],
+      other: [true, Role.OWNER],
+      target: [true, Role.OWNER],
+    });
+
+    expect(canMoveInTree([root, branch, doc], [root, other, target])).toBe(
+      false,
+    );
+    doc.user_role = Role.OWNER;
+    expect(canMoveInTree([root, branch, doc], [root, other, target])).toBe(
+      true,
+    );
   });
 });
