@@ -2228,6 +2228,32 @@ class DocumentViewSet(
             logger.debug("Failed to extract parameters from subrequest URL: %s", exc)
             raise drf.exceptions.PermissionDenied() from exc
 
+    def _auth_can_read_active(self, user, candidate_paths):
+        """
+        Whether one of these paths, all belonging to documents that are not
+        soft-deleted, is readable per se by the user.
+        """
+        return bool(candidate_paths) and (
+            self.queryset.readable_per_se(user)
+            .filter(path__in=candidate_paths)
+            .exists()
+        )
+
+    def _auth_owns_deleted(self, user, candidate_paths):
+        """
+        Whether the user owns one of these paths, which belong to soft-deleted
+        documents still in the trashbin.
+        """
+        return (
+            bool(candidate_paths)
+            and user.is_authenticated
+            and models.DocumentAccess.objects.filter(
+                db.Q(user=user) | db.Q(team__in=user.teams),
+                role=models.RoleChoices.OWNER,
+                document__path__in=candidate_paths,
+            ).exists()
+        )
+
     @drf.decorators.action(
         detail=False,
         methods=["get"],
@@ -2267,26 +2293,26 @@ class DocumentViewSet(
         # "descendant-or-self of a readable node" and "ancestor-or-self is
         # readable" are converses over the same fixed-width prefix relation, so
         # this yields the exact same decision as scanning every readable path.
-        # NOTE: like the previous implementation, `self.queryset` here does not
-        # filter out soft-deleted (ancestors_deleted_at) documents, so a
-        # soft-deleted ancestor still grants access. Behaviour preserved on
-        # purpose; revisit separately if that is not intended.
-        attachment_paths = list(
+        #
+        # Soft-deleted documents follow the rules of the document API
+        # (DocumentPermission): only an owner may still read one, and nobody
+        # once the trashbin cutoff is past.
+        attachment_documents = (
             self.queryset.select_related(None)
             .filter(attachments__contains=[key])
-            .values_list("path", flat=True)
+            .exclude(ancestors_deleted_at__lt=models.get_trashbin_cutoff())
+            .values_list("path", "ancestors_deleted_at")
         )
+        active_paths, deleted_paths = set(), set()
+        for path, ancestors_deleted_at in attachment_documents:
+            paths = active_paths if ancestors_deleted_at is None else deleted_paths
+            paths.update(
+                path[:pos] for pos in range(len(path), 0, -models.Document.steplen)
+            )
 
-        candidate_paths = {
-            path[:pos]
-            for path in attachment_paths
-            for pos in range(len(path), 0, -models.Document.steplen)
-        }
-
-        if not candidate_paths or not (
-            self.queryset.readable_per_se(user)
-            .filter(path__in=candidate_paths)
-            .exists()
+        if not (
+            self._auth_can_read_active(user, active_paths)
+            or self._auth_owns_deleted(user, deleted_paths)
         ):
             logger.debug("User '%s' lacks permission for attachment", user)
             raise drf.exceptions.PermissionDenied()

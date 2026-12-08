@@ -21,6 +21,7 @@ and this project adheres to
 - 💄(frontend) use the theme font in the editor #3020
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
+- ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
 
 ### Fixed
 
@@ -39,6 +40,8 @@ and this project adheres to
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
 - 🐛(frontend) show an error when requesting access to a doc fails #2999
+- 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
+
 
 ## [v6.1.1] - 2026-11-24
 
