@@ -2154,17 +2154,6 @@
     read-excel-file "9.3.1"
     use-resize-observer "10.0.0"
 
-"@gouvfr-lasuite/ui-tokens@3.2.0":
-  version "3.2.0"
-  resolved "https://registry.yarnpkg.com/@gouvfr-lasuite/ui-tokens/-/ui-tokens-3.2.0.tgz#1a728214e576469c2e6bc828fa280e860690fd26"
-  integrity sha512-C7cgWb5LsWE9fENOJy8vNFTCU9beQ4/CFN04RvoTlCBv3R4C0dXKTcSGylNNpnEP6J7DVWUo23BIer/oq2MD/A==
-  dependencies:
-    chalk "4.1.2"
-    commander "13.1.0"
-    deepmerge "4.3.1"
-    figlet "1.8.1"
-    ts-node "10.9.2"
-
 "@gouvfr-lasuite/ui-tokens@3.2.1":
   version "3.2.1"
   resolved "https://registry.yarnpkg.com/@gouvfr-lasuite/ui-tokens/-/ui-tokens-3.2.1.tgz#dc974e344bce52b011ef9425a26850fc4c5d9409"
