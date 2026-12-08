@@ -931,7 +931,9 @@ def test_api_documents_duplicate_with_descendants_and_attachments(mock_yhub):
 
 def test_api_documents_duplicate_with_descendants_and_accesses():
     """
-    Duplicating with descendants and accesses should propagate accesses to all children.
+    Duplicating with descendants and accesses should copy the accesses of the root
+    only: an access left on a child by an older version is not copied, as only
+    roots get accesses.
     """
     user = factories.UserFactory()
     other_user = factories.UserFactory()
@@ -973,12 +975,10 @@ def test_api_documents_duplicate_with_descendants_and_accesses():
     assert root_accesses.get(user=user).role == "owner"
     assert root_accesses.get(user=other_user).role == "editor"
 
-    # Check child accesses (should be duplicated)
-    dup_children = duplicated_root.get_children()
-    dup_child = dup_children.first()
-    child_accesses = dup_child.accesses.order_by("user_id")
-    assert child_accesses.count() == 1
-    assert child_accesses.get(user=other_user).role == "reader"
+    # Check child accesses (should not be duplicated)
+    dup_child = duplicated_root.get_children().get()
+    assert dup_child.duplicated_from == child
+    assert not dup_child.accesses.exists()
 
 
 @pytest.mark.parametrize("role", ["editor", "reader"])
