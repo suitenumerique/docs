@@ -16,6 +16,8 @@ export type SearchDocsParams = {
   q: string;
   filter?: DocSearchFilterTypes;
   parentDocId?: string;
+  /** Leave this document and its descendants out of the results. */
+  excludeDocId?: string;
 };
 
 const constructParams = ({
@@ -23,6 +25,7 @@ const constructParams = ({
   page,
   filter,
   parentDocId,
+  excludeDocId,
 }: SearchDocsParams): URLSearchParams => {
   const searchParams = new URLSearchParams();
 
@@ -30,6 +33,9 @@ const constructParams = ({
 
   if (filter === 'current' && parentDocId) {
     searchParams.set('document', parentDocId);
+  }
+  if (excludeDocId) {
+    searchParams.set('exclude', excludeDocId);
   }
   if (page) {
     searchParams.set('page', page.toString());
@@ -49,8 +55,15 @@ const searchDocs = async ({
   page,
   filter,
   parentDocId,
+  excludeDocId,
 }: SearchDocsParams): Promise<SearchDocsResponse> => {
-  const searchParams = constructParams({ q, page, filter, parentDocId });
+  const searchParams = constructParams({
+    q,
+    page,
+    filter,
+    parentDocId,
+    excludeDocId,
+  });
   const response = await fetchAPI(
     `documents/search/?${searchParams.toString()}`,
   );

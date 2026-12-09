@@ -16,6 +16,8 @@ type DocSearchContentProps = {
   groupName?: string;
   hideGroupNameWhenEmpty?: boolean;
   search: string;
+  /** Leave this document and its descendants out of the results. */
+  excludeDocId?: string;
   filterResults?: (doc: DocSearch) => boolean;
   /** Takes precedence over the filter of the search modal (its store). */
   filter?: DocSearchFilterTypes;
@@ -35,6 +37,7 @@ export const DocSearchContent = ({
   groupName,
   hideGroupNameWhenEmpty,
   search,
+  excludeDocId,
   filterResults,
   filter: filterProp,
   onResults,
@@ -61,6 +64,7 @@ export const DocSearchContent = ({
       page: 1,
       filter,
       parentDocId,
+      excludeDocId,
     },
     {
       enabled: filter !== 'current' || !!parentDocId,

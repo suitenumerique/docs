@@ -276,7 +276,8 @@ export const DocMoveModal = ({
                   }
                   search={search}
                   filter={searchInTree ? 'current' : 'all'}
-                  filterResults={(docResults) => docResults.id !== doc.id}
+                  // A document cannot move into itself nor into its own subtree.
+                  excludeDocId={doc.id}
                   parentDocId={searchInTree ? rootId : undefined}
                   onSelect={handleSelect}
                   onLoadingChange={setLoading}
