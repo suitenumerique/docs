@@ -1120,3 +1120,5 @@ class SearchQueryParamDocumentSerializer(serializers.Serializer):
 
     q = serializers.CharField(required=True, allow_blank=True, trim_whitespace=True)
     document = serializers.UUIDField(required=False)
+    # Leaves this document and its descendants out of the results.
+    exclude = serializers.UUIDField(required=False)

@@ -2,7 +2,11 @@
 Tests for Documents API endpoint in impress's core app: search
 """
 
+import json
+from datetime import timedelta
 from unittest import mock
+
+from django.utils import timezone
 
 import pytest
 import responses
@@ -611,4 +615,131 @@ def test_api_documents_search_success(indexer_settings):
     }
     assert results == [
         {"id": document["id"], "title": document["title"], "path": document["path"]}
+    ]
+
+
+def test_api_documents_search_simple_search_exclude():
+    """
+    The `exclude` parameter leaves a document and its descendants out of the
+    results, but not its siblings nor its parent.
+    """
+    assert get_document_indexer() is None
+
+    user = factories.UserFactory()
+    root = factories.DocumentFactory(users=[(user, "owner")], title="alpha root")
+    excluded = factories.DocumentFactory(parent=root, title="alpha excluded")
+    factories.DocumentFactory(parent=excluded, title="alpha child")
+    sibling = factories.DocumentFactory(parent=root, title="alpha sibling")
+    other = factories.DocumentFactory(users=[(user, "owner")], title="alpha other")
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get(
+        "/api/v1.0/documents/search/", data={"q": "alpha", "exclude": excluded.id}
+    )
+
+    assert response.status_code == 200
+    assert {result["id"] for result in response.json()["results"]} == {
+        str(root.id),
+        str(sibling.id),
+        str(other.id),
+    }
+
+
+@pytest.mark.parametrize("excluded_reach", ["restricted", None])
+def test_api_documents_search_exclude_not_retrievable(excluded_reach):
+    """
+    Excluding a document the user cannot retrieve, or one that does not exist,
+    answers 404: its id must tell nothing of the tree around it.
+    """
+    user = factories.UserFactory()
+    factories.DocumentFactory(users=[(user, "owner")], title="alpha")
+    excluded_id = (
+        factories.DocumentFactory(link_reach=excluded_reach).id
+        if excluded_reach
+        else fake.uuid4()
+    )
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get(
+        "/api/v1.0/documents/search/", data={"q": "alpha", "exclude": excluded_id}
+    )
+
+    assert response.status_code == 404
+
+
+def test_api_documents_search_exclude_past_trashbin_cutoff(settings):
+    """
+    Like its retrieval, excluding a document deleted beyond the trashbin cutoff
+    answers 404, even to its owner.
+    """
+    user = factories.UserFactory()
+    excluded = factories.DocumentFactory(users=[(user, "owner")])
+    excluded.soft_delete()
+
+    client = APIClient()
+    client.force_login(user)
+    params = {"q": "alpha", "exclude": excluded.id}
+
+    # Within the retention period, the owner may still retrieve it
+    response = client.get("/api/v1.0/documents/search/", data=params)
+    assert response.status_code == 200
+
+    excluded.refresh_from_db()
+    excluded.deleted_at = excluded.ancestors_deleted_at = timezone.now() - timedelta(
+        days=settings.TRASHBIN_CUTOFF_DAYS + 1
+    )
+    excluded.save()
+
+    response = client.get("/api/v1.0/documents/search/", data=params)
+    assert response.status_code == 404
+
+
+@responses.activate
+def test_api_documents_search_indexer_exclude(indexer_settings):
+    """
+    The `exclude` parameter also filters the results of the indexer. Find is
+    asked for as many more results as the subtree holds, so that the excluded
+    matches do not crowd out the others, and the answer is cut back to the limit.
+    The subtree is matched by id: the index keeps the paths from before a move.
+    """
+    indexer_settings.SEARCH_URL = "http://find/api/v1.0/search"
+    indexer_settings.SEARCH_INDEXER_QUERY_LIMIT = 2
+    assert get_document_indexer() is not None
+
+    root = factories.DocumentFactory(link_reach=LinkReachChoices.PUBLIC)
+    excluded = factories.DocumentFactory(parent=root)
+    child = factories.DocumentFactory(parent=excluded)
+    sibling = factories.DocumentFactory(parent=root)
+    other_sibling = factories.DocumentFactory(parent=root)
+
+    responses.add(
+        responses.POST,
+        "http://find/api/v1.0/search",
+        json=[
+            # The child was indexed before it moved under the excluded document
+            {"_id": str(child.id), "_source": {"title": "alpha", "path": "9999"}},
+        ]
+        + [
+            {"_id": str(doc.id), "_source": {"title": "alpha", "path": doc.path}}
+            for doc in [excluded, root, sibling, other_sibling]
+        ],
+        status=200,
+    )
+
+    response = APIClient().get(
+        "/api/v1.0/documents/search/", data={"q": "alpha", "exclude": excluded.id}
+    )
+
+    assert response.status_code == 200
+    # The limit of 2, plus the excluded document and its child
+    assert json.loads(responses.calls[0].request.body)["nb_results"] == 4
+    content = response.json()
+    assert content["count"] == 2
+    assert [result["id"] for result in content["results"]] == [
+        str(root.id),
+        str(sibling.id),
     ]

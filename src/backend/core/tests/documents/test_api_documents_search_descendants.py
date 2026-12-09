@@ -1522,3 +1522,29 @@ def test_api_documents_search_descendants_search_on_title(query, nb_results):
             remove_accents(query).lower().strip()
             in remove_accents(result["title"]).lower()
         )
+
+
+def test_api_documents_search_descendants_exclude():
+    """
+    Within a tree, the `exclude` parameter leaves a sub-document and its own
+    descendants out of the results.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    excluded = factories.DocumentFactory(parent=root)
+    factories.DocumentFactory(parent=excluded)
+    sibling = factories.DocumentFactory(parent=root)
+
+    response = client.get(
+        "/api/v1.0/documents/search/",
+        data={"q": "", "document": root.id, "exclude": excluded.id},
+    )
+
+    assert response.status_code == 200
+    assert [result["id"] for result in response.json()["results"]] == [
+        str(root.id),
+        str(sibling.id),
+    ]
