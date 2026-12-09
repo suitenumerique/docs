@@ -198,7 +198,8 @@ Six of those cells are decisions rather than transcriptions:
 - **`delete: ['soft', 'hard']` for the admin.** `DELETE /ydoc?hard=true` is
   how the backend purges a document deleted long ago (see "Deletion"). It adds
   little to what the admin token could already do, as `reset-ydoc` erases
-  content too; what it adds is making a room final.
+  content too; what it adds is making a room final. The backend sends it from
+  `YHubService.erase_ydoc` alone, `delete_ydoc` stays a soft deletion.
 
 Identity is separate from permission. `authenticate` establishes who is asking;
 returning `null` there means *anonymous*, not *denied*, so every rejection in
@@ -814,7 +815,7 @@ Erasing the content for good is a third operation, `DELETE .../ydoc?hard=true`
 admin token alone is granted. It is not what deleting a document in Docs does: a
 soft-deleted one stops being restorable after `TRASHBIN_CUTOFF_DAYS`, and its
 content is kept until the backend purges it, `PURGE_GRACE_DAYS` later, with
-this call.
+this call (`YHubService.erase_ydoc`).
 
 A hard deletion is final for that room: the content and its history are erased,
 the docid can never be written again, `restore-ydoc` answers 409 for it, and no
