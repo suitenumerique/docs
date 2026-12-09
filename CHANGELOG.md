@@ -17,6 +17,7 @@ and this project adheres to
 - ✨(backend) merge the duplicates when migrating the users to accounts #3105
 - ✨(backend) add posthog_alias_emails to merge the PostHog persons by 
   email #3114
+- ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
 
 ### Changed
 

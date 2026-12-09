@@ -41,6 +41,41 @@ the following command inside your docker container:
   The image now renders its nginx configuration into `/tmp` at startup, from
   `/docker-entrypoint.sh`: keep it when you override the entrypoint or the
   command of the container, and keep `/tmp` writable.
+- Deleted documents can now be purged for good, `PURGE_GRACE_DAYS` (7, at
+  least 1) after they leave the trashbin (`TRASHBIN_CUTOFF_DAYS`, 30): the
+  document and its subtree, their content on the collaboration server and the
+  attachments no other document lists, unless that one is past the cutoff too,
+  with every version in the media bucket. It cannot be undone. It needs the
+  collaboration server of this release, which lets the backend erase a
+  document: upgrade it first, as an older one refuses every erasure and each
+  purge fails after its retries. With `YHUB_S3_PERSISTENCE`, the
+  collaboration server deletes the objects of an erased document from its
+  bucket about ten seconds after it answered, and forgets a delete that fails
+  or that a restart interrupts: such an object stays there, named by nothing,
+  until the collaboration server waits for those deletes.
+  Nothing is purged until something runs
+  `python manage.py purge_deleted_documents`, which queues one Celery task per
+  document. The first runs work through every document deleted before the
+  cutoff since the trashbin exists:
+  1. Raise `PURGE_GRACE_DAYS` first if documents deleted long ago may still be
+     claimed: it is the last moment to recover one by hand.
+  2. Run it with `--dry-run` to count them (it lists their ids, then the
+     count), and check your backups. It also lists, on its error output, the
+     documents whose purge is refused: their subtree holds a document the
+     soft deletion missed, still live, or one deleted later on its own and not
+     past the cutoff yet; without `--limit`, it lists them all. Such a purge
+     is refused, with an error log and without counting in the limit, at
+     every run that reaches it (a run stops listing once it has queued its
+     limit), until that document reaches the cutoff or is sorted out from a
+     Django shell: moved out of the subtree to keep it, or, to purge it
+     along, given the `deleted_at` of the refused document as its
+     `ancestors_deleted_at`, and as its `deleted_at` too when
+     it has one (a constraint keeps both equal), for each document listed.
+     The API cannot do either, as it hides a document under one past the
+     trashbin.
+  3. Schedule it with a `--limit`, so that the backlog is spread over
+     several runs instead of crowding the Celery queue that also sends the
+     emails and indexes the documents.
 
 - The backend now sends its PostHog events under the user id, as the frontend
   does, instead of the email. Once deployed, run
