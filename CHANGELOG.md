@@ -18,6 +18,7 @@ and this project adheres to
 - ✨(backend) add posthog_alias_emails to merge the PostHog persons by 
   email #3114
 - ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
+- ✨(helm) add an opt-in cronjob purging the deleted documents #3153
 
 ### Changed
 

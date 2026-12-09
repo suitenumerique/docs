@@ -55,8 +55,10 @@ the following command inside your docker container:
   until the collaboration server waits for those deletes.
   Nothing is purged until something runs
   `python manage.py purge_deleted_documents`, which queues one Celery task per
-  document. The first runs work through every document deleted before the
-  cutoff since the trashbin exists:
+  document; the helm chart schedules it with
+  `backend.purgeDeletedDocuments.enabled` (off by default, daily at 03:17,
+  `limit` 1000 per run). The first runs work through every document deleted
+  before the cutoff since the trashbin exists:
   1. Raise `PURGE_GRACE_DAYS` first if documents deleted long ago may still be
      claimed: it is the last moment to recover one by hand.
   2. Run it with `--dry-run` to count them (it lists their ids, then the
@@ -73,9 +75,9 @@ the following command inside your docker container:
      it has one (a constraint keeps both equal), for each document listed.
      The API cannot do either, as it hides a document under one past the
      trashbin.
-  3. Schedule it with a `--limit`, so that the backlog is spread over
-     several runs instead of crowding the Celery queue that also sends the
-     emails and indexes the documents.
+  3. Schedule it with a `--limit` (`backend.purgeDeletedDocuments.limit`),
+     so that the backlog is spread over several runs instead of crowding the
+     Celery queue that also sends the emails and indexes the documents.
 
 - The backend now sends its PostHog events under the user id, as the frontend
   does, instead of the email. Once deployed, run
