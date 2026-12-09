@@ -534,6 +534,11 @@ class Base(Configuration):
     TRASHBIN_CUTOFF_DAYS = values.IntegerValue(
         30, environ_name="TRASHBIN_CUTOFF_DAYS", environ_prefix=None
     )
+    # Days a document stays hidden after the trashbin cutoff before it can be
+    # purged for good, at least 1
+    PURGE_GRACE_DAYS = values.PositiveIntegerValue(
+        7, environ_name="PURGE_GRACE_DAYS", environ_prefix=None
+    )
 
     # Mentions
     MENTION_NOTIFICATION_COOLDOWN_MINUTES = values.IntegerValue(
@@ -1589,15 +1594,20 @@ class Base(Configuration):
                 "Both OPENAI_SDK and MISTRAL_SDK parameters can not be set simultaneously."
             )
 
-        # 0 is not "disabled": it would refuse every anonymous document request
-        if cls.API_ANONYMOUS_ADDRESS_THROTTLE_FACTOR < 1:
-            raise ValueError(
-                "API_ANONYMOUS_ADDRESS_THROTTLE_FACTOR must be at least 1."
-            )
-
-        # a batch of nothing would walk no subtree and never end
-        if cls.YHUB_RESET_CONNECTIONS_BATCH_SIZE < 1:
-            raise ValueError("YHUB_RESET_CONNECTIONS_BATCH_SIZE must be at least 1.")
+        for name, minimum in (
+            # 0 is not "disabled": it would refuse every anonymous document request
+            ("API_ANONYMOUS_ADDRESS_THROTTLE_FACTOR", 1),
+            # without a day between them, a restore committing while the purge
+            # erases the document would leave it live and empty
+            ("PURGE_GRACE_DAYS", 1),
+            # negative, the purge cutoff would lie ahead and take a document
+            # deleted a moment ago
+            ("TRASHBIN_CUTOFF_DAYS", 0),
+            # a batch of nothing would walk no subtree and never end
+            ("YHUB_RESET_CONNECTIONS_BATCH_SIZE", 1),
+        ):
+            if getattr(cls, name) < minimum:
+                raise ValueError(f"{name} must be at least {minimum}.")
 
         # every browser on the http fallback authorizes each poll against the backend:
         # a few milliseconds, or seconds typed as milliseconds, would flood it

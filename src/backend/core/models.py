@@ -83,6 +83,27 @@ def get_trashbin_cutoff():
     return timezone.now() - timedelta(days=settings.TRASHBIN_CUTOFF_DAYS)
 
 
+def get_purge_cutoff():
+    """
+    Return the datetime before which a soft-deleted document can be purged for good.
+
+    The grace period (PURGE_GRACE_DAYS) starts when the document leaves the trashbin:
+    hidden to everyone by then, it is still there for a recovery by hand.
+    """
+    return get_trashbin_cutoff() - timedelta(days=settings.PURGE_GRACE_DAYS)
+
+
+def blocks_purge():
+    """
+    Match the documents not past the purge cutoff: live, or with time left in
+    the trashbin or the grace period. One in the subtree of a document refuses
+    its purge.
+    """
+    return models.Q(ancestors_deleted_at__isnull=True) | models.Q(
+        ancestors_deleted_at__gte=get_purge_cutoff()
+    )
+
+
 class DuplicateEmailError(Exception):
     """Raised when an email is already associated with a pre-existing user."""
 
@@ -1059,6 +1080,38 @@ class DocumentQuerySet(MP_NodeQuerySet):
 
         return self.annotate(user_has_link_trace=models.Value(False))
 
+    def iter_purge_roots(self):
+        """
+        Yield each document past the purge cutoff, the top of each subtree only
+        as purging a document takes its subtree, with the ids of the documents
+        of its subtree that refuse its purge (`blocks_purge`), as an
+        `(id, blocker_ids)` pair.
+
+        Only the document deleted carries `deleted_at`, its descendants carry the
+        deletion in `ancestors_deleted_at`. A descendant deleted on its own before
+        its ancestor keeps its own, older, `deleted_at`: it is skipped when that
+        ancestor is past the cutoff too, unless the purge of that ancestor is
+        refused, as its own may not be. Ordered by path, a subtree is contiguous,
+        so comparing with the last root accepted is enough.
+        """
+        root_path = None
+        for document_id, path in (
+            self.filter(deleted_at__lt=get_purge_cutoff())
+            .order_by("path")
+            .values_list("id", "path")
+            .iterator()
+        ):
+            if root_path is not None and path.startswith(root_path):
+                continue
+            blocker_ids = list(
+                self.model.objects.filter(blocks_purge(), path__startswith=path)
+                .order_by("path")
+                .values_list("id", flat=True)
+            )
+            if not blocker_ids:
+                root_path = path
+            yield document_id, blocker_ids
+
 
 class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
     """
@@ -1634,7 +1687,7 @@ class Document(MP_Node, BaseModel):
 
         if self.deleted_at < get_trashbin_cutoff():
             raise RuntimeError(
-                "This document was permanently deleted and cannot be restored."
+                "This document has left the trashbin and cannot be restored."
             )
 
         # save the current deleted_at value to exclude it from the descendants update

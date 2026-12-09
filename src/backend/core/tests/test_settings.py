@@ -62,6 +62,40 @@ def test_settings_yhub_reset_connections_batch_size_zero():
     assert str(excinfo.value) == "YHUB_RESET_CONNECTIONS_BATCH_SIZE must be at least 1."
 
 
+def test_settings_purge_grace_days_zero():
+    """
+    No grace period would let a purge race a restore at the trashbin cutoff,
+    and is refused.
+    """
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+        PURGE_GRACE_DAYS = 0
+
+    with pytest.raises(ValueError) as excinfo:
+        TestSettings().post_setup()
+
+    assert str(excinfo.value) == "PURGE_GRACE_DAYS must be at least 1."
+
+
+def test_settings_trashbin_cutoff_days_negative():
+    """
+    A negative trashbin period would put the purge cutoff ahead, and purge the
+    documents deleted a moment ago: it is refused.
+    """
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+        TRASHBIN_CUTOFF_DAYS = -1
+
+    with pytest.raises(ValueError) as excinfo:
+        TestSettings().post_setup()
+
+    assert str(excinfo.value) == "TRASHBIN_CUTOFF_DAYS must be at least 0."
+
+
 def test_settings_api_anonymous_address_throttle_factor_zero():
     """A factor of zero would refuse every anonymous request and is refused."""
 
