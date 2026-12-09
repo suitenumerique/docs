@@ -10,6 +10,7 @@ and this project adheres to
 
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
 - ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
+- ✨(helm) add an opt-in cronjob purging the deleted documents #3153
 
 ### Changed
 
