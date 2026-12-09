@@ -141,6 +141,25 @@ describe('<DocMoveModal />', () => {
     expect(fetchMock.callHistory.called(TREE_URL)).toBe(false);
   });
 
+  test.each([
+    ['every document', ownedDoc],
+    ['the tree of the document', movedDoc],
+  ])(
+    'leaves the document and its sub-documents out when searching %s',
+    async (_, doc) => {
+      // The backend refuses a move into the document's own subtree.
+      render(<DocMoveModal doc={doc} isOpen onClose={vi.fn()} />, {
+        wrapper: DocPageWrapper,
+      });
+
+      expect(await screen.findByText('Allowed target')).toBeInTheDocument();
+      expect(searchUrls()).not.toHaveLength(0);
+      for (const url of searchUrls()) {
+        expect(url.searchParams.get('exclude')).toBe('moved');
+      }
+    },
+  );
+
   test('fetches the tree of the document out of a document page', async () => {
     render(<DocMoveModal doc={movedDoc} isOpen onClose={vi.fn()} />, {
       wrapper: AppWrapper,

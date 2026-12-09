@@ -1830,6 +1830,34 @@ class DocumentViewSet(
         return SearchType.TITLE
 
     @staticmethod
+    def _get_excluded_path(user, document_id):
+        """
+        Return the path of the document whose subtree the search leaves out, or None.
+
+        The document must be one the user may retrieve: otherwise its id would tell
+        them which of the documents they see sit under it.
+        """
+        if not document_id:
+            return None
+        try:
+            document = (
+                models.Document.objects.annotate_user_roles(user)
+                .annotate_user_has_link_trace(user)
+                .get(pk=document_id)
+            )
+        except models.Document.DoesNotExist as exc:
+            raise drf.exceptions.NotFound("Document not found.") from exc
+        # Same rule as `DocumentPermission`: past the trashbin cutoff, a deleted
+        # document is gone even for its owner.
+        is_past_cutoff = (
+            document.ancestors_deleted_at
+            and document.ancestors_deleted_at < models.get_trashbin_cutoff()
+        )
+        if is_past_cutoff or not document.get_abilities(user).get("retrieve"):
+            raise drf.exceptions.NotFound("Document not found.")
+        return document.path
+
+    @staticmethod
     def _search_using_indexer(indexer, request, params, search_type):
         """
         Returns a list of documents matching the query (q) according to the configured indexer.
@@ -1848,13 +1876,34 @@ class DocumentViewSet(
             except models.Document.DoesNotExist as exc:
                 raise drf.exceptions.NotFound("Document not found.") from exc
 
+        excluded_path = DocumentViewSet._get_excluded_path(
+            request.user, params.validated_data.get("exclude")
+        )
+        nb_results = None
+        if excluded_path:
+            # Compared by id: the index keeps the paths a document had before a move.
+            excluded_ids = {
+                str(document_id)
+                for document_id in models.Document.objects.filter(
+                    path__startswith=excluded_path
+                ).values_list("id", flat=True)
+            }
+            # The indexer caps its answer: ask for as many more results as the
+            # excluded subtree can take away, so it cannot crowd out the others.
+            nb_results = indexer.search_limit + len(excluded_ids)
+
         results = indexer.search(
             q=params.validated_data["q"],
             search_type=search_type,
             token=request.session.get("oidc_access_token"),
             path=path,
             visited=get_visited_document_ids_of(queryset, request.user),
+            nb_results=nb_results,
         )
+        if excluded_path:
+            results = [
+                result for result in results if result["id"] not in excluded_ids
+            ][: indexer.search_limit]
 
         return drf_response.Response(
             {
@@ -1920,8 +1969,12 @@ class DocumentViewSet(
         Only searches in the title field of documents.
         """
 
+        excluded_path = self._get_excluded_path(
+            request.user, validated_data.get("exclude")
+        )
+
         if validated_data.get("document"):
-            return self._list_descendants(request, validated_data)
+            return self._list_descendants(request, validated_data, excluded_path)
 
         top_level_documents = self.get_queryset()
         queryset = self.queryset
@@ -1962,6 +2015,8 @@ class DocumentViewSet(
         )
 
         queryset = filterset.filter_queryset(queryset)
+        if excluded_path:
+            queryset = queryset.exclude(path__startswith=excluded_path)
 
         # Apply ordering only now that everything is filtered and annotated
         queryset = filters.OrderingFilter().filter_queryset(
@@ -1976,7 +2031,7 @@ class DocumentViewSet(
             },
         )
 
-    def _list_descendants(self, request, validated_data):
+    def _list_descendants(self, request, validated_data, excluded_path=None):
         """
         List all documents descending from the document identified by the provided
         document id. Includes the parent document itself.
@@ -2015,6 +2070,8 @@ class DocumentViewSet(
             raise drf.exceptions.ValidationError(filterset.errors)
 
         queryset = filterset.qs
+        if excluded_path:
+            queryset = queryset.exclude(path__startswith=excluded_path)
         # Every descendant's top parent is the search root itself; reuse the already
         # fetched (and annotated) parent object instead of querying it again.
         return self._get_response_for_search_queryset(
