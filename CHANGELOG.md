@@ -9,6 +9,7 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
+- ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
 
 ### Changed
 
