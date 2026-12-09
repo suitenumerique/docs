@@ -5,6 +5,7 @@ import { createGlobalStyle } from 'styled-components';
 import { Box } from '@/components';
 import { Waffle } from '@/components/Waffle';
 import { ButtonLogin, gotoLogout, useAuth } from '@/features/auth';
+import { ColorSchemePicker } from '@/features/color-scheme';
 import { HelpMenu } from '@/features/help';
 import { LanguagePicker } from '@/features/language/components/LanguagePicker';
 
@@ -44,7 +45,12 @@ export const FooterActions = ({ withLogin }: FooterActionsProps) => {
           <UserMenu
             user={userMenu}
             logout={user ? gotoLogout : undefined}
-            actions={<LanguagePicker />}
+            actions={
+              <Box $direction="row" $align="center" $gap="3xs">
+                <LanguagePicker />
+                <ColorSchemePicker />
+              </Box>
+            }
             withMobileView={false}
           />
           <Waffle />

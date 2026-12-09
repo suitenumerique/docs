@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { css } from 'styled-components';
 
 import { Box, Text } from '@/components';
-import { useCunninghamTheme } from '@/cunningham';
 import {
   Doc,
   DocIcon,
@@ -67,7 +66,6 @@ export const DocTitleText = () => {
 
 const DocTitleEmojiPicker = ({ doc }: DocTitleProps) => {
   const { t } = useTranslation();
-  const { colorsTokens } = useCunninghamTheme();
   const { emoji } = getEmojiAndTitle(doc.title ?? '');
 
   if (!emoji) {
@@ -82,7 +80,9 @@ const DocTitleEmojiPicker = ({ doc }: DocTitleProps) => {
         padding-top: 3px;
         cursor: pointer;
         &:hover {
-          background-color: ${colorsTokens['gray-100']};
+          background-color: var(
+            --c--contextuals--background--semantic--neutral--secondary
+          );
           border-radius: var(--c--globals--spacings--st);
         }
         transition: background-color var(--c--globals--transitions--duration)
@@ -109,7 +109,10 @@ const DocTitleEmojiPicker = ({ doc }: DocTitleProps) => {
             aria-label={t('Simple document icon', {
               description: 'Accessible name of the default icon of a document',
             })}
-            color={colorsTokens['brand-500']}
+            style={{
+              color:
+                'var(--c--contextuals--background--palette--brand--primary)',
+            }}
           />
         }
       />

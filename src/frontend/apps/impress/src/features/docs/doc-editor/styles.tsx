@@ -32,6 +32,49 @@ export const DocsEditorStyle = createGlobalStyle`
       sans-serif
     );
   }
+  /**
+  * BlockNote dark scheme mapped on the dark tokens of the theme, so that the
+  * editor and its menus match the rest of the interface.
+  */
+  .bn-root.bn-mantine[data-color-scheme='dark'] {
+    --bn-colors-editor-background: var(
+      --c--contextuals--background--surface--primary
+    );
+    --bn-colors-menu-text: var(
+      --c--contextuals--content--semantic--neutral--primary
+    );
+    --bn-colors-menu-background: var(
+      --c--contextuals--background--surface--primary
+    );
+    --bn-colors-tooltip-text: var(
+      --c--contextuals--content--semantic--neutral--primary
+    );
+    --bn-colors-tooltip-background: var(
+      --c--contextuals--background--semantic--neutral--secondary
+    );
+    --bn-colors-hovered-text: var(
+      --c--contextuals--content--semantic--neutral--primary
+    );
+    --bn-colors-hovered-background: var(
+      --c--contextuals--background--semantic--overlay--primary-hover
+    );
+    --bn-colors-selected-text: var(
+      --c--contextuals--content--semantic--neutral--primary
+    );
+    --bn-colors-selected-background: var(
+      --c--contextuals--background--semantic--neutral--secondary
+    );
+    --bn-colors-disabled-text: var(
+      --c--contextuals--content--semantic--disabled--primary
+    );
+    --bn-colors-disabled-background: var(
+      --c--contextuals--background--semantic--disabled--secondary
+    );
+    --bn-colors-shadow: var(--c--globals--colors--black-500);
+    --bn-colors-border: var(--c--contextuals--border--surface--primary);
+    /* Multiply would darken the text over the highlights */
+    --docs--highlight-blend-mode: normal;
+  }
   .bn-root .mantine-Chip-label {
     --chip-color: var(--c--contextuals--content--semantic--brand--tertiary);
     --mantine-primary-color-filled-hover: var(--c--contextuals--content--semantic--brand--tertiary);
@@ -114,7 +157,8 @@ export const DocsEditorStyle = createGlobalStyle`
       left: -1px;
     }
     .collaboration-cursor-custom__label {
-      color: #0d0d0d;
+      /* The label background is the light color of the user */
+      color: var(--c--globals--colors--gray-1000);
       font-size: 12px;
       font-weight: 600;
       -webkit-user-select: none;
@@ -168,7 +212,7 @@ export const DocsEditorStyle = createGlobalStyle`
       color: var(--c--contextuals--content--semantic--neutral--tertiary);
     }
     a {
-      color: var(--c--globals--colors--gray-600);
+      color: var(--c--contextuals--content--semantic--neutral--secondary);
       cursor: pointer;
     }
     .bn-block-group
@@ -186,7 +230,8 @@ export const DocsEditorStyle = createGlobalStyle`
     * Quotes
     */
     blockquote {
-      border-left: 4px solid var(--c--globals--colors--gray-300);
+      border-left: 4px solid
+        var(--c--contextuals--border--semantic--neutral--secondary);
       font-style: italic;
     }
 
@@ -199,7 +244,8 @@ export const DocsEditorStyle = createGlobalStyle`
     */
     .bn-block-content:dir(rtl)[data-content-type='quote'] blockquote {
       border-left: none;
-      border-right: 4px solid var(--c--globals--colors--gray-300);
+      border-right: 4px solid
+        var(--c--contextuals--border--semantic--neutral--secondary);
       padding-left: 0;
       padding-right: 1em;
     }
@@ -232,9 +278,10 @@ export const DocsEditorStyle = createGlobalStyle`
     */
     ins,
     [data-type='modification'] {
-      background: var(--c--globals--colors--brand-100);
-      border-bottom: 2px solid var(--c--globals--colors--brand-300);
-      color: var(--c--globals--colors--brand-700);
+      background: var(--c--contextuals--background--semantic--brand--secondary);
+      border-bottom: 2px solid
+        var(--c--contextuals--border--semantic--brand--secondary);
+      color: var(--c--contextuals--content--semantic--brand--primary);
     }
 
     /**
@@ -243,6 +290,29 @@ export const DocsEditorStyle = createGlobalStyle`
     .ProseMirror .selectedCell:after {
       background: var(--c--contextuals--background--semantic--brand--tertiary);
       mix-blend-mode: multiply;
+    }
+    /**
+    * Dark scheme: colors BlockNote hardcodes for a light background
+    */
+    &[data-color-scheme='dark'] {
+      .ProseMirror .selectedCell:after {
+        mix-blend-mode: screen;
+      }
+      [data-content-type='quote'] blockquote {
+        color: var(--c--contextuals--content--semantic--neutral--tertiary);
+      }
+      [data-content-type='table'] th,
+      [data-content-type='table'] td {
+        border-color: var(
+          --c--contextuals--border--semantic--neutral--secondary
+        );
+      }
+      [data-file-block] .bn-add-file-button {
+        color: var(--c--contextuals--content--semantic--neutral--tertiary);
+        background-color: var(
+          --c--contextuals--background--semantic--neutral--tertiary
+        );
+      }
     }
     .bn-table-drop-cursor, .ProseMirror .column-resize-handle {
       background-color: var(
@@ -366,7 +436,9 @@ export const DocsEditorStyle = createGlobalStyle`
     }
 
     & .bn-inline-content code {
-      background-color: gainsboro;
+      background-color: var(
+        --c--contextuals--background--semantic--neutral--secondary
+      );
       padding: 2px;
       border-radius: 4px;
     }

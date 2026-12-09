@@ -1,6 +1,12 @@
 @import url('@gouvfr-lasuite/ui-components/style');
 @import url('./cunningham-tokens.css');
 
+/* Native controls and scrollbars follow the dark variants of the themes */
+.cunningham-theme--dark,
+.cunningham-theme--dsfr-dark {
+  color-scheme: dark;
+}
+
 :root {
   /**
   * Input

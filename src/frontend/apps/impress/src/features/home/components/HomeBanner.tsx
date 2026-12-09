@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { css } from 'styled-components';
 
-import { Box, Icon, Text } from '@/components';
+import { Box, Icon, Text, ThemedImage } from '@/components';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
 import { ProConnectButton, gotoLogin } from '@/features/auth';
@@ -49,7 +49,7 @@ export default function HomeBanner() {
           $gap={spacingsTokens['sm']}
         >
           {icon?.src && (
-            <Image
+            <ThemedImage
               data-testid="header-icon-docs"
               width={0}
               height={0}

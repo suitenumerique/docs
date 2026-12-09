@@ -14,6 +14,7 @@ and this project adheres to
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
+- ✨(frontend) add a dark mode #3143
 - ✨(backend) merge the duplicates when migrating the users to accounts #3105
 
 ### Changed
@@ -42,6 +43,7 @@ and this project adheres to
 - 🐛(frontend) move the caret to the checklist item above on ArrowUp #2955
 - 🐛(frontend) let columns be resized again by dragging their border #3094
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
+- 🐛(helm) set the cache key prefix with its current variable name #3143
 
 
 ## [v6.1.1] - 2026-11-24

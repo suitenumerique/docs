@@ -83,7 +83,7 @@ backend:
     YHUB_API_BASE_URL: http://impress-docs-yhub:443
     Y_PROVIDER_API_BASE_URL: http://impress-docs-y-provider:443/api/
     Y_PROVIDER_API_KEY: my-secret
-    CACHES_KEY_PREFIX: "{{ now | unixEpoch }}"
+    CACHES_DEFAULT_KEY_PREFIX: "{{ now | unixEpoch }}"
   django:
     envVars:
       WEB_CONCURRENCY: 1

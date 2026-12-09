@@ -194,9 +194,8 @@ export const DocsGridItemTitle = ({
         {doc.is_favorite && (
           <>
             <Icon
-              $layer="background"
               $theme="neutral"
-              $variation="primary"
+              $variation="tertiary"
               $size="sm"
               icon={<StarIcon aria-hidden="true" width={16} height={16} />}
             />
@@ -240,9 +239,8 @@ const IconPublic = ({ isPublic }: { isPublic: boolean }) => {
 
   return (
     <Icon
-      $layer="background"
       $theme="neutral"
-      $variation="primary"
+      $variation="tertiary"
       $size="sm"
       aria-label={
         isPublic
@@ -296,13 +294,7 @@ export const DocsGridItemDate = ({
   const { formatDate } = useDate();
 
   return (
-    <Text
-      $size="xs"
-      $layer="background"
-      $theme="neutral"
-      $variation="primary"
-      $shrink="0"
-    >
+    <Text $size="xs" $theme="neutral" $variation="tertiary" $shrink="0">
       {isRelativeDate ? (
         <Tooltip content={formatDate(doc.updated_at)} placement="top">
           <time dateTime={doc.updated_at}>{dateToDisplay}</time>

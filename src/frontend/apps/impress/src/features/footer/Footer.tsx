@@ -1,9 +1,8 @@
-import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styled, { css } from 'styled-components';
 
-import { Box, StyledLink, Text } from '@/components/';
+import { Box, StyledLink, Text, ThemedImage } from '@/components/';
 import { Title } from '@/components/Title';
 import { useConfig } from '@/core/config';
 
@@ -81,12 +80,7 @@ export const Footer = () => {
                   $height="fit-content"
                 >
                   {logo?.src && (
-                    <Image
-                      priority
-                      width={0}
-                      height={0}
-                      {...(({ withTitle: _, ...rest }) => rest)(logo)}
-                    />
+                    <ThemedImage priority width={0} height={0} {...logo} />
                   )}
                   {logo?.withTitle && (
                     <Box $css="zoom:1.4;">
@@ -135,7 +129,7 @@ export const Footer = () => {
           $padding={{ top: 'tiny' }}
           $css={`
             flex-wrap: wrap;
-            border-top: 1px solid var(--c--globals--colors--gray-200); 
+            border-top: 1px solid var(--c--contextuals--border--semantic--neutral--tertiary);
             column-gap: 1rem;
             row-gap: .5rem;
           `}
@@ -150,7 +144,7 @@ export const Footer = () => {
                   padding-right: 1rem;
                   &:not(:last-child) {
                     box-shadow: inset -1px 0px 0px 0px
-                      var(--c--globals--colors--gray-200);
+                      var(--c--contextuals--border--semantic--neutral--tertiary);
                   }
                 `}
               >

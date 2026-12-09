@@ -60,7 +60,7 @@ const barCss = css`
 const separatorCss = css`
   width: 1px;
   height: 1.25rem;
-  background: var(--c--theme--colors--greyscale-200, #e5e5e5);
+  background: var(--c--contextuals--border--surface--primary);
 `;
 
 // The ui-kit DropdownMenu renders its popover in a React Aria portal at the

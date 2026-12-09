@@ -31,6 +31,7 @@ backend:
     DJANGO_EMAIL_URL_APP: https://{{ .Values.feature }}-docs.{{ .Values.domain }}
     DJANGO_EMAIL_USE_SSL: False
     FRONTEND_SILENT_LOGIN_ENABLED: True
+    FRONTEND_THEME: dsfr
     LOGGING_LEVEL_LOGGERS_ROOT: DEBUG
     LOGGING_LEVEL_LOGGERS_APP: DEBUG
     OIDC_USERINFO_SHORTNAME_FIELD: "first_name"
@@ -76,7 +77,7 @@ backend:
     YHUB_API_BASE_URL: http://impress-docs-yhub:443
     Y_PROVIDER_API_BASE_URL: http://impress-docs-y-provider:443/api/
     Y_PROVIDER_API_KEY: my-secret
-    CACHES_KEY_PREFIX: "{{ now | unixEpoch }}"
+    CACHES_DEFAULT_KEY_PREFIX: "{{ now | unixEpoch }}"
   migrate:
     command:
       - "/bin/sh"
@@ -120,6 +121,10 @@ backend:
         echo "Database is ready"
         python manage.py createsuperuser --email admin@example.com --password admin
     restartPolicy: Never
+
+  themeCustomization:
+    enabled: true
+    file_content: {{ readFile "../dev/configuration/theme/dsfr.json" }}
 
   # Extra volume mounts to manage our local custom CA and avoid to set ssl_verify: false
   extraVolumeMounts: {}

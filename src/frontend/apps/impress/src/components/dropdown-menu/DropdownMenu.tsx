@@ -65,7 +65,7 @@ export const DropdownMenu = ({
   selectedValues,
   testId,
 }: PropsWithChildren<DropdownMenuProps>) => {
-  const { spacingsTokens, colorsTokens } = useCunninghamTheme();
+  const { spacingsTokens } = useCunninghamTheme();
   const keyboardAction = useKeyboardAction();
   const [isOpen, setIsOpen] = useState(opened ?? false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -138,7 +138,9 @@ export const DropdownMenu = ({
               $css={
                 arrowCss ??
                 css`
-                  color: var(--c--globals--colors--brand-600);
+                  color: var(
+                    --c--contextuals--content--semantic--brand--secondary
+                  );
                 `
               }
               iconName={isOpen ? 'arrow_drop_up' : 'arrow_drop_down'}
@@ -208,7 +210,7 @@ export const DropdownMenu = ({
                 $align="center"
                 $justify="space-between"
                 $background="var(--c--contextuals--background--surface--primary)"
-                $color={colorsTokens['brand-600']}
+                $color="var(--c--contextuals--content--semantic--brand--secondary)"
                 $padding={{ vertical: 'xs', horizontal: 'base' }}
                 $width="100%"
                 $gap={spacingsTokens['base']}
@@ -233,7 +235,9 @@ export const DropdownMenu = ({
                     `
                   }
                   font-size: var(--c--globals--font--sizes--sm);
-                  color: var(--c--globals--colors--gray-1000);
+                  color: var(
+                    --c--contextuals--content--semantic--neutral--primary
+                  );
                   font-weight: var(--c--globals--font--weights--medium);
                   cursor: ${isDisabled ? 'not-allowed' : 'pointer'};
                   user-select: none;

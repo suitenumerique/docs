@@ -137,7 +137,7 @@ interface BlockNoteEditorProps {
 export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
   const { user } = useAuth();
   const { setEditor } = useEditorStore();
-  const { themeTokens } = useCunninghamTheme();
+  const { themeTokens, colorScheme } = useCunninghamTheme();
   const refEditorContainer = useRef<HTMLDivElement>(null);
 
   const { i18n, t } = useTranslation();
@@ -389,7 +389,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
         formattingToolbar={false}
         slashMenu={false}
         sideMenu={false}
-        theme="light"
+        theme={colorScheme}
         comments={false}
         aria-label={t('Document editor', {
           description: 'Accessible name of the editor area',
@@ -432,6 +432,7 @@ export const BlockNoteReader = ({
   const { user } = useAuth();
   const { setEditor } = useEditorStore();
   const { threadStore } = useComments(docId, false, user);
+  const colorScheme = useCunninghamTheme((state) => state.colorScheme);
   const editor = useCreateBlockNote(
     withCollaboration({
       collaboration: {
@@ -484,7 +485,7 @@ export const BlockNoteReader = ({
         className="--docs--main-editor"
         editor={editor}
         editable={false}
-        theme="light"
+        theme={colorScheme}
         formattingToolbar={false}
         slashMenu={false}
         comments={false}
