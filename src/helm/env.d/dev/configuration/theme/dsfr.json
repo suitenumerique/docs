@@ -1,0 +1,54 @@
+{
+  "home": {
+    "with-proconnect": true,
+    "icon-banner": {
+      "src": "/assets/icon-docs-dsfr.svg",
+      "dark": {
+        "src": "/assets/icon-docs-dsfr-dark.svg"
+      },
+      "style": {
+        "width": "64px",
+        "height": "auto"
+      },
+      "alt": ""
+    }
+  },
+  "header": {
+    "logo": {
+      "src": "/assets/logo-gouv.svg",
+      "style": {
+        "width": "110px",
+        "height": "auto"
+      },
+      "alt": "Gouvernement Logo"
+    },
+    "icon": {
+      "src": "/assets/icon-docs-dsfr-v4.png",
+      "dark": {
+        "src": "/assets/icon-docs-dsfr-v4-dark.png"
+      },
+      "width": 120,
+      "height": 48,
+      "style": {
+        "width": "120px",
+        "height": "auto"
+      },
+      "alt": "",
+      "withTitle": false
+    }
+  },
+  "favicon": {
+    "light": {
+      "href": "/assets/favicon-dsfr.png",
+      "type": "image/png"
+    },
+    "dark": {
+      "href": "/assets/favicon-dark-dsfr.png",
+      "type": "image/png"
+    }
+  },
+  "waffle": {
+    "apiUrl": "https://lasuite.numerique.gouv.fr/api/services",
+    "showMoreLimit": 9
+  }
+}
