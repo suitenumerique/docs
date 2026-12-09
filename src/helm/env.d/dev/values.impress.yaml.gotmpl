@@ -17,6 +17,9 @@ backend:
   # scraped by the Prometheus of the cluster, see serviceMonitor below
   metrics:
     enabled: true
+  # opt-in in the chart: it deletes documents for good
+  purgeDeletedDocuments:
+    enabled: true
   envVars:
     PROMETHEUS_API_KEY:
       secretKeyRef:

@@ -1,4 +1,19 @@
-{{- if .Values.backend.cronjobs -}}
+{{- $cronjobs := .Values.backend.cronjobs | default list -}}
+{{- with .Values.backend.purgeDeletedDocuments -}}
+{{- if .enabled -}}
+{{- $command := list "python" "manage.py" "purge_deleted_documents" -}}
+{{- $limit := .limit | default 0 -}}
+{{- /* a large number reaches the template as a float, rendered 1e+06 */ -}}
+{{- if or (and (kindIs "string" $limit) (not (regexMatch "^[0-9]+$" $limit))) (lt ($limit | int64) 0) (ne ($limit | int64 | float64) ($limit | float64)) -}}
+{{- fail "backend.purgeDeletedDocuments.limit must be a whole number, 0 for no limit" -}}
+{{- end -}}
+{{- if ($limit | int64) -}}
+{{- $command = concat $command (list "--limit" ($limit | int64 | toString)) -}}
+{{- end -}}
+{{- $cronjobs = append $cronjobs (dict "name" "purge" "schedule" .schedule "command" $command) -}}
+{{- end -}}
+{{- end -}}
+{{- if $cronjobs -}}
 {{- $envVars := include "impress.common.env" (list . .Values.backend) -}}
 {{- $fullName := include "impress.backend.fullname" . -}}
 {{- $component := "backend" -}}
@@ -7,7 +22,7 @@
 apiVersion: batch/v1
 kind: CronJobList
 items:
-{{- range .Values.backend.cronjobs }}
+{{- range $cronjobs }}
   - apiVersion: batch/v1
     kind: CronJob
     metadata:
@@ -30,7 +45,7 @@ items:
             spec:
               {{- if $.Values.image.credentials }}
               imagePullSecrets:
-                - name: {{ include "impress.secret.dockerconfigjson.name" (dict "fullname" (include "impress.fullname" .) "imageCredentials" $.Values.image.credentials) }}
+                - name: {{ include "impress.secret.dockerconfigjson.name" (dict "fullname" (include "impress.fullname" $) "imageCredentials" $.Values.image.credentials) }}
               {{- end}}
               shareProcessNamespace: {{ $.Values.backend.shareProcessNamespace }}
               containers:
