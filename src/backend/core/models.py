@@ -1208,6 +1208,28 @@ class Document(MP_Node, BaseModel):
         """
         return not self.has_deleted_children and self.numchild == 0
 
+    def forget_purged_children(self):
+        """
+        Treat as a leaf a document whose children are all gone, while its
+        counts say otherwise: treebeard trusts them to place a new child, and
+        the purge deletes deleted children without touching their parent's
+        `has_deleted_children`, maybe after this document was read.
+        """
+        if not self.is_leaf() and not self.get_children().exists():
+            self.numchild = 0
+            self.has_deleted_children = False
+
+    def add_child(self, **kwargs):
+        """Add a child, placed from the children left (`forget_purged_children`)."""
+        self.forget_purged_children()
+        return super().add_child(**kwargs)
+
+    def move(self, target, pos=None):
+        """Move, placed from the children left (`forget_purged_children`)."""
+        if pos in ("first-child", "last-child", "sorted-child"):
+            target.forget_purged_children()
+        return super().move(target, pos=pos)
+
     @property
     def key_base(self):
         """Key base of the location where the document is stored in object storage."""
