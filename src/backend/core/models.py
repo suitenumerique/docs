@@ -1139,7 +1139,7 @@ class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
         return self._queryset_class(self.model).order_by("path")
 
 
-# pylint: disable=too-many-public-methods
+# pylint: disable=too-many-public-methods,too-many-instance-attributes
 class Document(MP_Node, BaseModel):
     """Pad document, the content of which lives in the collaboration server."""
 
@@ -1242,6 +1242,22 @@ class Document(MP_Node, BaseModel):
         """
         return not self.has_deleted_children and self.numchild == 0
 
+    def forget_purged_children(self):
+        """
+        Treat as a leaf a document whose children are all gone, while its
+        counts say otherwise: treebeard trusts them to place a new child, and
+        the purge deletes deleted children without touching their parent's
+        `has_deleted_children`, maybe after this document was read.
+        """
+        if not self.is_leaf() and not self.get_children().exists():
+            self.numchild = 0
+            self.has_deleted_children = False
+
+    def add_child(self, **kwargs):
+        """Add a child, placed from the children left (`forget_purged_children`)."""
+        self.forget_purged_children()
+        return super().add_child(**kwargs)
+
     @property
     def key_base(self):
         """Key base of the location where the document is stored in object storage."""
@@ -1279,7 +1295,13 @@ class Document(MP_Node, BaseModel):
         ]
 
     def move(self, target, pos=None):
-        """Move the document, and report its subtree date to its new ancestors."""
+        """
+        Move the document, placed from the children left
+        (`forget_purged_children`), and report its subtree date to its new
+        ancestors.
+        """
+        if pos in ("first-child", "last-child", "sorted-child"):
+            target.forget_purged_children()
         super().move(target, pos=pos)
 
         # treebeard moves the rows in SQL: the instance still holds its old path
