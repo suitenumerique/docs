@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added

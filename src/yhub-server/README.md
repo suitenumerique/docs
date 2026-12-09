@@ -814,8 +814,8 @@ Erasing the content for good is a third operation, `DELETE .../ydoc?hard=true`
 (`YHub.deleteDoc(docRef, { hard: true })`), gated by the `delete` facet that the
 admin token alone is granted. It is not what deleting a document in Docs does: a
 soft-deleted one stops being restorable after `TRASHBIN_CUTOFF_DAYS`, and its
-content is kept until the backend purges it, `PURGE_GRACE_DAYS` later, with
-this call (`YHubService.erase_ydoc`).
+content is kept until the backend purges it, `PURGE_GRACE_DAYS` later
+(`purge_deleted_documents` command), with this call (`YHubService.erase_ydoc`).
 
 A hard deletion is final for that room: the content and its history are erased,
 the docid can never be written again, `restore-ydoc` answers 409 for it, and no
