@@ -68,6 +68,7 @@ describe('the document and its transports', () => {
   it('never lets a browser DELETE the document', () => {
     expect(grants(editor, { endpoint: { ydoc: '---d' } })).toBe(false);
     expect(grants(editor, { delete: ['soft'] })).toBe(false);
+    expect(grants(editor, { delete: ['hard'] })).toBe(false);
   });
 
   it('withholds create — populating initial content is the admin token', () => {
@@ -224,9 +225,9 @@ describe('the admin token', () => {
     expect(grants(admin, { history: { from: 0 } })).toBe(true);
   });
 
-  it('soft-deletes but never hard-deletes over REST, and is not granted prune', () => {
+  it('soft- and hard-deletes, and is not granted prune', () => {
     expect(grants(admin, { delete: ['soft'] })).toBe(true);
-    expect(grants(admin, { delete: ['hard'] })).toBe(false);
+    expect(grants(admin, { delete: ['hard'] })).toBe(true);
     expect(grants(admin, { history: { from: 0, prune: true } })).toBe(false);
   });
 

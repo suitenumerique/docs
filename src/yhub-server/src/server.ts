@@ -122,6 +122,13 @@ const seedFromLegacyStore = async (docRef: DocRef): Promise<void> => {
   }
 };
 
+// Whether a request hard-deletes a room (`DELETE .../ydoc?hard=true`, the
+// backend's purge). Read the raw query only: a keyed `getQuery(name)` decodes
+// it in place, under yhub's own parsing of it.
+export const isErasure = (method: string, query: string | undefined): boolean =>
+  method === 'delete' &&
+  new URLSearchParams(query ?? '').get('hard') === 'true';
+
 const auth = createAuthPlugin<AppAuthInfo>({
   /**
    * Who is asking. Returning `null` here would mean "an anonymous caller" — it is
@@ -140,11 +147,12 @@ const auth = createAuthPlugin<AppAuthInfo>({
       const authorization = req.getHeader('authorization');
       const cookie = req.getHeader('cookie');
       const origin = req.getHeader('origin');
-      // The seed below needs to know one thing about the route — whether this is
-      // the `migrate` call — so the endpoint name is read off the path here, where
+      // The seed below needs to know two things about the request — whether it
+      // is the `migrate` call, or a hard deletion — so they are read here, where
       // the request still exists, and carried on the identity.
       // `/collaboration/{name}/{version}/...` → index 2.
       const endpoint = req.getUrl().split('/')[2] ?? '';
+      const erasing = isErasure(req.getMethod(), req.getQuery());
 
       if (authorization !== '') {
         // backend-to-server call: RS256 JWT signed by Django, verified against
@@ -191,7 +199,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
           throw apiError(401, 'Not an admin token');
         }
         // admin tokens act as the "system" user (no per-user admin identities yet)
-        return { userid: 'system', admin: true, endpoint };
+        return { userid: 'system', admin: true, endpoint, erasing };
       }
       // No origin check here: `server.cors` below is the allowlist, and yhub applies it to the
       // websocket upgrade and to every REST request before this runs. Checking it a second time
@@ -260,10 +268,13 @@ const auth = createAuthPlugin<AppAuthInfo>({
             // legacy store is branchless — `{docid}/file` *is* main — so seeding any
             // other room would write main's content into an orphan room, and the
             // per-docid verdict cache would then report that docid as done and leave
-            // the real room empty.
+            // the real room empty. Nor for a hard deletion: it would load content
+            // only to erase it, a large one at the risk of running out of memory,
+            // and fail the erasure whenever the legacy store is unreachable.
             if (
               SOFT_MIGRATION &&
               authInfo.endpoint !== 'migrate' &&
+              authInfo.erasing !== true &&
               org === ORG &&
               branch === 'main' &&
               UUID4.test(docid)

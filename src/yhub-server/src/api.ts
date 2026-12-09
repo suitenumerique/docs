@@ -450,12 +450,10 @@ export const api = [
         if (!by) {
           return jsonResponse(401, { error: 'Authentication required' });
         }
-        // No `checkPermissions` here, deliberately. The honest facet for what
-        // follows would be `delete: ['hard']`, and the admin grant withholds
-        // `'hard'` on purpose so that `DELETE /ydoc?hard=true` stays refused over
-        // REST. The erasure below reaches `deleteDoc` programmatically, which the
-        // `delete` facet does not gate; the endpoint facet — this route is named
-        // by no browser grant — is what admits the caller.
+        // No `checkPermissions` here: the erasure below reaches `deleteDoc`
+        // programmatically, which the `delete` facet does not gate; the endpoint
+        // facet — this route is named by no browser grant — is what admits the
+        // caller.
         // Nothing compacts this room while the erasure runs: this drops the
         // task already waiting for it and refuses to enqueue another, which
         // leaves one writer to race with — a task a worker had claimed before

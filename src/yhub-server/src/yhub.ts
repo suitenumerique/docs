@@ -19,6 +19,8 @@ export interface AppAuthInfo {
   userid: string;
   admin?: boolean;
   endpoint?: string;
+  // the admin token hard-deleting a room, which the legacy seed skips
+  erasing?: boolean;
   cookie?: string;
   origin?: string;
 }

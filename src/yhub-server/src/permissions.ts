@@ -138,17 +138,17 @@ export const browserDocumentPermissions = (
 });
 
 /**
- * Django's admin token: everything, with one deliberate hole. `delete: ['soft']`
- * and not `'hard'` — yhub 0.8 made `DELETE /ydoc?hard=true` reachable over REST
- * for the first time, and Docs keeps irreversible erasure programmatic, behind
- * `reset-ydoc`, exactly as `yhub_services.delete_ydoc` describes.
+ * Django's admin token: everything but `prune`. `delete` includes `'hard'` for
+ * the purge of the documents deleted long ago (`yhub_services.erase_ydoc`): a
+ * hard deletion erases the content and stays final, so no compaction stores the
+ * room again. The same token could already erase content through `reset-ydoc`.
  */
 export const adminDocumentPermissions: DocumentPermissionsV1 = {
   type: 'permissions:document:v1',
   ydoc: 'cru-',
   awareness: '-ru-',
   history: { from: 0 },
-  delete: ['soft'],
+  delete: ['soft', 'hard'],
   endpoint: { '*': 'crud' },
 };
 
