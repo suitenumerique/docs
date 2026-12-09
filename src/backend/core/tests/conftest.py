@@ -119,6 +119,13 @@ def yhub_content_fixture():
         yield mock_get_ydoc
 
 
+@pytest.fixture(name="purge_cutoffs")
+def purge_cutoffs_fixture(settings):
+    """Pin the trashbin and purge grace periods so that the tests read in days."""
+    settings.TRASHBIN_CUTOFF_DAYS = 30
+    settings.PURGE_GRACE_DAYS = 7
+
+
 @pytest.fixture(name="indexer_settings")
 def indexer_settings_fixture(settings):
     """
