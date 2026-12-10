@@ -1303,7 +1303,7 @@ class Document(MP_Node, BaseModel):
         return (
             queryset.filter(
                 models.Q(user=user) | models.Q(team__in=user.teams),
-                document__path=Left(models.Value(self.path), Length("document__path")),
+                document__path__in=self.get_self_and_ancestors_paths(),
                 document__ancestors_deleted_at__isnull=True,
             )
             .order_by("created_at")
@@ -1516,6 +1516,7 @@ class Document(MP_Node, BaseModel):
             "ai_transform": ai_access,
             "ai_translate": ai_access,
             "attachment_upload": can_update,
+            "authors": has_access_role,
             "media_check": can_get,
             "children_list": can_get,
             "children_create": can_create_children,

@@ -791,8 +791,11 @@ class DocumentViewSet(
                     {bound: ["A timestamp in milliseconds is required."]}
                 )
 
-        # `versions_list` implies an access: the history starts at the oldest one
+        # The `authors` ability implies an access: the history starts at the
+        # oldest one
         access = document.get_first_access(request.user)
+        if access is None:
+            raise drf.exceptions.PermissionDenied()
         history_start = int(access.created_at.timestamp() * 1000)
         from_ms = max(bounds["from"], history_start)
         if from_ms > bounds["to"]:
@@ -824,7 +827,11 @@ class DocumentViewSet(
             except ValueError:
                 continue
 
-        users = models.User.objects.filter(id__in=user_ids).order_by("id")
+        users = (
+            models.User.objects.filter(id__in=user_ids)
+            .only("id", "full_name", "short_name")
+            .order_by("id")
+        )
 
         return drf.response.Response(
             serializers.UserLightSerializer(users, many=True).data
