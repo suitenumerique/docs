@@ -40,6 +40,7 @@ import { Box } from '@/components';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
 import {
+  CommentOrphanGuardExtension,
   DocsCommentsStyle,
   InlineNodeCommentsExtension,
   useCommentSidebarStore,
@@ -317,6 +318,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
           resolveUsers,
           schema: commentEditorSchema,
         }),
+        CommentOrphanGuardExtension({ threadStore }),
         InlineNodeCommentsExtension(),
         ...(aiExtension ? [aiExtension] : []),
       ],
@@ -452,6 +454,7 @@ export const BlockNoteReader = ({
             return Promise.resolve([]);
           },
         }),
+        CommentOrphanGuardExtension({ threadStore }),
       ],
     }),
     [initialContent, threadStore],

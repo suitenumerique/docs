@@ -39,6 +39,7 @@ export class DocsThreadStore extends ThreadStore {
   private lastPingAt = 0;
   private pingTimer?: ReturnType<typeof setTimeout>;
   private onMentionError?: () => void;
+  private loaded = false;
 
   constructor(
     protected docId: Doc['id'],
@@ -55,6 +56,14 @@ export class DocsThreadStore extends ThreadStore {
 
       this.refreshThreads();
     }
+  }
+
+  /**
+   * False until the threads were fetched once: until then an empty list
+   * says nothing about the threads of the document.
+   */
+  public get areThreadsLoaded() {
+    return this.loaded;
   }
 
   public destroy() {
@@ -430,6 +439,7 @@ export class DocsThreadStore extends ThreadStore {
       next.set(thread.id, threadData);
     });
     this.threads = next;
+    this.loaded = true;
     this.notifySubscribers();
   }
 
