@@ -81,7 +81,9 @@ def test_api_documents_authors_link_editor(mock_get_authors, reach):
     "role", ["reader", "commenter", "editor", "administrator", "owner"]
 )
 @mock.patch.object(YHubService, "get_authors")
-def test_api_documents_authors_members(mock_get_authors, role):
+def test_api_documents_authors_members(
+    mock_get_authors, role, django_assert_num_queries
+):
     """
     A member gets the users the history is attributed to, members or not,
     without the ids that are no users.
@@ -105,7 +107,9 @@ def test_api_documents_authors_members(mock_get_authors, role):
     client = APIClient()
     client.force_login(user)
 
-    response = get_authors(client, document)
+    # the user, the document, the oldest access of the user and the authors
+    with django_assert_num_queries(4):
+        response = get_authors(client, document)
 
     assert response.status_code == 200
     assert response.json() == [
@@ -113,6 +117,26 @@ def test_api_documents_authors_members(mock_get_authors, role):
     ]
     # what came before the access of the user is not theirs to know
     mock_get_authors.assert_called_once_with(document, ACCESS_MS, 9999999999999)
+
+
+@mock.patch.object(models.Document, "get_first_access", return_value=None)
+@mock.patch.object(YHubService, "get_authors")
+def test_api_documents_authors_access_gone(mock_get_authors, _mock_first_access):
+    """
+    An access removed between the check of the abilities and the read of the
+    oldest access leaves no history to bound: refused, not a server error.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory()
+    factories.UserDocumentAccessFactory(document=document, user=user)
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = get_authors(client, document)
+
+    assert response.status_code == 403
+    mock_get_authors.assert_not_called()
 
 
 @mock.patch.object(YHubService, "get_authors")
