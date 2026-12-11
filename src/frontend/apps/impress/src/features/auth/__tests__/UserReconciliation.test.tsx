@@ -1,6 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import fetchMock from 'fetch-mock';
-import React from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
 import { AppWrapper } from '@/tests/utils';
