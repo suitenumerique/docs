@@ -1230,6 +1230,14 @@ class Base(Configuration):
             environ_prefix=None,
         ),
     }
+    # Read by the reschedule_processing_analysis command of django-lasuite. With
+    # the file-scanner backend, a lost webhook is only recovered by this command:
+    # use a value far below the default of 3 days (e.g. 0.25).
+    MALWARE_DETECTION_RESCHEDULE_PROCESSING_ANALYSIS_DAYS = values.FloatValue(
+        3,
+        environ_name="MALWARE_DETECTION_RESCHEDULE_PROCESSING_ANALYSIS_DAYS",
+        environ_prefix=None,
+    )
 
     API_USERS_LIST_LIMIT = values.PositiveIntegerValue(
         default=5,
