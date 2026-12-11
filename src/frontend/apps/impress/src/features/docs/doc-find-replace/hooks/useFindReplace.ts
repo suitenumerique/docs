@@ -90,17 +90,39 @@ export const useFindReplace = (editor: DocsBlockNoteEditor | undefined) => {
     [tiptapEditor],
   );
 
-  const goToNext = useCallback(() => {
-    tiptapEditor?.commands.goToNextResult();
-    hideFormattingToolbar();
-    scrollActiveIntoView();
-  }, [tiptapEditor, scrollActiveIntoView, hideFormattingToolbar]);
+  // The extension's first next/previous only selects the result already
+  // shown as current; the counter displays it, so step once more to move.
+  const goToResult = useCallback(
+    (direction: 'next' | 'previous') => {
+      if (!tiptapEditor) {
+        return;
+      }
 
-  const goToPrevious = useCallback(() => {
-    tiptapEditor?.commands.goToPreviousResult();
-    hideFormattingToolbar();
-    scrollActiveIntoView();
-  }, [tiptapEditor, scrollActiveIntoView, hideFormattingToolbar]);
+      const storage = tiptapEditor.storage.findAndReplace;
+      const { searchTerm, currentIndex } = storage;
+      const step = () =>
+        direction === 'next'
+          ? tiptapEditor.commands.goToNextResult()
+          : tiptapEditor.commands.goToPreviousResult();
+
+      step();
+      if (
+        storage.searchTerm === searchTerm &&
+        storage.currentIndex === currentIndex &&
+        storage.results.length > 1
+      ) {
+        step();
+      }
+
+      hideFormattingToolbar();
+      scrollActiveIntoView();
+    },
+    [tiptapEditor, scrollActiveIntoView, hideFormattingToolbar],
+  );
+
+  const goToNext = useCallback(() => goToResult('next'), [goToResult]);
+
+  const goToPrevious = useCallback(() => goToResult('previous'), [goToResult]);
 
   const replaceCurrent = useCallback(() => {
     tiptapEditor?.commands.replace();
