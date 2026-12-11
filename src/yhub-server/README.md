@@ -99,8 +99,10 @@ It is not a fork of yhub — it is a thin wrapper, written in TypeScript under
 
 Public exposure: the browser needs the websocket `/collaboration/ws/`,
 `/collaboration/ydoc/` for the http fallback, `/collaboration/activity/` and
-`/collaboration/changeset/` for the editing history, `/collaboration/rollback/`
-for restoring a document to a point in it, plus `/collaboration/jwks/v1`, which
+`/collaboration/changeset/` for the editing history, `/collaboration/version/`
+for named-version metadata, `/collaboration/rollback/` for restoring the
+editor fragment with bounded rollback, plus
+`/collaboration/jwks/v1`, which
 carries public keys and nothing else. Every other route this server serves —
 `prune`, `reset-connections`, `migrate`, `create-ydoc`, `restore-ydoc`,
 `reset-ydoc` — is refused to a browser by the permission tables themselves (see
@@ -127,11 +129,13 @@ Masks are positional `crud` strings where `-` denies, so `'-r--'` is read-only.
 | `ydoc` | `-r--` | `-ru-` | as reader/editor | `cru-` |
 | `awareness` | `-r--` | `-ru-` | as reader/editor | `-ru-` |
 | `history` | `from: <access date>` | `from: <access date>`, `rollback` | — | `from: 0` |
+| `history.version` | `-r--` | `-r--` | — | — |
 | `delete` | — | — | — | `['soft']` |
 | `endpoint.ws` | `-r--` | `-ru-` | as reader/editor | `crud` (`'*'`) |
 | `endpoint.ydoc` | `-r--` | `-ru-` | as reader/editor | `crud` (`'*'`) |
 | `endpoint.activity` | `-r--` | `-r--` | — | `crud` (`'*'`) |
 | `endpoint.changeset` | `-r--` | `-r--` | — | `crud` (`'*'`) |
+| `endpoint.version` | `-r--` | `-r--` | — | `crud` (`'*'`) |
 | `endpoint.rollback` | — | `c---` | — | `crud` (`'*'`) |
 | every other endpoint | — | — | — | `crud` (`'*'`) |
 
@@ -141,7 +145,28 @@ All three browser columns are the same document permission,
 there is a history to read. `abilities.retrieve` decided whether there is any
 access at all before either.
 
-Six of those cells are decisions rather than transcriptions:
+BlockNote 0.57 identifies timeline entries as `<from>-<to>`, including the
+synthetic beginning entry whose two timestamps are equal. Restore validates
+both timestamps as ordered, nonnegative safe integers and requires `to + 1`
+to remain safe. The sidebar requests
+`GET /collaboration/changeset/v1/{org}/{docid}` with
+`from=<selected to + 1>&ydoc=true` and no finite `to`. The server clamps
+the history window to the user's access date and garbage-collects older deleted
+content. The browser receives current content and retained deleted content in
+that bounded window, then collects only `document-store` IDs, including deleted
+descendants. It sends these IDs and the same inclusive `from` to native
+`POST /collaboration/rollback/v1/{org}/{docid}` using lib0-any encoding.
+Other shared roots stay intact; `GET /ydoc?gc=false` remains forbidden to bounded
+browser users. The client refreshes the live document from current GC state
+afterwards. It does not save a named checkpoint before restoring; rollback
+itself adds an update to continuous history.
+
+Restore is additive, not an atomic replacement or an editing lock. Remote edits
+can race with the changeset/rollback requests: IDs created after the bounded
+snapshot can survive, and later changes to already selected IDs may be undone.
+The local editor stays locked during restore, but collaborators are not locked.
+
+The following cells are decisions rather than transcriptions:
 
 - **`awareness: '-r--'` for a reader.** A reader receives presence and never
   publishes it — [suitenumerique/docs#2544](https://github.com/suitenumerique/docs/pull/2544),
@@ -195,6 +220,13 @@ Six of those cells are decisions rather than transcriptions:
   - Nothing is destroyed. A rollback appends an update that undoes another; what
     it undid stays in the history and can be restored again from the same panel.
   - `prune`, which does erase, stays withheld from everyone.
+- **`history.version` for named versions.** BlockNote includes native version
+  metadata when listing activity (`versions=true`), which requires this facet
+  even if no version has been named yet. Readers and editors with history access
+  may read it inside the same access-date boundary. The storage adapter omits
+  `create`, `rename` and `remove`, disabling named-version mutations in the native
+  sidebar, and browser permissions deny these mutations too. Publishing stays
+  withheld, as do all version operations for link-only visitors.
 - **`delete: ['soft']` and not `'hard'` for the admin.** yhub 0.8 made
   `DELETE /ydoc?hard=true` reachable over REST for the first time. Docs keeps
   irreversible erasure programmatic, behind `reset-ydoc` (see "Deletion").
@@ -213,6 +245,19 @@ speaks sessions through that one cookie, so the `users/me` call could only
 answer 401 for them, and the identity is resolved locally instead. Browsers
 still send their other cookies (csrf, consent, …) on that header, which is why
 the check is on the session cookie rather than on the header being present.
+
+### Outdated clients (`yjs` query parameter)
+
+A browser must announce, with `?yjs=14` on the websocket upgrade and on every
+REST call, that it reads the Yjs 14 document format; `authenticate` refuses any
+other with a `426` (`client-outdated`), before any backend call. A frontend
+bundle built on Yjs 13, still open in a tab after the upgrade, cannot read
+what Yjs 14 writes and its editor crashes on it: refused, it keeps its edits
+in its local copy and syncs them once a reload brings the current bundle.
+From Yjs 14 on, a bundle refused this way saves its local copy and reloads by
+itself, once per bundle so that a reload serving it again does not loop. The
+backend's admin token is not asked. Any other client of this server (the load
+test swarm, a script) has to send the parameter too.
 
 ### Origins and cors
 
@@ -382,6 +427,12 @@ the cache is saving, and the remaining `users_me` / `abilities` /
 redis hands each task to exactly one of them: the two are interchangeable up to
 the point where a pod runs out of memory, each task holding the document it
 merges.
+
+For a small temporary development instance, set `YHUB_TASK_CONCURRENCY=1`
+and `YHUB_COMPUTE_THREADS=1`. This caps both concurrent compactions and the
+compute threads used for merges and history queries; excess work queues
+instead of spawning more threads. It trades throughput for lower peak CPU
+and memory use without disabling persistence.
 
 **The debounce** is the delay between an edit and its row in postgres, and the
 window over which the edits of a busy document are merged into a single task.

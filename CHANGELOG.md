@@ -10,6 +10,8 @@ and this project adheres to
 
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
+- ✨(frontend) show the authors and the changes of each version #3038
+- 🐛(yhub) refuse the outdated clients that crash on yjs 14 documents #3038
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
@@ -25,6 +27,7 @@ and this project adheres to
 - ⚡️(ci) skip the checks that a change does not concern
 - ♻️(frontend) replace toast but the new ui-kit one
 - ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
+- ⬆️(frontend) upgrade blocknote to 0.57 and yjs to 14 #3038
 
 ### Fixed
 
@@ -45,6 +48,8 @@ and this project adheres to
 - 🐛(frontend) move the caret to the checklist item above on ArrowUp #2955
 - 🐛(frontend) let columns be resized again by dragging their border #3094
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
+- 🐛(frontend) stop rewriting the comments of a doc at each visit #3038
+- 🐛(frontend) stop writing the doc when its title or accesses change #3038
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 
