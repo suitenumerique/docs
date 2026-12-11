@@ -19,5 +19,10 @@
   "packageManager": "yarn@1.22.22",
   "repository": "https://github.com/suitenumerique/docs",
   "author": "DINUM",
-  "license": "MIT"
+  "license": "MIT",
+  "resolutions": {
+    "css-what": "8.1.0",
+    "glob": "14.0.9",
+    "minimatch": "11.0.12"
+  }
 }

@@ -35,6 +35,7 @@
     "vitest": "5.1.2"
   },
   "resolutions": {
+    "**/nodemon/minimatch": "11.0.12",
     "decode-uri-component": "0.5.1"
   },
   "engines": {
