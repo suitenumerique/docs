@@ -47,8 +47,19 @@ To write a plugin, follow the guide of the
 
 ## Installing an application
 
-An application is a Python package installed next to Docs, in its Python
-environment. The package advertises each Django application it provides as an entry
+An application is a Python package built into the backend image of Docs
+with `DOCS_BACKEND_PLUGINS`, a build argument of the root `Dockerfile`: a
+space- or comma-separated list of pip requirement specifiers, empty by
+default, such as a version (`<name>==1.0.0`) or a URL to an unpublished
+build. Docs installs them with `uv pip install` after `uv sync`, leaving its
+lock file untouched.
+
+A package that is not published can be given as a file: pass the folder that
+holds it as the build context `plugins` (`docker build --build-context
+plugins=<dir>`) and name the file `/plugins/<file>` in the list, next to
+published packages. The context is empty when not given.
+
+The package advertises each Django application it provides as an entry
 point in the `docs.third_party_apps` group, with the application name as the
 value (`[project.entry-points."docs.third_party_apps"]` in its
 `pyproject.toml`). For each of them, at startup, Docs:

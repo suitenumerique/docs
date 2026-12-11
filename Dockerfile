@@ -3,6 +3,12 @@
 # ---- uv, the single place where its version is set ----
 FROM ghcr.io/astral-sh/uv:0.13.4 AS uv
 
+# ---- packages of third-party plugins given as files ----
+# Empty by default. `docker build --build-context plugins=<dir>` replaces it
+# with a local folder, so DOCS_BACKEND_PLUGINS can name files of that folder
+# (/plugins/<file>) next to packages published on PyPI.
+FROM scratch AS plugins
+
 # ---- base image to inherit from ----
 FROM python:3.14.8-alpine AS base
 
@@ -35,6 +41,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY src/backend /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
+# Draft: the plugin system is experimental and its API can change without
+# notice (see documentation/third-party-apps.md).
+ARG DOCS_BACKEND_PLUGINS
+ENV DOCS_BACKEND_PLUGINS=${DOCS_BACKEND_PLUGINS}
+# Install the third-party backend packages after `uv sync` prunes the venv.
+RUN --mount=type=bind,from=plugins,target=/plugins \
+    PLUGINS="$(echo "$DOCS_BACKEND_PLUGINS" | tr ',' ' ')" && \
+    if [ -n "$PLUGINS" ]; then uv pip install $PLUGINS; fi
 
 
 # ---- mails ----
@@ -136,6 +150,14 @@ RUN apk add --no-cache postgresql-client
 # Install development dependencies
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
   uv sync --all-extras --locked
+ARG DOCS_BACKEND_PLUGINS
+ENV DOCS_BACKEND_PLUGINS=${DOCS_BACKEND_PLUGINS}
+# `uv` is only available in this stage through the same build mount as the
+# `uv sync` above, so it must be remounted for the install to run.
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=bind,from=plugins,target=/plugins \
+    PLUGINS="$(echo "$DOCS_BACKEND_PLUGINS" | tr ',' ' ')" && \
+    if [ -n "$PLUGINS" ]; then uv pip install $PLUGINS; fi
 
 # Restore the un-privileged user running the application
 ARG DOCKER_USER

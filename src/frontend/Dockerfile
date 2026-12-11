@@ -1,5 +1,11 @@
 ARG FRONTEND_IMAGE=frontend-build-output
 
+# Packages of third-party plugins given as files. Empty by default;
+# `docker build --build-context plugins=<dir>` replaces it with a local
+# folder, so DOCS_FRONTEND_PLUGINS can name files of that folder
+# (/plugins/<file>) next to packages published on npm.
+FROM scratch AS plugins
+
 FROM node:24-alpine AS frontend-deps
 
 # Upgrade system packages to install security updates
@@ -26,7 +32,8 @@ RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked \
 # yarn workspace root.
 ARG DOCS_FRONTEND_PLUGINS
 ENV DOCS_FRONTEND_PLUGINS=${DOCS_FRONTEND_PLUGINS}
-RUN if [ -n "$DOCS_FRONTEND_PLUGINS" ]; then \
+RUN --mount=type=bind,from=plugins,target=/plugins \
+    if [ -n "$DOCS_FRONTEND_PLUGINS" ]; then \
       cd /home/frontend && \
       yarn add --ignore-workspace-root-check $DOCS_FRONTEND_PLUGINS ; \
     fi

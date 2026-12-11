@@ -8,6 +8,9 @@ and this project adheres to
 
 ### Added
 
+- ✨(docker) install plugins given as files from a build context
+- ✨(backend) build third-party Python packages into the backend image
+- 📝(doc) document the extension points for third-party applications
 - ✨(frontend) build plugins of third-party applications into the frontend
 - ✨(frontend) open an embedded page in a new tab when its cookie is dropped
 - ✨(backend) let other applications embed the pages of Docs
