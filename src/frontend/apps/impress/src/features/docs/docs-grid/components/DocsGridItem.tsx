@@ -9,6 +9,7 @@ import { Box, Icon, StyledLink, Text } from '@/components';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
 import { Doc, LinkReach, SimpleDocItem, useTrans } from '@/docs/doc-management';
+import { useDocContextMenuRequest } from '@/docs/doc-management/hooks/useDocContextMenuRequest';
 import { useLeftPanelStore } from '@/features/left-panel';
 import { useDate } from '@/hooks';
 import GlobeLockIcon from '@/icons/globe-lock.svg';
@@ -33,6 +34,10 @@ export const DocsGridItem = ({
   const searchParams = useSearchParams();
   const target = searchParams.get('target');
   const isInTrashbin = target === 'trashbin';
+  const { onContextMenu, ...contextMenuProps } = useDocContextMenuRequest(
+    doc.id,
+    dragMode || (isInTrashbin && !doc.abilities.restore),
+  );
   const { untitledDocument } = useTrans();
 
   const { t } = useTranslation();
@@ -83,6 +88,7 @@ export const DocsGridItem = ({
         title: doc.title || untitledDocument,
       })}
       {...boxProps}
+      onContextMenu={onContextMenu}
       role="listitem"
       tabIndex={-1}
     >
@@ -153,7 +159,11 @@ export const DocsGridItem = ({
           {!isSmallMobile && (
             <DocsGridItemSharedButton doc={doc} disabled={isInTrashbin} />
           )}
-          <DocsGridActions doc={doc} isInTrashbin={isInTrashbin} />
+          <DocsGridActions
+            doc={doc}
+            isInTrashbin={isInTrashbin}
+            {...contextMenuProps}
+          />
         </Box>
       </Box>
     </Box>

@@ -14,6 +14,7 @@ import { isWithinTreeItemActions } from '../utils';
 
 type UseTreeItemActionsProps = {
   isActive?: boolean;
+  isContextMenuOpen?: boolean;
   onFocus?: () => void;
   focusItem: () => void;
 };
@@ -68,6 +69,7 @@ const getActionButtons = (container: HTMLElement) =>
  */
 export const useTreeItemActions = ({
   isActive = false,
+  isContextMenuOpen = false,
   onFocus,
   focusItem,
 }: UseTreeItemActionsProps): UseTreeItemActionsReturn => {
@@ -95,7 +97,7 @@ export const useTreeItemActions = ({
 
       // While the menu is open the keyboard belongs to it: Escape closes it and
       // `onMenuOpenChange` restores focus from there.
-      if (isMenuOpen) {
+      if (isMenuOpen || isContextMenuOpen) {
         return false;
       }
 
@@ -135,7 +137,7 @@ export const useTreeItemActions = ({
 
       return false;
     },
-    [isMenuOpen, focusItem],
+    [isMenuOpen, isContextMenuOpen, focusItem],
   );
 
   const itemProps = useMemo(() => {
@@ -168,7 +170,8 @@ export const useTreeItemActions = ({
     };
   }, [onFocus]);
 
-  const isShown = isMobile || isMenuOpen || isPointerOver || isActive;
+  const isShown =
+    isMobile || isMenuOpen || isContextMenuOpen || isPointerOver || isActive;
 
   return {
     areActionsVisible: isShown || hasFocusWithin,

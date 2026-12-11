@@ -1,4 +1,7 @@
-import { CunninghamProvider } from '@gouvfr-lasuite/ui-components';
+import {
+  ContextMenuProvider,
+  CunninghamProvider,
+} from '@gouvfr-lasuite/ui-components';
 
 import { useCunninghamTheme } from '@/cunningham';
 import { useLocales } from '@/i18n/useLocale';
@@ -9,7 +12,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CunninghamProvider theme={theme} currentLocale={currentLocale}>
-      {children}
+      <ContextMenuProvider>{children}</ContextMenuProvider>
     </CunninghamProvider>
   );
 }

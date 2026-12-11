@@ -7,6 +7,7 @@ import AddSVG from '@/assets/icons/ui-kit/add.svg';
 import { Box, Icon } from '@/components';
 import { Doc, useCreateChildDoc, useTrans } from '@/docs/doc-management';
 import { DocToolBox } from '@/docs/doc-management/components/DocToolBox';
+import { DocContextMenuProps } from '@/docs/doc-management/hooks/useDocContextMenuRequest';
 import MoreIcon from '@/icons/more_horiz.svg';
 
 import { CLASS_TREE_ITEM_ACTIONS } from '../utils';
@@ -20,7 +21,7 @@ const TOOLBOX_BUTTON_PROPS: ButtonProps = {
   tabIndex: -1,
 };
 
-type DocTreeItemActionsProps = {
+type DocTreeItemActionsProps = DocContextMenuProps & {
   doc: Doc;
   /** Kept rendered, and focusable, but not shown. */
   isTransparent?: boolean;
@@ -33,6 +34,7 @@ export const DocTreeItemActions = ({
   isTransparent = false,
   onCreateSuccess,
   onOpenChange,
+  ...contextMenuProps
 }: DocTreeItemActionsProps) => {
   const router = useRouter();
   const { t } = useTranslation();
@@ -77,6 +79,7 @@ export const DocTreeItemActions = ({
         isCurrentDoc={doc.id === router.query.id}
         onOpenChange={onOpenChange}
         buttonProps={TOOLBOX_BUTTON_PROPS}
+        {...contextMenuProps}
       />
       {doc.abilities.children_create && (
         <Button

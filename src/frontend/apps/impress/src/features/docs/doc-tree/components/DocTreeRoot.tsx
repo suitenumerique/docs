@@ -6,6 +6,7 @@ import { css } from 'styled-components';
 
 import { Box, StyledLink } from '@/components';
 import { Doc, SimpleDocItem, useTrans } from '@/docs/doc-management';
+import { useDocContextMenuRequest } from '@/docs/doc-management/hooks/useDocContextMenuRequest';
 import { useLeftPanelStore } from '@/features/left-panel/stores/useLeftPanelStore';
 import { focusMainContentStart } from '@/layouts/utils';
 import { useResponsiveStore } from '@/stores/useResponsiveStore';
@@ -50,6 +51,12 @@ export const DocTreeRoot = ({
     rootItemRef.current?.focus();
   }, [rootItemRef]);
 
+  const { onContextMenu, ...contextMenuProps } = useDocContextMenuRequest(
+    root?.id,
+    Boolean(root?.deleted_at),
+  );
+  const isContextMenuOpen = Boolean(contextMenuProps.contextMenuRequest);
+
   const {
     areActionsVisible,
     areActionsTransparent,
@@ -58,6 +65,7 @@ export const DocTreeRoot = ({
     handleActionsKeyDown,
     itemProps,
   } = useTreeItemActions({
+    isContextMenuOpen,
     focusItem: focusRootItem,
   });
 
@@ -70,7 +78,7 @@ export const DocTreeRoot = ({
       }
 
       // F2 / ArrowLeft / ArrowRight / Escape rove within the actions group.
-      if (handleActionsKeyDown(event)) {
+      if (isContextMenuOpen || handleActionsKeyDown(event)) {
         return;
       }
 
@@ -118,6 +126,7 @@ export const DocTreeRoot = ({
     },
     [
       handleActionsKeyDown,
+      isContextMenuOpen,
       selectRoot,
       router,
       currentDoc.id,
@@ -136,6 +145,7 @@ export const DocTreeRoot = ({
   return (
     <Box
       {...itemProps}
+      onContextMenu={onContextMenu}
       ref={rootItemRef}
       data-testid="doc-tree-root-item"
       role="treeitem"
@@ -153,7 +163,7 @@ export const DocTreeRoot = ({
         width: 100%;
         min-width: 200px;
         background-color: ${
-          isSelected || isMenuOpen
+          isSelected || isMenuOpen || isContextMenuOpen
             ? 'var(--c--contextuals--background--semantic--contextual--primary)'
             : 'transparent'
         };
@@ -210,6 +220,7 @@ export const DocTreeRoot = ({
               doc={root}
               isTransparent={areActionsTransparent}
               onOpenChange={onMenuOpenChange}
+              {...contextMenuProps}
               onCreateSuccess={(createdDoc) => {
                 const newDoc = {
                   ...createdDoc,
