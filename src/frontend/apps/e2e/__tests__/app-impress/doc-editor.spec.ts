@@ -836,7 +836,7 @@ test.describe('Doc Editor', () => {
     await page.keyboard.press('Escape');
 
     // Select World then press Ctrl+f to check if the selected text is prefilled in the find input
-    await page.getByText('World').first().selectText();
+    await editor.getByText('World', { exact: true }).dblclick();
     await page.keyboard.press('Control+f');
     await expect(
       page.getByRole('textbox', { name: 'Find in document' }),
