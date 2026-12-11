@@ -8,6 +8,8 @@ and this project adheres to
 
 ### Added
 
+- ✨(frontend) list documents accessed through a link #2327
+
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100

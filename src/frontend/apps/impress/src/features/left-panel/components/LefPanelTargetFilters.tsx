@@ -7,6 +7,7 @@ import { useCunninghamTheme } from '@/cunningham';
 import { DocDefaultFilter } from '@/docs/doc-management';
 import { useLeftPanelStore } from '@/features/left-panel';
 import ClockIcon from '@/icons/clock.svg';
+import PublicIcon from '@/icons/public.svg';
 import SharedIcon from '@/icons/shared.svg';
 import StarIcon from '@/icons/star.svg';
 import TrashIcon from '@/icons/trash.svg';
@@ -64,6 +65,20 @@ export const LeftPanelTargetFilters = () => {
         description: 'Name of the filter listing docs shared with the user',
       }),
       targetQuery: DocDefaultFilter.SHARED_WITH_ME,
+    },
+    {
+      icon: (
+        <Icon
+          icon={<PublicIcon width={20} height={20} aria-hidden="true" />}
+          $padding="4xs"
+          $variation="tertiary"
+        />
+      ),
+      label: t('Public', {
+        description:
+          'Name of the filter listing documents visited through a link',
+      }),
+      targetQuery: DocDefaultFilter.PUBLIC,
     },
     {
       icon: (

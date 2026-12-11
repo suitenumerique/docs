@@ -11,6 +11,7 @@ import { DocDefaultFilter, DocsOrdering } from '@/docs/doc-management/types';
 import DocsIcon from '@/icons/Docs.svg';
 import BinIcon from '@/icons/bin.svg';
 import ClockIcon from '@/icons/clock.svg';
+import PublicIcon from '@/icons/public.svg';
 import SharedIcon from '@/icons/shared.svg';
 import StarIcon from '@/icons/star.svg';
 import TrashIcon from '@/icons/trash.svg';
@@ -196,6 +197,12 @@ const DocGridTitleBar = ({
     title = t('Shared with me', {
       description: 'Name of the filter listing docs shared with the user',
     });
+  } else if (target === DocDefaultFilter.PUBLIC) {
+    icon = <PublicIcon width={24} height={24} aria-hidden="true" />;
+    title = t('Public', {
+      description:
+        'Name of the filter listing documents visited through a link',
+    });
   } else if (target === DocDefaultFilter.STARRED) {
     icon = <StarIcon width={24} height={24} aria-hidden="true" />;
     title = t('Starred', {
@@ -238,6 +245,7 @@ const DocGridNoDocs = ({ target }: { target: DocDefaultFilter }) => {
         DocDefaultFilter.ALL_DOCS,
         DocDefaultFilter.MY_DOCS,
         DocDefaultFilter.SHARED_WITH_ME,
+        DocDefaultFilter.PUBLIC,
         DocDefaultFilter.STARRED,
       ].includes(target) && (
         <>

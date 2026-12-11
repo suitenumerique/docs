@@ -68,9 +68,36 @@ class ListDocumentFilter(DocumentFilter):
         method="filter_is_favorite", label=_("Favorite")
     )
 
+    accessed_by_link = django_filters.BooleanFilter(
+        method="filter_accessed_by_link", label=_("Accessed through a link")
+    )
+
     class Meta:
         model = models.Document
-        fields = ["is_creator_me", "is_favorite", "title", "q"]
+        fields = ["is_creator_me", "is_favorite", "accessed_by_link", "title", "q"]
+
+    def filter_accessed_by_link(self, queryset, _name, value):
+        """Filter documents the user visited through a currently accessible link."""
+        user = self.request.user
+        if value is None or not user.is_authenticated:
+            return queryset
+
+        link_only_documents = (
+            queryset.annotate_user_roles(user)
+            .annotate_user_has_link_trace(user)
+            .filter(
+                user_roles=[],
+                user_has_link_trace=True,
+                link_reach__in=[
+                    models.LinkReachChoices.PUBLIC,
+                    models.LinkReachChoices.AUTHENTICATED,
+                ],
+            )
+            .values("pk")
+        )
+        if value:
+            return queryset.filter(pk__in=link_only_documents)
+        return queryset.exclude(pk__in=link_only_documents)
 
     # pylint: disable=unused-argument
     def filter_is_creator_me(self, queryset, name, value):
