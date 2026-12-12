@@ -79,11 +79,18 @@ const { startRedisWatchdog } = vi.hoisted(() => ({
 }));
 vi.mock('../src/redis-watchdog.js', () => ({ startRedisWatchdog }));
 
+const migration = vi.hoisted(() => ({
+  softMigration: false,
+  maybeMigrate: vi.fn(),
+}));
 vi.mock('../src/migration.js', () => ({
-  SOFT_MIGRATION: false,
+  // a getter: the factory runs once, not at each `vi.resetModules()`
+  get SOFT_MIGRATION() {
+    return migration.softMigration;
+  },
   fullMigrate: vi.fn(),
   isPermanentFailure: vi.fn(() => false),
-  maybeMigrate: vi.fn(),
+  maybeMigrate: migration.maybeMigrate,
   migrationLog: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
@@ -104,6 +111,8 @@ beforeEach(() => {
   createYHub.mockClear();
   createYHub.lastConfig = undefined;
   startRedisWatchdog.mockClear();
+  migration.softMigration = false;
+  migration.maybeMigrate.mockClear();
   s3PluginArgs.length = 0;
   for (const [key, value] of Object.entries(BASE_ENV)) vi.stubEnv(key, value);
   // vars a previous test may have set that must not leak in as defaults
@@ -283,6 +292,8 @@ describe('the authenticate cookie gate', () => {
   ) => ({
     getHeader: (name: string) => headers[name] ?? '',
     getUrl: () => url,
+    getMethod: () => 'get',
+    getQuery: () => '',
   });
 
   const bootGate = async (): Promise<{
@@ -423,6 +434,68 @@ describe('the authorize authz-cache wiring', () => {
     ).resolves.toEqual([{ resource: { org: 'docs' }, permissions: null }]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe('the legacy seed of the admin token', () => {
+  const docRef = {
+    org: 'docs',
+    docid: '00000000-0000-4000-8000-000000000000',
+    branch: 'main',
+  };
+  const admin = (erasing: boolean) => ({
+    userid: 'system',
+    admin: true,
+    endpoint: 'ydoc',
+    erasing,
+  });
+  const bootSeeding = async () => {
+    migration.softMigration = true;
+    const server = await boot();
+    return {
+      isErasure: server.isErasure,
+      getDocumentPermissions: createYHub.lastConfig.auth
+        .getDocumentPermissions as (
+        yhub: null,
+        docRefs: Array<typeof docRef>,
+        user: unknown,
+      ) => Promise<Array<{ permissions: unknown }>>,
+    };
+  };
+
+  it('seeds a document the admin token reads', async () => {
+    const { getDocumentPermissions } = await bootSeeding();
+
+    const [answer] = await getDocumentPermissions(null, [docRef], admin(false));
+
+    expect(answer.permissions).not.toBeNull();
+    expect(migration.maybeMigrate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not seed a document the admin token erases', async () => {
+    // loading it would only be thrown away, and fail the erasure whenever
+    // the legacy store is unreachable
+    const { getDocumentPermissions } = await bootSeeding();
+
+    const [answer] = await getDocumentPermissions(null, [docRef], admin(true));
+
+    expect(answer.permissions).not.toBeNull();
+    expect(migration.maybeMigrate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['delete', 'hard=true', true],
+    ['delete', 'branch=main&hard=true', true],
+    ['delete', '', false],
+    ['delete', 'hard=false', false],
+    ['get', 'hard=true', false],
+  ])(
+    'tells a %s with ?%s apart as an erasure: %s',
+    async (method, query, erasure) => {
+      const { isErasure } = await bootSeeding();
+
+      expect(isErasure(method, query)).toBe(erasure);
+    },
+  );
 });
 
 describe('the auth plugin, built by the real @y/hub factory', () => {

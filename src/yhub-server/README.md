@@ -127,7 +127,7 @@ Masks are positional `crud` strings where `-` denies, so `'-r--'` is read-only.
 | `ydoc` | `-r--` | `-ru-` | as reader/editor | `cru-` |
 | `awareness` | `-r--` | `-ru-` | as reader/editor | `-ru-` |
 | `history` | `from: <access date>` | `from: <access date>`, `rollback` | — | `from: 0` |
-| `delete` | — | — | — | `['soft']` |
+| `delete` | — | — | — | `['soft', 'hard']` |
 | `endpoint.ws` | `-r--` | `-ru-` | as reader/editor | `crud` (`'*'`) |
 | `endpoint.ydoc` | `-r--` | `-ru-` | as reader/editor | `crud` (`'*'`) |
 | `endpoint.activity` | `-r--` | `-r--` | — | `crud` (`'*'`) |
@@ -195,9 +195,11 @@ Six of those cells are decisions rather than transcriptions:
   - Nothing is destroyed. A rollback appends an update that undoes another; what
     it undid stays in the history and can be restored again from the same panel.
   - `prune`, which does erase, stays withheld from everyone.
-- **`delete: ['soft']` and not `'hard'` for the admin.** yhub 0.8 made
-  `DELETE /ydoc?hard=true` reachable over REST for the first time. Docs keeps
-  irreversible erasure programmatic, behind `reset-ydoc` (see "Deletion").
+- **`delete: ['soft', 'hard']` for the admin.** `DELETE /ydoc?hard=true` is
+  how the backend purges a document deleted long ago (see "Deletion"). It adds
+  little to what the admin token could already do, as `reset-ydoc` erases
+  content too; what it adds is making a room final. The backend sends it from
+  `YHubService.erase_ydoc` alone, `delete_ydoc` stays a soft deletion.
 
 Identity is separate from permission. `authenticate` establishes who is asking;
 returning `null` there means *anonymous*, not *denied*, so every rejection in
@@ -808,19 +810,24 @@ a subtree without asking what became of each document in it — and what lets th
 restoration walk skip the documents that stay deleted, instead of tombstoning
 them.
 
-Erasing the content for good is a third operation (`YHub.deleteDoc(docRef, {
-hard: true })`). yhub 0.8 exposes it over REST as `DELETE .../ydoc?hard=true`,
-gated by the `delete` facet — and the admin token is granted `['soft']` only, so
-in Docs that request is refused and the erasure stays reachable from inside this
-process alone, through `reset-ydoc` below. It is not what deleting a document in
-Docs does: a soft-deleted one simply stops being restorable after
-`TRASHBIN_CUTOFF_DAYS`, and its content is kept. Note that a hard deletion is
-final for that room — the docid can never be written again, and `restore-ydoc`
-answers 409 for it.
+Erasing the content for good is a third operation, `DELETE .../ydoc?hard=true`
+(`YHub.deleteDoc(docRef, { hard: true })`), gated by the `delete` facet that the
+admin token alone is granted. It is not what deleting a document in Docs does: a
+soft-deleted one stops being restorable after `TRASHBIN_CUTOFF_DAYS`, and its
+content is kept until the backend purges it, `PURGE_GRACE_DAYS` later
+(`purge_deleted_documents` command), with this call (`YHubService.erase_ydoc`).
+
+A hard deletion is final for that room: the content and its history are erased,
+the docid can never be written again, `restore-ydoc` answers 409 for it, and no
+compaction stores it again. A soft tombstone does not stop compaction: the
+worker still stores what the stream holds, an empty document once `reset-ydoc`
+has run. Deleting hard twice re-runs the erasure, and a soft deletion is
+upgraded to a hard one, so the purge can be repeated whatever a previous attempt
+left behind.
 
 ### Resetting (`POST /collaboration/reset-ydoc/v1/{org}/{docid}`)
 
-One caller does erase content: the backend's `clean_document` command, which
+One caller uses it: the backend's `clean_document` command, which
 resets the onboarding sandbox. It empties a document rather than deleting it —
 the Django document keeps its id and goes on being edited — so neither deletion
 fits: a soft one answers 404 for a document that still exists, and a hard one is
@@ -862,7 +869,9 @@ documents into yhub lazily, on first access:
 
 1. After a caller's document authorization succeeds — a user's, or the
    backend's own admin JWT, so a server-side read never sees an *empty*
-   document where legacy content exists — the auth plugin checks
+   document where legacy content exists, but not for its `migrate` call nor
+   for a hard deletion, which would load the content only to erase it — the
+   auth plugin checks
    whether yhub already has content for the room — the migrated set written by
    the full migration (below), then a bare postgres `SELECT` (persisted rows),
    then the valkey stream (uncompacted `ydoc:update:v1` messages), then the

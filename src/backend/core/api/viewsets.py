@@ -937,7 +937,8 @@ class DocumentViewSet(
         Retrieve soft-deleted documents for which the current user has the owner role.
 
         The selected documents are those deleted within the cutoff period defined in the
-        settings (see TRASHBIN_CUTOFF_DAYS), before they are considered permanently deleted.
+        settings (see TRASHBIN_CUTOFF_DAYS), after which they cannot be restored and can
+        be purged PURGE_GRACE_DAYS later.
         """
 
         if not request.user.is_authenticated:
