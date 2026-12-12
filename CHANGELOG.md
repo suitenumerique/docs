@@ -38,6 +38,7 @@ and this project adheres to
 - 🐛(backend) send the AI bot name untranslated in the config #3082
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
+- 🐛(helm) declare the port on the media ExternalName service #3158
 - 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
