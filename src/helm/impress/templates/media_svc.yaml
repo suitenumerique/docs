@@ -12,3 +12,6 @@ metadata:
 spec:
   type: ExternalName
   externalName: {{ $.Values.serviceMedia.host }}
+  ports:
+    - port: {{ $.Values.serviceMedia.port }}
+      protocol: TCP
