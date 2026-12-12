@@ -393,3 +393,11 @@ def test_models_document_invitations_get_abilities_editor(via, mock_user_teams):
         "update": False,
         "set_role_to": [],
     }
+
+
+def test_models_invitations_factory_unique_email():
+    """InvitationFactory should generate unique emails that cannot collide with Faker."""
+    invitations = factories.InvitationFactory.create_batch(3)
+    emails = [invitation.email for invitation in invitations]
+    assert len(set(emails)) == 3
+    assert all(email.endswith("@invitation.example.com") for email in emails)
