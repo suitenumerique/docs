@@ -1,0 +1,49 @@
+{{/*
+The ConfigMaps of `envConfigMaps` the chart creates: every entry without an
+`existingConfigMap` of its own, which the deployments then read through
+`envFrom` (see impress.envConfig.envFrom). A null entry is dropped (the way a
+values override layer removes one); anything that is not a map is refused by
+name only, never with its values.
+*/}}
+{{- range $key, $entry := (.Values.envConfigMaps | default dict) }}
+{{- $name := printf "envConfigMaps.%s" $key -}}
+{{- if not $entry }}
+{{- else if not (kindIs "map" $entry) }}
+{{- fail (printf "%s: an entry is a map of settings, or null to drop it" $name) }}
+{{- else }}
+{{- $existing := $entry.existingConfigMap | default "" -}}
+{{- if $existing }}
+{{- if $entry.data }}
+{{- fail (printf "%s: existingConfigMap and data are exclusive: %q already holds the values, drop one" $name $existing) }}
+{{- end }}
+{{- else }}
+{{- if not $entry.data }}
+{{- fail (printf "%s: give the chart `data` to create the ConfigMap, or name an `existingConfigMap` to read instead" $name) }}
+{{- end }}
+{{- if not (kindIs "map" $entry.data) }}
+{{- fail (printf "%s: data is a map of variable names to values" $name) }}
+{{- end }}
+{{- range $variable, $value := $entry.data }}
+{{- if or (kindIs "map" $value) (kindIs "slice" $value) (eq $value nil) }}
+{{- fail (printf "%s.%s: a data value must be one string, not empty" $name $variable) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "impress.envConfigMap.name" (dict "root" $ "key" $key "entry" $entry) | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  {{- with $entry.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- include "impress.common.labels" (list $ "environment") | nindent 4 }}
+data:
+  {{- range $variable, $value := $entry.data }}
+  {{ $variable | quote }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

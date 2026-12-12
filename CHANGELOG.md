@@ -9,6 +9,7 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) let an instance turn the posthog pageviews off
+- ✨(helm) env from chart-created or existing ConfigMaps and Secrets
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100
 - ✨(frontend) mark the current user in mention suggestions #3032
@@ -29,6 +30,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) identify posthog users before reading feature flags
+- 🐛(helm) the docspec deployment reads its own envFrom values
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads
 - 🐛(frontend) keep the skeleton until a big doc is rendered #2858
