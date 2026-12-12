@@ -19,6 +19,8 @@ import { parseArgs } from 'node:util';
 
 import { logger } from '@y/hub';
 
+import { postgresUrl } from './postgres.js';
+
 const log = logger.child({ module: 'init-db-retry' });
 
 export interface RetryOptions {
@@ -79,11 +81,15 @@ export type RunOnce = () => Promise<boolean>;
 
 let running: ChildProcess | undefined;
 
-const runScript =
-  (script: string): RunOnce =>
-  () =>
+export const runScript = (script: string): RunOnce => {
+  // read before the first attempt: a configuration error stops the job
+  // immediately and is not retried
+  // first, as it can set PGPASSWORD from PGPASSWORD_FILE
+  const POSTGRES = postgresUrl();
+  const env = { ...process.env, POSTGRES };
+  return () =>
     new Promise((resolve) => {
-      running = spawn(process.execPath, [script], { stdio: 'inherit' });
+      running = spawn(process.execPath, [script], { stdio: 'inherit', env });
       running.on('error', (err) => {
         log.error({ err }, 'cannot start init-db');
         resolve(false);
@@ -93,6 +99,7 @@ const runScript =
         resolve(code === 0);
       });
     });
+};
 
 /** Resolves to whether one of the attempts succeeded; 0 attempts runs once. */
 export const initDbWithRetries = async (

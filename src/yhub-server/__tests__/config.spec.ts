@@ -4,10 +4,11 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Only what `config.ts` looks at; REDIS/POSTGRES are passed straight through to
-// yhub, which is what validates them, so they are not needed here.
+// Only what `config.ts` looks at; REDIS is passed straight through to yhub,
+// which is what validates it, so it is not needed here.
 const BASE_ENV = {
   COLLABORATION_SERVER_ORIGIN: 'http://localhost:3000',
+  POSTGRES: 'postgres://localhost:5432/yhub',
 };
 
 const load = () => import('../src/config.js');
@@ -37,6 +38,19 @@ beforeEach(() => {
   ]) {
     vi.stubEnv(key, '');
   }
+});
+
+describe('POSTGRES', () => {
+  it('is passed through to yhub', async () => {
+    const { POSTGRES } = await load();
+    expect(POSTGRES).toBe('postgres://localhost:5432/yhub');
+  });
+
+  it('refuses to start with no PostgreSQL configuration', async () => {
+    vi.stubEnv('POSTGRES', '');
+    vi.stubEnv('PGHOST', '');
+    await expect(load()).rejects.toThrow(/Set POSTGRES, or set PGHOST/);
+  });
 });
 
 describe('YHUB_ROLE', () => {

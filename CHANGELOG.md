@@ -48,6 +48,8 @@ and this project adheres to
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 - 🐛(frontend) resize the page when the keyboard opens on Android #3085
+- 🐛(yhub) allow PostgreSQL PG environment settings and Unix sockets #3042
+
 
 ## [v6.1.1] - 2026-11-24
 
