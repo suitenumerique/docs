@@ -45,7 +45,7 @@ def mock_yhub_fixture():
     def get_ydoc(document):
         return contents.get(document.id, YDOC_HELLO_WORLD_UPDATE)
 
-    with mock.patch("core.api.viewsets.YHubService") as mock_service:
+    with mock.patch("core.services.documents.YHubService") as mock_service:
         mock_service.return_value.get_ydoc.side_effect = get_ydoc
         mock_service.contents = contents
         yield mock_service

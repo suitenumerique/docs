@@ -22,7 +22,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(autouse=True, name="mock_yhub")
 def mock_yhub_fixture():
     """The collaboration server holds the content of every document."""
-    with mock.patch("core.api.viewsets.YHubService") as mock_service:
+    with mock.patch("core.services.documents.YHubService") as mock_service:
         mock_service.return_value.get_ydoc.return_value = YDOC_HELLO_WORLD_UPDATE
         yield mock_service
 
