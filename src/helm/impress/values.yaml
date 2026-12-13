@@ -1359,7 +1359,7 @@ docSpec:
   image:
     repository: ghcr.io/docspec/api
     pullPolicy: IfNotPresent
-    tag: "1.21.4"
+    tag: "2.0.0-rc.3"
 
   ## @param docSpec.command Override the docSpec container command
   command: []

@@ -91,3 +91,23 @@ def test_converter_blocknote_to_yjs_delegation(mock_ydoc_class):
         blocknote_data, mime_types.BLOCKNOTE, mime_types.YJS
     )
     assert result == yjs_data
+
+
+@patch("core.services.converter_services.DocSpecConverter")
+@patch("core.services.converter_services.YdocConverter")
+def test_converter_odt_to_yjs_orchestration(mock_ydoc_class, mock_docspec_class):
+    """ODT goes through DocSpec then Ydoc, like DOCX."""
+    mock_docspec = mock_docspec_class.return_value
+    mock_ydoc = mock_ydoc_class.return_value
+    mock_docspec.convert.return_value = b"[]"
+    mock_ydoc.convert.return_value = "yjs"
+
+    result = Converter().convert(b"odt", mime_types.ODT, mime_types.YJS)
+
+    mock_docspec.convert.assert_called_once_with(
+        b"odt", mime_types.ODT, mime_types.BLOCKNOTE
+    )
+    mock_ydoc.convert.assert_called_once_with(
+        b"[]", mime_types.BLOCKNOTE, mime_types.YJS
+    )
+    assert result == "yjs"

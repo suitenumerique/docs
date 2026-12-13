@@ -351,7 +351,7 @@ services:
         restart: true
 
   docspec:
-    image: ghcr.io/docspec/api:1.21.4
+    image: ghcr.io/docspec/api:2.0.0-rc.3
     ports:
       - "4000:3000"
 

@@ -13,6 +13,8 @@ from core.services.jwt_services import Audiences, JWTService
 
 logger = logging.getLogger(__name__)
 
+DOCSPEC_INPUTS = (mime_types.DOCX, mime_types.ODT)
+
 
 class ConversionError(Exception):
     """Base exception for conversion-related errors."""
@@ -56,7 +58,7 @@ class Converter:
 
         logger.info("converting content from %s to %s", content_type, accept)
 
-        if content_type == mime_types.DOCX and accept == mime_types.YJS:
+        if content_type in DOCSPEC_INPUTS and accept == mime_types.YJS:
             blocknote_data = self.docspec.convert(
                 data, content_type, mime_types.BLOCKNOTE
             )
@@ -100,7 +102,7 @@ class DocSpecConverter:
         if not data:
             raise ValidationError("Input data cannot be empty")
 
-        if content_type != mime_types.DOCX or accept != mime_types.BLOCKNOTE:
+        if content_type not in DOCSPEC_INPUTS or accept != mime_types.BLOCKNOTE:
             raise ValidationError(
                 f"Conversion from {content_type} to {accept} is not supported."
             )

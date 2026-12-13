@@ -25,12 +25,17 @@ interface ContentType {
 
 export const ContentTypes: {
   Docx: ContentType;
+  Odt: ContentType;
   Markdown: ContentType;
   OctetStream: ContentType;
 } = {
   Docx: {
     mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     extensions: ['.docx'],
+  },
+  Odt: {
+    mime: 'application/vnd.oasis.opendocument.text',
+    extensions: ['.odt'],
   },
   Markdown: {
     mime: 'text/markdown',
