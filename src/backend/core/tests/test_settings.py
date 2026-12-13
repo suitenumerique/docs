@@ -308,22 +308,3 @@ def test_settings_prometheus_db_metrics_can_be_disabled(monkeypatch, tmp_path):
     assert (
         test_settings.DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql"
     )
-
-
-@pytest.mark.parametrize(
-    "enabled, expected",
-    [(True, [".docx", ".md", ".odt"]), (False, [".docx", ".md"])],
-)
-def test_settings_docspec_odt_enabled_allows_odt_extension(enabled, expected):
-    """DOCSPEC_ODT_ENABLED adds .odt to the importable extensions, once."""
-
-    class TestSettings(Base):
-        """Fake test settings."""
-
-        DOCSPEC_ODT_ENABLED = enabled
-        CONVERSION_FILE_EXTENSIONS_ALLOWED = [".docx", ".md"]
-
-    TestSettings.post_setup()
-    TestSettings.post_setup()
-
-    assert TestSettings.CONVERSION_FILE_EXTENSIONS_ALLOWED == expected

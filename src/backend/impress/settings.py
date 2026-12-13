@@ -1117,9 +1117,6 @@ class Base(Configuration):
 
     # DocSpec API microservice
     DOCSPEC_API_URL = values.Value(environ_name="DOCSPEC_API_URL", environ_prefix=None)
-    DOCSPEC_ODT_ENABLED = values.BooleanValue(
-        False, environ_name="DOCSPEC_ODT_ENABLED", environ_prefix=None
-    )
 
     # Imported file settings
     CONVERSION_UPLOAD_ENABLED = values.BooleanValue(
@@ -1527,13 +1524,6 @@ class Base(Configuration):
         settings to be loaded.
         """
         super().post_setup()
-
-        # ODT import goes through DocSpec, so it is only offered when enabled
-        if (
-            cls.DOCSPEC_ODT_ENABLED
-            and ".odt" not in cls.CONVERSION_FILE_EXTENSIONS_ALLOWED
-        ):
-            cls.CONVERSION_FILE_EXTENSIONS_ALLOWED.append(".odt")
 
         # The SENTRY_DSN setting should be available to activate sentry for an environment
         if cls.SENTRY_DSN is not None:
