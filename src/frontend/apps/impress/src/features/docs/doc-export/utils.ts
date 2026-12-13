@@ -8,6 +8,7 @@ import { Canvg } from 'canvg';
 import { IParagraphOptions, ShadingType } from 'docx';
 import React from 'react';
 
+import type { DocsBlockNoteEditor } from '@/docs/doc-editor/types';
 import { KEY_DOC, getDoc } from '@/docs/doc-management/api/useDoc';
 
 const WINDOWS_RESERVED_FILENAME =
@@ -144,6 +145,27 @@ export async function resolveInterlinkTitles(
   );
 
   return titleMap;
+}
+
+/**
+ * Converts a document title into a heading block for exported files.
+ */
+export function createTitleBlock(
+  title: string,
+): DocsBlockNoteEditor['document'][number] {
+  return {
+    id: 'doc-title',
+    type: 'heading',
+    props: {
+      level: 1,
+      isToggleable: false,
+      textColor: 'default',
+      backgroundColor: 'default',
+      textAlignment: 'left',
+    },
+    content: [{ type: 'text', text: title, styles: {} }],
+    children: [],
+  };
 }
 
 /**

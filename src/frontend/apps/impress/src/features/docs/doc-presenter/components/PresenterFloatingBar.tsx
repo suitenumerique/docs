@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { createGlobalStyle, css } from 'styled-components';
 
 import { Box, Text } from '@/components';
+import { useFocusStore } from '@/stores';
 
 interface PresenterFloatingBarProps {
   index: number;
@@ -102,6 +103,7 @@ export const PresenterFloatingBar = ({
   const isFirst = index <= 0;
   const isLast = index >= total - 1;
   const [isActionsOpen, setIsActionsOpen] = useState(false);
+  const addLastFocus = useFocusStore((state) => state.addLastFocus);
 
   // Move focus into the dialog on open so keyboard users land on the
   // controls (an ARIA dialog must move focus inside itself; here on the
@@ -123,6 +125,7 @@ export const PresenterFloatingBar = ({
   const toggleActions = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     event.preventDefault();
+    addLastFocus(event.currentTarget);
     setIsActionsOpen((prev) => {
       const next = !prev;
       onActionsOpenChange?.(next);

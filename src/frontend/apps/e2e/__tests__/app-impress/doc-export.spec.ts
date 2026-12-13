@@ -120,7 +120,9 @@ test.describe('Doc Export', () => {
     expect(download.suggestedFilename()).toBe(`${randomDoc}.md`);
 
     const markdownBuffer = await cs.toBuffer(await download.createReadStream());
-    expect(markdownBuffer.toString('utf8')).toContain('Hello Markdown export');
+    expect(markdownBuffer.toString('utf8')).toBe(
+      `# ${randomDoc}\n\nHello Markdown export\n`,
+    );
   });
 
   test('it exports markdown with media as a zip', async ({
@@ -249,6 +251,7 @@ test.describe('Doc Export', () => {
     // Read and verify HTML content
     const htmlContent = await indexHtml!.async('string');
     expect(htmlContent).toContain('Hello HTML ZIP');
+    expect(htmlContent).toContain(`${randomDoc}</h1>`);
     expect(htmlContent).toContain('href="styles.css"');
 
     // Check for media files (they are at the root of the ZIP, not in a media/ folder)
@@ -385,6 +388,34 @@ test.describe('Doc Export', () => {
     expect(pdfString).toMatch(/\/Lang\s*\(fr\)/);
   });
 
+  test('it prints the document title only when checked', async ({
+    page,
+    browserName,
+  }) => {
+    const [randomDoc] = await createDoc(page, 'doc-print', browserName, 1);
+    await page.emulateMedia({ media: 'print' });
+
+    const getPrintedText = () =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            window.print = () => resolve(document.body.innerText);
+          }),
+      );
+
+    await clickInEditorMenu(page, 'Print');
+    const textWithTitle = getPrintedText();
+    await page.getByTestId('doc-export-download-button').click();
+    expect(await textWithTitle).toContain(randomDoc);
+    expect(await textWithTitle).not.toContain('Owner');
+
+    await clickInEditorMenu(page, 'Print');
+    await page.getByText('Include document title').click();
+    const textWithoutTitle = getPrintedText();
+    await page.getByTestId('doc-export-download-button').click();
+    expect(await textWithoutTitle).not.toContain(randomDoc);
+  });
+
   test('it exports the doc to PDF with PRINT feature and checks regressions', async ({
     page,
     browserName,
@@ -399,6 +430,8 @@ test.describe('Doc Export', () => {
     await overrideDocContent({ page, browserName });
 
     await clickInEditorMenu(page, 'Print');
+    await page.getByText('Include document title').click();
+    await page.getByTestId('doc-export-download-button').click();
 
     await expect(page.locator('#print-only-content-styles')).toBeAttached();
 
@@ -445,6 +478,7 @@ test.describe('Doc Export', () => {
     const randomDoc = await overrideDocContent({ page, browserName });
 
     await clickInEditorMenu(page, 'Download');
+    await page.getByText('Include document title').click();
 
     const downloadPromise = page.waitForEvent('download', (download) => {
       return download.suggestedFilename().includes(`${randomDoc}.pdf`);

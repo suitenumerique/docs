@@ -40,7 +40,7 @@ describe('useExportXL', () => {
       );
 
       await expect(
-        result.current.docToBlob(format, 'Title'),
+        result.current.docToBlob(format, 'Title', []),
       ).resolves.toBeUndefined();
       expect(fetchMock.callHistory.calls()).toHaveLength(0);
     },

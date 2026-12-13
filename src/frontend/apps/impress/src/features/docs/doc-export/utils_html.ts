@@ -381,21 +381,12 @@ export const improveHtmlAccessibility = (
     }
   });
 
-  // 8) Wrap content in an article with a title landmark if none exists
-  const existingH1 = body.querySelector('h1');
-  if (!existingH1) {
-    const titleHeading = parsedDocument.createElement('h1');
-    titleHeading.id = 'doc-title';
-    titleHeading.textContent = documentTitle;
-    body.insertBefore(titleHeading, body.firstChild);
-  }
-
-  // If there is no article, group the body content inside one for better semantics.
+  // 8) If there is no article, group the body content inside one for better semantics.
   const hasArticle = body.querySelector('article');
   if (!hasArticle) {
     const article = parsedDocument.createElement('article');
     article.setAttribute('role', 'document');
-    article.setAttribute('aria-labelledby', 'doc-title');
+    article.setAttribute('aria-label', documentTitle);
     while (body.firstChild) {
       article.appendChild(body.firstChild);
     }

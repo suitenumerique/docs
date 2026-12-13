@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   Loader,
   Modal,
   ModalSize,
@@ -21,7 +22,7 @@ import { type Doc, useTrans } from '@/docs/doc-management';
 import { fallbackLng } from '@/i18n/config';
 
 import ModulesExport from '../hooks/';
-import { downloadFile, getExportFilename } from '../utils';
+import { createTitleBlock, downloadFile, getExportFilename } from '../utils';
 import { expandDocChildrenBlocks } from '../utils_doc_children';
 import {
   addMediaFilesToZip,
@@ -35,14 +36,16 @@ const useExportXL = ModulesExport?.useExportXL;
 interface ModalExportProps {
   onClose: () => void;
   doc: Doc;
+  onPrint?: (includeTitle: boolean) => void;
 }
 
-export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
+export const ModalExport = ({ onClose, doc, onPrint }: ModalExportProps) => {
   const { t } = useTranslation();
   const { toast } = useToastProvider();
   const { editor } = useEditorStore();
   const queryClient = useQueryClient();
   const [isExporting, setIsExporting] = useState(false);
+  const [includeTitle, setIncludeTitle] = useState(true);
   const { untitledDocument } = useTrans();
   const mediaUrl = useMediaUrl();
   const selectRef = useRef<HTMLDivElement>(null);
@@ -99,8 +102,23 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
     return { formatOptions, formatLabels, allFormatsLabel };
   }, [t, exportXL?.formats]);
 
+  function onBeforeSubmit() {
+    if (!onPrint) {
+      return false;
+    }
+
+    onPrint(includeTitle);
+    onClose();
+    return true;
+  }
+
   /** Exports the selected format and always releases the loading state. */
   async function onSubmit() {
+    const isHandled = onBeforeSubmit();
+    if (isHandled) {
+      return;
+    }
+
     if (!editor) {
       toast(
         t('The export failed', {
@@ -119,12 +137,20 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
       const filename = getExportFilename(documentTitle);
       let downloadExtension = format === 'markdown' ? 'md' : format;
 
-      let blobExport = await exportXL?.docToBlob(format, documentTitle);
+      const exportBlocks = includeTitle
+        ? [createTitleBlock(documentTitle), ...editor.document]
+        : editor.document;
+
+      let blobExport = await exportXL?.docToBlob(
+        format,
+        documentTitle,
+        exportBlocks,
+      );
 
       if (!blobExport && format === 'markdown') {
         const zip = new JSZip();
         const blocks = await expandDocChildrenBlocks(
-          structuredClone(editor.document),
+          structuredClone(exportBlocks),
           doc.id,
           queryClient,
         );
@@ -151,7 +177,7 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
       if (!blobExport && format === 'html') {
         // Use BlockNote "full HTML" export so that we stay closer to the editor rendering.
         const fullHtml = editor.blocksToFullHTML(
-          await expandDocChildrenBlocks(editor.document, doc.id, queryClient),
+          await expandDocChildrenBlocks(exportBlocks, doc.id, queryClient),
         );
 
         // Parse HTML and fetch media so that we can package a fully offline HTML document in a ZIP.
@@ -238,7 +264,7 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
         description: 'Title of the dialog to export a document',
       })}
       aria-labelledby="modal-export-title"
-      aria-describedby="modal-export-description"
+      aria-describedby={onPrint ? undefined : 'modal-export-description'}
       rightActions={
         <>
           <Button
@@ -305,29 +331,43 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
         $gap="1rem"
         className="--docs--modal-export-content"
       >
-        <Text
-          $variation="secondary"
-          $size="sm"
-          as="p"
-          id="modal-export-description"
-        >
-          {t('Export your document to download in {{format}} format.', {
-            description: 'Explanation in the export dialog',
-            format: formatSelect.allFormatsLabel,
+        {!onPrint && (
+          <>
+            <Text
+              $variation="secondary"
+              $size="sm"
+              as="p"
+              id="modal-export-description"
+            >
+              {t('Export your document to download in {{format}} format.', {
+                description: 'Explanation in the export dialog',
+                format: formatSelect.allFormatsLabel,
+              })}
+            </Text>
+            <Box ref={selectRef}>
+              <Select
+                clearable={false}
+                fullWidth
+                label={t('Format', {
+                  description: 'Label of the export format selector',
+                })}
+                options={formatSelect.formatOptions}
+                value={format}
+                onChange={(options) =>
+                  setFormat(options.target.value as string)
+                }
+              />
+            </Box>
+          </>
+        )}
+        <Checkbox
+          label={t('Include document title', {
+            description:
+              'Checkbox label in the export dialog: start the exported file with the document title',
           })}
-        </Text>
-        <Box ref={selectRef}>
-          <Select
-            clearable={false}
-            fullWidth
-            label={t('Format', {
-              description: 'Label of the export format selector',
-            })}
-            options={formatSelect.formatOptions}
-            value={format}
-            onChange={(options) => setFormat(options.target.value as string)}
-          />
-        </Box>
+          checked={includeTitle}
+          onChange={(e) => setIncludeTitle(e.target.checked)}
+        />
 
         {isExporting && (
           <Box
