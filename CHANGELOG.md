@@ -8,7 +8,7 @@ and this project adheres to
 
 ### Added
 
-- ✨(backend) import ODT files through docspec behind DOCSPEC_ODT_ENABLED
+- ✨(backend) import ODT files through docspec
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100

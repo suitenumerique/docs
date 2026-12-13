@@ -59,4 +59,4 @@ CONVERSION_UPLOAD_ENABLED: True
 DOCSPEC_API_URL: http://impress-docs-docspec:4000/conversion
 ```
 
-To also import `.odt` files (DocSpec >= 2.0.0), set `DOCSPEC_ODT_ENABLED: True`. It adds `.odt` to `CONVERSION_FILE_EXTENSIONS_ALLOWED`.
+To also import `.odt` files (requires DocSpec >= 2.0.0; 1.x answers 415), add `.odt` to `CONVERSION_FILE_EXTENSIONS_ALLOWED` (e.g. `.docx,.md,.odt`).
