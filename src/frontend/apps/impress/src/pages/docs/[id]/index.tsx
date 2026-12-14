@@ -16,7 +16,13 @@ import {
   useDocStore,
   useTrans,
 } from '@/docs/doc-management/';
-import { KEY_AUTH, setAuthUrl, useAuth } from '@/features/auth';
+import {
+  ACCESS_REFUSED_URL,
+  KEY_AUTH,
+  isLoginRefused,
+  setAuthUrl,
+  useAuth,
+} from '@/features/auth';
 import { PresenterRoot } from '@/features/docs/doc-presenter';
 import { getDocChildren, subPageToTree } from '@/features/docs/doc-tree/';
 import { DocEditorSkeleton, useSkeletonStore } from '@/features/skeletons';
@@ -163,6 +169,11 @@ const DocPage = ({ id }: DocProps) => {
     if (error.status === 401) {
       if (authenticated) {
         queryClient.setQueryData([KEY_AUTH], null);
+      }
+      // A login would be refused again, the sign-in page would not explain why
+      if (isLoginRefused()) {
+        void replace(ACCESS_REFUSED_URL);
+        return;
       }
       setAuthUrl();
       void replace('/401');
