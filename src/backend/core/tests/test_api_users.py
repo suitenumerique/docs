@@ -466,6 +466,30 @@ def test_api_users_list_shared_users_before_more_similar_domain_users():
     assert set(user_ids[1:]) <= {str(other.id) for other in same_domain}
 
 
+def test_api_users_list_finds_by_name_a_user_without_email_sharing_a_document():
+    """
+    A user without email is found by name, like any other, by someone who
+    shares a document with them. Whoever has nothing in common with them does
+    not find them: the proximity rule keeps users from being listed by guessing
+    names, and a user without email has no domain to be close through.
+    """
+    user = factories.UserFactory(
+        email="martin.bernard@anct.gouv.fr", full_name="Martin Bernard"
+    )
+    sharing = factories.UserFactory(email=None, full_name="Camille Durand")
+    factories.UserFactory(email=None, full_name="Camille Durand")
+    document = factories.DocumentFactory()
+    factories.UserDocumentAccessFactory(user=user, document=document)
+    factories.UserDocumentAccessFactory(user=sharing, document=document)
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get("/api/v1.0/users/?q=Camille")
+
+    assert response.status_code == 200
+    assert [(u["id"], u["email"]) for u in response.json()] == [(str(sharing.id), None)]
+
+
 @pytest.mark.parametrize(
     "query,indexes",
     [
@@ -572,6 +596,7 @@ def test_api_users_retrieve_me_authenticated():
         "language": user.language,
         "short_name": user.short_name,
         "is_first_connection": True,
+        "granted_access": None,
     }
 
 
@@ -602,6 +627,7 @@ def test_api_users_retrieve_me_authenticated_empty_name():
         "language": user.language,
         "short_name": "test_foo",
         "is_first_connection": True,
+        "granted_access": None,
     }
 
 
@@ -644,6 +670,7 @@ def test_api_users_retrieve_me_authenticated_without_email(
         "language": user.language,
         "short_name": str(user.id),
         "is_first_connection": True,
+        "granted_access": None,
     }
 
 

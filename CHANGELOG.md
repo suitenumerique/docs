@@ -8,6 +8,9 @@ and this project adheres to
 
 ### Added
 
+- ✨(backend) install third-party applications from the settings
+- ✨(backend) let applications add permissions to the API
+- ✨(backend) let a request grant an access to a document
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100

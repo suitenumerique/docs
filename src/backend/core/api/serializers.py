@@ -69,6 +69,32 @@ class UserSerializer(serializers.ModelSerializer):
         return instance.short_name or self._get_name_fallback(instance)
 
 
+class UserMeSerializer(UserSerializer):
+    """Serialize the current user, with the access the request grants it."""
+
+    granted_access = serializers.SerializerMethodField(read_only=True)
+
+    class Meta(UserSerializer.Meta):
+        fields = [*UserSerializer.Meta.fields, "granted_access"]
+        read_only_fields = [*UserSerializer.Meta.read_only_fields, "granted_access"]
+
+    def get_granted_access(self, instance):
+        """
+        Return the document and the role the request grants, if any.
+
+        The frontend reads it to know that the session is confined to that
+        document and its descendants: it then shows the document without
+        the navigation of Docs (lists, home, actions leading elsewhere),
+        which would only lead to refusals. Neither the abilities of the
+        document, the same for any editor, nor the frame, absent when the
+        page is opened in a new tab, tell it.
+        """
+        granted = instance.get_granted_access()
+        if granted is None:
+            return None
+        return {"document": str(granted.document.pk), "role": granted.role}
+
+
 class UserLightSerializer(UserSerializer):
     """Serialize users with limited fields."""
 

@@ -27,6 +27,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.functional import cached_property
 from django.utils.http import content_disposition_header
+from django.utils.module_loading import import_string
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
@@ -208,8 +209,32 @@ class Pagination(drf.pagination.PageNumberPagination):
     page_size_query_param = "page_size"
 
 
+class ExtraPermissionsMixin:
+    """
+    Compose the viewset's permissions with extra permission classes from settings.
+
+    Reads ``settings.API_EXTRA_PERMISSION_CLASSES`` (list of dotted paths to
+    ``rest_framework.permissions.BasePermission`` subclasses) at request time
+    and instantiates them alongside the viewset's own permission classes. DRF
+    AND-composes all of them, so an extra class can only further restrict a
+    request. Third-party applications use it to restrict the API without
+    changing core's viewsets; with the setting empty (the default), the mixin
+    is a no-op.
+    """
+
+    def get_permissions(self):
+        """Return the viewset's permissions plus any configured in settings."""
+        perms = super().get_permissions()
+        for path in settings.API_EXTRA_PERMISSION_CLASSES:
+            perms.append(import_string(path)())
+        return perms
+
+
 class UserViewSet(
-    drf.mixins.UpdateModelMixin, viewsets.GenericViewSet, drf.mixins.ListModelMixin
+    ExtraPermissionsMixin,
+    drf.mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+    drf.mixins.ListModelMixin,
 ):
     """User ViewSet"""
 
@@ -347,7 +372,7 @@ class UserViewSet(
         """
         context = {"request": request}
         return drf.response.Response(
-            self.serializer_class(request.user, context=context).data
+            serializers.UserMeSerializer(request.user, context=context).data
         )
 
     @drf.decorators.action(
@@ -457,6 +482,7 @@ class DocumentMetadata(drf.metadata.SimpleMetadata):
 
 # pylint: disable=too-many-public-methods
 class DocumentViewSet(
+    ExtraPermissionsMixin,
     SerializerPerActionMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.DestroyModelMixin,
@@ -1372,6 +1398,12 @@ class DocumentViewSet(
                 .filter(ancestors_deleted_at__isnull=True)
                 .order_by("path")
             )
+            granted = user.get_granted_access() if user.is_authenticated else None
+            if granted is not None:
+                # The request is about the document it grants an access to:
+                # the tree starts there and shows nothing above it, nor
+                # anything outside of it.
+                ancestors = ancestors.filter(path__startswith=granted.document.path)
             # Get the highest readable ancestor
             highest_readable = (
                 ancestors.select_related(None)
@@ -2310,6 +2342,7 @@ class DocumentViewSet(
                 path[:pos] for pos in range(len(path), 0, -models.Document.steplen)
             )
 
+        # readable_per_se includes the access granted by the request, if any.
         if not (
             self._auth_can_read_active(user, active_paths)
             or self._auth_owns_deleted(user, deleted_paths)
@@ -2790,6 +2823,7 @@ class DocumentViewSet(
 
 
 class DocumentAccessViewSet(
+    ExtraPermissionsMixin,
     ResourceAccessViewsetMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.RetrieveModelMixin,
@@ -2972,7 +3006,8 @@ class DocumentAccessViewSet(
             },
         )
 
-        if access.user:
+        # A user created by an integration may have no email to notify
+        if access.user and access.user.email:
             access.document.send_invitation_email(
                 access.user.email,
                 access.role,
@@ -3034,6 +3069,7 @@ class DocumentAccessViewSet(
 
 
 class InvitationViewset(
+    ExtraPermissionsMixin,
     drf.mixins.CreateModelMixin,
     drf.mixins.ListModelMixin,
     drf.mixins.RetrieveModelMixin,
@@ -3119,6 +3155,7 @@ class InvitationViewset(
 
 
 class DocumentAskForAccessViewSet(
+    ExtraPermissionsMixin,
     drf.mixins.ListModelMixin,
     drf.mixins.RetrieveModelMixin,
     drf.mixins.DestroyModelMixin,
@@ -3271,6 +3308,7 @@ class ConfigView(drf.views.APIView):
             "DOCUMENT_IMAGE_MAX_SIZE",
             "DUPLICATE_CHILDREN_FEATURE_ENABLED",
             "ENVIRONMENT",
+            "FEATURES",
             "FRONTEND_CSS_URL",
             "FRONTEND_HOMEPAGE_FEATURE_ENABLED",
             "FRONTEND_JS_URL",
@@ -3374,6 +3412,7 @@ class CommentViewSetMixin:
 
 
 class ThreadViewSet(
+    ExtraPermissionsMixin,
     ResourceAccessViewsetMixin,
     CommentViewSetMixin,
     drf.mixins.CreateModelMixin,
@@ -3444,6 +3483,7 @@ class ThreadViewSet(
 
 
 class CommentViewSet(
+    ExtraPermissionsMixin,
     CommentViewSetMixin,
     viewsets.ModelViewSet,
 ):

@@ -1,5 +1,7 @@
 """URL configuration for the impress project"""
 
+import importlib.util
+
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -34,6 +36,17 @@ if settings.PROMETHEUS_METRICS_ENABLED:
 # a staff session by SILKY_AUTHENTICATION / SILKY_AUTHORISATION.
 if settings.SILK_ENABLED:
     urlpatterns += [path("silk/", include("silk.urls", namespace="silk"))]
+
+# The routes of the third-party applications (settings.THIRD_PARTY_APPS), each
+# under the API prefix, the only one the ingress routes to the backend.
+for app in settings.THIRD_PARTY_APPS:
+    if importlib.util.find_spec(f"{app}.urls"):
+        urlpatterns += [
+            path(
+                f"api/{settings.API_VERSION}/{app}/",
+                include(f"{app}.urls", namespace=app),
+            )
+        ]
 
 if settings.DEBUG:
     urlpatterns = (

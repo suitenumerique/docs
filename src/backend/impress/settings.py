@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.1/ref/settings/
 """
 
+import importlib
+import importlib.metadata
 import os
 import stat
 import tempfile
@@ -36,6 +38,39 @@ DATA_DIR = os.getenv("DATA_DIR", os.path.join("/", "data"))
 KB = 1024
 MB = KB * KB
 GB = MB * KB
+
+
+def install_third_party_app(configuration, app):
+    """
+    Install the third-party application ``app`` in ``configuration``.
+
+    Draft: the plugin system is experimental, its API can change or
+    disappear without notice (see documentation/third-party-apps.md).
+
+    The application is added to INSTALLED_APPS and, by its name, to the
+    features the frontend reads from the config endpoint. It then configures
+    itself with the ``configure(configuration)`` function of its ``conf``
+    module, when it has one.
+    """
+    if app not in configuration.INSTALLED_APPS:
+        configuration.INSTALLED_APPS.append(app)
+    if app not in configuration.FEATURES:
+        configuration.FEATURES.append(app)
+    try:
+        conf = importlib.import_module(f"{app}.conf")
+    except ModuleNotFoundError as error:
+        if error.name != f"{app}.conf":
+            raise
+        return
+    conf.configure(configuration)
+
+
+def entry_point_third_party_apps():
+    """Return the applications advertised by the installed backend packages."""
+    return sorted(
+        entry.value
+        for entry in importlib.metadata.entry_points(group="docs.third_party_apps")
+    )
 
 
 def get_release():
@@ -301,6 +336,34 @@ class Base(Configuration):
     DOCUMENT_ALL_ENDPOINT_ENABLED = values.BooleanValue(
         default=True,
         environ_name="DOCUMENT_ALL_ENDPOINT_ENABLED",
+        environ_prefix=None,
+    )
+    # Extra permissions for third-party applications to restrict the API
+    # without changing core's viewsets: dotted paths to DRF permission classes
+    # that the viewsets using the ExtraPermissionsMixin check on top of their
+    # own (DRF ANDs them, so they can only deny). Each application declares
+    # its own in the ``api_permission_classes`` attribute of its AppConfig,
+    # added to these at startup (see core.apps).
+    API_EXTRA_PERMISSION_CLASSES: list[str] = []
+    # Features the frontend reads from the config endpoint to know what is
+    # installed: every third-party application adds its own name to these at
+    # startup (see ``install_third_party_app``), e.g. ``my_app``.
+    FEATURES: list[str] = []
+    # Draft: the plugin system is experimental, its API can change or
+    # disappear without notice (see documentation/third-party-apps.md).
+    # Third-party applications to install, e.g. ``my_app``: the default is the
+    # applications a backend package advertises with the
+    # ``docs.third_party_apps`` entry points, so building an image with a
+    # plugin installs it with no setting. The THIRD_PARTY_APPS env var
+    # overrides that whole default, to develop and test a plugin mounted on
+    # the PYTHONPATH rather than installed. Each application is added to
+    # INSTALLED_APPS, can configure itself with the ``configure(configuration)``
+    # function of its ``conf`` module (its own settings, middlewares...), and
+    # gets its ``urls`` module mounted under the API, at /api/v1.0/<app>/, for
+    # example /api/v1.0/my_app/ (impress/urls.py).
+    THIRD_PARTY_APPS = values.ListValue(
+        entry_point_third_party_apps(),
+        environ_name="THIRD_PARTY_APPS",
         environ_prefix=None,
     )
 
@@ -1518,6 +1581,17 @@ class Base(Configuration):
             cls.SECURE_REDIRECT_EXEMPT.append(metrics_pattern)
 
     @classmethod
+    def setup(cls):
+        """
+        Install the third-party applications once the settings are resolved,
+        before Django reads them, so that the settings they add are part of
+        the configuration.
+        """
+        super().setup()
+        for app in cls.THIRD_PARTY_APPS:
+            install_third_party_app(cls, app)
+
+    @classmethod
     def post_setup(cls):
         """Post setup configuration.
         This is the place where you can configure settings that require other
@@ -1638,6 +1712,9 @@ class Build(Base):
     """
 
     SECRET_KEY = values.Value("DummyKey")
+    # The build (compilemessages, collectstatic) does not need the third-party
+    # applications and must not need the environment they validate at startup.
+    THIRD_PARTY_APPS = []
     STORAGES = {
         "default": {
             "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -1657,6 +1734,13 @@ class Development(Base):
 
     We set DEBUG to True and configure the server to respond from all hosts.
     """
+
+    # Third-party applications, unlike in Base, are not discovered from the
+    # packages installed in this environment, so local development does not
+    # depend on them; the THIRD_PARTY_APPS env var still enables them.
+    THIRD_PARTY_APPS = values.ListValue(
+        [], environ_name="THIRD_PARTY_APPS", environ_prefix=None
+    )
 
     ALLOWED_HOSTS = ["*"]
     CORS_ALLOW_ALL_ORIGINS = True
@@ -1705,6 +1789,19 @@ class Development(Base):
 
 class Test(Base):
     """Test environment settings"""
+
+    # A copy of Base's lists, which the setup appends to in place (opt-in apps
+    # such as drf_spectacular_sidecar, and the third-party applications with
+    # their middlewares and API permission classes), so that the mutation
+    # never leaks into Base/Development/Production.
+    INSTALLED_APPS = list(Base.INSTALLED_APPS)
+    MIDDLEWARE = list(Base.MIDDLEWARE)
+    API_EXTRA_PERMISSION_CLASSES = list(Base.API_EXTRA_PERMISSION_CLASSES)
+    # Third-party applications, unlike in Base, are not discovered from the
+    # packages installed in this environment, so the tests do not depend on them.
+    THIRD_PARTY_APPS = values.ListValue(
+        [], environ_name="THIRD_PARTY_APPS", environ_prefix=None
+    )
 
     PASSWORD_HASHERS = [
         "django.contrib.auth.hashers.MD5PasswordHasher",
