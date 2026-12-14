@@ -4,6 +4,7 @@ import { css } from 'styled-components';
 
 import { Box, Text } from '@/components';
 import { useCunninghamTheme } from '@/cunningham';
+import { useEditorStore } from '@/docs/doc-editor/stores/useEditorStore';
 import {
   Doc,
   DocIcon,
@@ -128,6 +129,7 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
     isTopRoot ? doc.title : titleWithoutEmoji,
   );
 
+  const editor = useEditorStore((state) => state.editor);
   const { updateDocTitle } = useDocTitleUpdate();
 
   const handleTitleSubmit = useCallback(
@@ -158,10 +160,58 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
     [updateDocTitle, doc, emoji, isTopRoot, onTitleUpdate],
   );
 
+  const focusTitleInput = useCallback(() => {
+    const el = wrapperRef.current?.querySelector<HTMLElement>(
+      '.--docs--doc-title-input[contenteditable="true"]',
+    );
+    if (!el || document.activeElement === el) {
+      return;
+    }
+    el.focus();
+    const range = document.createRange();
+    const sel = window.getSelection();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, []);
+
+  /**
+   * A new doc opens with an empty title: whatever path created it, the caret
+   * starts there. The title input stays mounted when navigating from one doc
+   * to the next, so it remembers the doc it already focused; a title the user
+   * emptied afterwards does not take the focus back.
+   */
+  const focusedDocIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (focusedDocIdRef.current === doc.id) {
+      return;
+    }
+    focusedDocIdRef.current = doc.id;
+    if (doc.title === '') {
+      focusTitleInput();
+    }
+  }, [doc.id, doc.title, focusTitleInput]);
+
+  // The blur that follows Enter submits the text Enter already saved.
+  const submittedOnEnterRef = useRef<string | null>(null);
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleTitleSubmit(e.currentTarget.textContent || '');
+      const text = e.currentTarget.textContent || '';
+      handleTitleSubmit(text);
+      submittedOnEnterRef.current = text.trim();
+      // Enter hands the focus to the editor; without one, the title keeps it.
+      editor?.focus();
+    }
+  };
+
+  const handleBlur = (event: React.FocusEvent<HTMLElement>) => {
+    const text = event.target.textContent || '';
+    const submittedOnEnter = submittedOnEnterRef.current === text.trim();
+    submittedOnEnterRef.current = null;
+    if (!submittedOnEnter) {
+      handleTitleSubmit(text);
     }
   };
 
@@ -231,20 +281,7 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
         $css={css`
           cursor: text;
         `}
-        onClick={() => {
-          const el = wrapperRef.current?.querySelector<HTMLElement>(
-            '.--docs--doc-title-input[contenteditable="true"]',
-          );
-          if (el && document.activeElement !== el) {
-            el.focus();
-            const range = document.createRange();
-            const sel = window.getSelection();
-            range.selectNodeContents(el);
-            range.collapse(false);
-            sel?.removeAllRanges();
-            sel?.addRange(range);
-          }
-        }}
+        onClick={focusTitleInput}
         $width="100%"
       >
         <Box
@@ -257,9 +294,7 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
           suppressContentEditableWarning={true}
           aria-label={`${t('Document title', { description: 'Accessible name of the editable document title' })}`}
           aria-multiline={false}
-          onBlurCapture={(event) =>
-            handleTitleSubmit(event.target.textContent || '')
-          }
+          onBlurCapture={handleBlur}
           onPasteCapture={handlePaste}
           onDropCapture={handleDrop}
           $css={css`
