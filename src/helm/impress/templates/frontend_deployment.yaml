@@ -49,10 +49,10 @@ spec:
           args:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if $envVars}}
           env:
             {{- $envVars | indent 12 }}
-          {{- end }}
+            - name: FRAME_ANCESTORS_URL
+              value: "http://{{ include "impress.backend.fullname" . }}:{{ .Values.backend.service.port }}/api/v1.0/embedded/frame-ancestors/"
           {{- if .Values.frontend.envFrom }}
           envFrom:
             {{- toYaml .Values.frontend.envFrom | nindent 12 }}

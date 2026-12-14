@@ -10,6 +10,8 @@ services:
         PUBLISH_AS_MIT: "false"
         SW_DEACTIVATED: "true"
     image: impress:frontend-production
+    environment:
+      - FRAME_ANCESTORS_URL=http://app-dev:8000/api/v1.0/embedded/frame-ancestors/
     ports:
       - "3000:3000"
 

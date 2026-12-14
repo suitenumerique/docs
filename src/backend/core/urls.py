@@ -7,7 +7,7 @@ from lasuite.oidc_login.urls import urlpatterns as oidc_urls
 from lasuite.oidc_resource_server.urls import urlpatterns as oidc_resource_server_urls
 from rest_framework.routers import DefaultRouter
 
-from core.api import viewsets
+from core.api import embedding, viewsets
 from core.external_api import viewsets as external_api_viewsets
 
 # - Main endpoints
@@ -82,6 +82,22 @@ urlpatterns = [
         ),
     ),
     path(f"api/{settings.API_VERSION}/config/", viewsets.ConfigView.as_view()),
+    # The sessions of the pages embedded in another application (core.embedding)
+    path(
+        f"api/{settings.API_VERSION}/embedded/cookie-probe/",
+        embedding.CookieProbeView.as_view(),
+        name="embedded-cookie-probe",
+    ),
+    path(
+        f"api/{settings.API_VERSION}/embedded/session/",
+        embedding.HandoffSessionView.as_view(),
+        name="embedded-session",
+    ),
+    path(
+        f"api/{settings.API_VERSION}/embedded/frame-ancestors/",
+        embedding.FrameAncestorsView.as_view(),
+        name="embedded-frame-ancestors",
+    ),
     # Public keys validating the tokens we issue to call external services.
     # Nested under "api/" because this is the only prefix routed to the backend
     # by the ingress, a root "/.well-known/" would be served by the frontend.

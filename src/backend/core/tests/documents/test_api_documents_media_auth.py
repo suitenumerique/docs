@@ -502,7 +502,9 @@ def _media_auth_ready(user, key):
     """
     client = APIClient()
     if user is not None:
-        client.force_login(user)
+        # Authenticate with the very instance of `user`, so that the access
+        # granted to it (`user.grant_access`) is seen by the request
+        client.force_authenticate(user)
 
     real_make_api_call = BaseClient._make_api_call  # pylint: disable=protected-access
 
@@ -690,12 +692,13 @@ def test_api_documents_media_auth_deleted_document_attachment_shared():
     assert _media_auth_ready(user, key).status_code == 403
 
 
-# Number of DB queries a single media-auth authorization performs, end to end
-# (session + user resolution, the attachment lookup and the readable EXISTS).
+# Number of DB queries a single media-auth authorization performs (the
+# attachment lookup and the readable EXISTS: the helper authenticates the user
+# directly, no session is read, see `_media_auth_ready`).
 # It is a small constant and, crucially, independent of how many documents the
 # instance holds -- that invariance is the regression guard for the thundering
 # herd, where the check used to materialise the user's entire readable set.
-MEDIA_AUTH_QUERY_COUNT = 5
+MEDIA_AUTH_QUERY_COUNT = 2
 
 
 def test_api_documents_media_auth_authorization_cost_is_bounded(
@@ -800,3 +803,53 @@ def test_api_documents_media_auth_throttling_not_blocked_by_document_scope(
     assert APIClient().get(url).status_code == 429
 
     assert _media_auth_ready(None, key).status_code == 200
+
+
+def test_api_documents_media_auth_granted_access_covers_descendants():
+    """
+    The granted access covers the attachments of the documents below. A user
+    with no access, or with an access granted on another document, is denied.
+    """
+    user = factories.UserFactory()
+    root = factories.DocumentFactory(link_reach="restricted")
+    child = factories.DocumentFactory(parent=root, link_reach="restricted")
+    key = f"{child.id!s}/attachments/{uuid4()!s}.jpg"
+    child.attachments = [key]
+    child.save()
+
+    response = _media_auth_ready(user, key)
+
+    assert response.status_code == 403
+    assert "Authorization" not in response
+
+    user.grant_access(
+        factories.DocumentFactory(link_reach="restricted"), models.RoleChoices.READER
+    )
+    response = _media_auth_ready(user, key)
+
+    assert response.status_code == 403
+    assert "Authorization" not in response
+
+    user.grant_access(root, models.RoleChoices.READER)
+    assert _media_auth_ready(user, key).status_code == 200
+
+
+def test_api_documents_media_auth_granted_access_serves_the_attachment(
+    django_assert_num_queries,
+):
+    """
+    A user whose only access to a restricted document is the one the
+    request grants reads its attachments, with the same single query.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(link_reach="restricted")
+    key = f"{document.id!s}/attachments/{uuid4()!s}.jpg"
+    document.attachments = [key]
+    document.save()
+
+    user.grant_access(document, models.RoleChoices.READER)
+    with django_assert_num_queries(MEDIA_AUTH_QUERY_COUNT):
+        response = _media_auth_ready(user, key)
+
+    assert response.status_code == 200
+    assert "AWS4-HMAC-SHA256 Credential=" in response["Authorization"]

@@ -30,6 +30,37 @@ map "${FRONTEND_CSP_MODE}" $csp_report_only {
   false "";
 }
 
+# The pages another application may embed take their `frame-ancestors` from the
+# backend (below): the one of the policy is left out, as browsers apply every
+# policy and its 'none' would still refuse the frame.
+map $csp_enforce $csp_framed_enforce {
+  default $csp_enforce;
+  "~*^(?<enforce_before>(.*;)?)\s*frame-ancestors(\s[^;]*)?;?(?<enforce_after>.*)$" "$enforce_before$enforce_after";
+}
+
+map $csp_report_only $csp_framed_report_only {
+  default $csp_report_only;
+  "~*^(?<report_before>(.*;)?)\s*frame-ancestors(\s[^;]*)?;?(?<report_after>.*)$" "$report_before$report_after";
+}
+
+# Clickjacking protection: who may frame the pages.
+# - `Content-Security-Policy: frame-ancestors` lists the origins that may frame
+#   a page. Only the backend knows them, for the session of the request: nginx
+#   asks it (see /frame-ancestors-auth) for each page loaded in a frame. No
+#   answer, an empty one or a page loaded top level mean 'none'; when the
+#   backend fails, the page is not served (500, with 'none'): it fails closed.
+# - `X-Frame-Options: DENY` is always sent too, for the browsers that do not
+#   know `frame-ancestors` (Internet Explorer 11, browsers before 2015). They
+#   refuse every frame, as they cannot tell which sites may frame a page:
+#   embedding is not supported there. The browsers that know `frame-ancestors`
+#   ignore `X-Frame-Options` when it is present, so DENY does not block the
+#   origins the backend allows.
+# See documentation/third-party-apps.md.
+map $frame_ancestors_answer $frame_ancestors {
+  "" "'none'";
+  default $frame_ancestors_answer;
+}
+
 server {
   listen 8080;
   listen 3000;
@@ -42,6 +73,27 @@ server {
   # `FRONTEND_CSP_MODE` the browser would keep applying the previous policy.
   etag off;
   if_modified_since off;
+
+  # FRAME_ANCESTORS_URL is the endpoint of the backend answering, in an
+  # `X-Frame-Ancestors` header, the origins that may frame a page. It is
+  # resolved on each request (containers get new addresses), with the DNS
+  # servers of the container (NGINX_LOCAL_RESOLVERS, see the Dockerfile).
+  location = /frame-ancestors-auth {
+      internal;
+
+      # The browser says how it loads the page: a page loaded top level is not
+      # framed, there is nothing to ask.
+      if ($http_sec_fetch_dest = "document") {
+          return 204;
+      }
+
+      resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+      set $frame_ancestors_url ${FRAME_ANCESTORS_URL};
+      proxy_pass $frame_ancestors_url;
+      proxy_pass_request_body off;
+      proxy_set_header Content-Length "";
+      proxy_set_header Host $host;
+  }
 
   # Files under /_next/static/ have a content hash in their name: they never
   # change, so browsers can keep them for good.
@@ -59,13 +111,19 @@ server {
   # Everything else (HTML pages, service-worker.js, public files) has a stable
   # name: the browser must revalidate it, so that it always gets the chunk list
   # of the current release and the latest service worker.
+  # The pages another application may embed, such as documents, carry the
+  # framing policy above: `add_header` is not inherited, so each location
+  # repeats it.
   location / {
       try_files $uri index.html $uri/index.html =404;
 
       add_header Cache-Control "no-cache";
+      auth_request /frame-ancestors-auth;
+      auth_request_set $frame_ancestors_answer $upstream_http_x_frame_ancestors;
+      add_header Content-Security-Policy "frame-ancestors $frame_ancestors" always;
       add_header X-Frame-Options DENY always;
-      add_header Content-Security-Policy $csp_enforce always;
-      add_header Content-Security-Policy-Report-Only $csp_report_only always;
+      add_header Content-Security-Policy $csp_framed_enforce always;
+      add_header Content-Security-Policy-Report-Only $csp_framed_report_only always;
       add_header X-Robots-Tag $robots_tag always;
   }
 
@@ -73,9 +131,12 @@ server {
       try_files $uri /docs/[id]/index.html;
 
       add_header Cache-Control "no-cache";
+      auth_request /frame-ancestors-auth;
+      auth_request_set $frame_ancestors_answer $upstream_http_x_frame_ancestors;
+      add_header Content-Security-Policy "frame-ancestors $frame_ancestors" always;
       add_header X-Frame-Options DENY always;
-      add_header Content-Security-Policy $csp_enforce always;
-      add_header Content-Security-Policy-Report-Only $csp_report_only always;
+      add_header Content-Security-Policy $csp_framed_enforce always;
+      add_header Content-Security-Policy-Report-Only $csp_framed_report_only always;
       add_header X-Robots-Tag $robots_tag always;
   }
 

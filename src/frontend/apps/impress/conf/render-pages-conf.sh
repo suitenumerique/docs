@@ -25,7 +25,7 @@ esac
 export FRONTEND_CSP_MODE
 
 mkdir -p /tmp/impress
-envsubst '${FRONTEND_CSP_MODE} ${FRONTEND_CSP_POLICY}' \
+envsubst '${FRONTEND_CSP_MODE} ${FRONTEND_CSP_POLICY} ${FRAME_ANCESTORS_URL} ${NGINX_LOCAL_RESOLVERS}' \
   < /etc/nginx/impress/default.conf.template \
   > /tmp/impress/default.conf
 echo "$0: rendered /tmp/impress/default.conf"

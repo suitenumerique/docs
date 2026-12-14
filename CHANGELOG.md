@@ -8,6 +8,13 @@ and this project adheres to
 
 ### Added
 
+- ✨(frontend) open an embedded page in a new tab when its cookie is dropped
+- ✨(backend) let other applications embed the pages of Docs
+- ✨(frontend) let the backend answer which sites may frame a page
+- ✨(frontend) show a document embedded in another application
+- ✨(backend) install third-party applications from the settings
+- ✨(backend) let applications add permissions to the API
+- ✨(backend) let a request grant an access to a document
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100

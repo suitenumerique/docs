@@ -1,6 +1,7 @@
 """
 Test users API endpoints in the impress core app.
 """
+# pylint: disable=too-many-lines
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -9,7 +10,7 @@ from django.utils import timezone
 import pytest
 from rest_framework.test import APIClient
 
-from core import factories, models
+from core import embedding, factories, models
 from core.api import serializers
 
 pytestmark = pytest.mark.django_db
@@ -466,6 +467,30 @@ def test_api_users_list_shared_users_before_more_similar_domain_users():
     assert set(user_ids[1:]) <= {str(other.id) for other in same_domain}
 
 
+def test_api_users_list_finds_by_name_a_user_without_email_sharing_a_document():
+    """
+    A user without email is found by name, like any other, by someone who
+    shares a document with them. Whoever has nothing in common with them does
+    not find them: the proximity rule keeps users from being listed by guessing
+    names, and a user without email has no domain to be close through.
+    """
+    user = factories.UserFactory(
+        email="martin.bernard@anct.gouv.fr", full_name="Martin Bernard"
+    )
+    sharing = factories.UserFactory(email=None, full_name="Camille Durand")
+    factories.UserFactory(email=None, full_name="Camille Durand")
+    document = factories.DocumentFactory()
+    factories.UserDocumentAccessFactory(user=user, document=document)
+    factories.UserDocumentAccessFactory(user=sharing, document=document)
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get("/api/v1.0/users/?q=Camille")
+
+    assert response.status_code == 200
+    assert [(u["id"], u["email"]) for u in response.json()] == [(str(sharing.id), None)]
+
+
 @pytest.mark.parametrize(
     "query,indexes",
     [
@@ -553,26 +578,44 @@ def test_api_users_retrieve_me_anonymous():
 
 
 def test_api_users_retrieve_me_authenticated():
-    """Authenticated users should be able to retrieve their own user via the "/users/me" path."""
-    user = factories.UserFactory()
-
+    """
+    Authenticated users should be able to retrieve their own user via the
+    "/users/me" path; an embedded session with a language returns it without
+    changing the profile, and one without a language returns the profile's.
+    """
+    user = factories.UserFactory(language="fr-fr")
     client = APIClient()
     client.force_login(user)
-
     factories.UserFactory.create_batch(2)
-    response = client.get(
-        "/api/v1.0/users/me/",
-    )
 
+    response = client.get("/api/v1.0/users/me/")
     assert response.status_code == 200
     assert response.json() == {
         "id": str(user.id),
         "email": user.email,
         "full_name": user.full_name,
-        "language": user.language,
+        "language": "fr-fr",
         "short_name": user.short_name,
         "is_first_connection": True,
+        "granted_access": None,
     }
+
+    session = client.session
+    embedding.embed_session(session, ["https://host.example.org"], language="de-de")
+    session.save()
+    response = client.get("/api/v1.0/users/me/")
+    assert response.status_code == 200
+    assert response.json()["language"] == "de-de"
+    assert user.language == "fr-fr"
+    user.refresh_from_db()
+    assert user.language == "fr-fr"
+
+    session = client.session
+    embedding.embed_session(session, ["https://host.example.org"])
+    session.save()
+    response = client.get("/api/v1.0/users/me/")
+    assert response.status_code == 200
+    assert response.json()["language"] == "fr-fr"
 
 
 def test_api_users_retrieve_me_authenticated_empty_name():
@@ -602,6 +645,7 @@ def test_api_users_retrieve_me_authenticated_empty_name():
         "language": user.language,
         "short_name": "test_foo",
         "is_first_connection": True,
+        "granted_access": None,
     }
 
 
@@ -644,6 +688,7 @@ def test_api_users_retrieve_me_authenticated_without_email(
         "language": user.language,
         "short_name": str(user.id),
         "is_first_connection": True,
+        "granted_access": None,
     }
 
 

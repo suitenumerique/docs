@@ -83,6 +83,11 @@ COPY --from=frontend-source /app /app
 COPY ./src/frontend/apps/impress/conf/default.conf.template /etc/nginx/impress/default.conf.template
 COPY --chmod=755 ./src/frontend/apps/impress/conf/render-pages-conf.sh /docker-entrypoint.d/40-render-pages-conf.sh
 
+# FRAME_ANCESTORS_URL, the endpoint of the backend telling who may frame a page,
+# is required (checked at start). The DNS servers of the container resolve its
+# host on each request.
+COPY --chmod=755 ./src/frontend/apps/impress/conf/require-frame-ancestors-url.sh /docker-entrypoint.d/05-require-frame-ancestors-url.sh
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY ./docker/files/usr/local/bin/entrypoint /usr/local/bin/entrypoint
 
 ENTRYPOINT [ "/usr/local/bin/entrypoint", "/docker-entrypoint.sh" ]

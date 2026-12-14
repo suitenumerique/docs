@@ -61,6 +61,7 @@ export interface ConfigResponse {
   DOCUMENT_IMAGE_MAX_SIZE?: number;
   DUPLICATE_CHILDREN_FEATURE_ENABLED?: boolean;
   ENVIRONMENT: string;
+  FEATURES?: string[];
   FRONTEND_CSS_URL?: string;
   FRONTEND_HOMEPAGE_FEATURE_ENABLED?: boolean;
   FRONTEND_JS_URL?: string;

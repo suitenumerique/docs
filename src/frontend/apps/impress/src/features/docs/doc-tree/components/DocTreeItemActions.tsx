@@ -5,6 +5,7 @@ import { css } from 'styled-components';
 
 import AddSVG from '@/assets/icons/ui-kit/add.svg';
 import { Box, Icon } from '@/components';
+import { useIsEmbedded } from '@/docs/doc-embedded';
 import { Doc, useCreateChildDoc, useTrans } from '@/docs/doc-management';
 import { DocToolBox } from '@/docs/doc-management/components/DocToolBox';
 import MoreIcon from '@/icons/more_horiz.svg';
@@ -35,6 +36,7 @@ export const DocTreeItemActions = ({
   onOpenChange,
 }: DocTreeItemActionsProps) => {
   const router = useRouter();
+  const isEmbedded = useIsEmbedded();
   const { t } = useTranslation();
   const { untitledDocument } = useTrans();
 
@@ -72,12 +74,15 @@ export const DocTreeItemActions = ({
         }
       `}
     >
-      <DocToolBox
-        doc={doc}
-        isCurrentDoc={doc.id === router.query.id}
-        onOpenChange={onOpenChange}
-        buttonProps={TOOLBOX_BUTTON_PROPS}
-      />
+      {/* Embedded: no share/duplicate/move/... menu. */}
+      {!isEmbedded && (
+        <DocToolBox
+          doc={doc}
+          isCurrentDoc={doc.id === router.query.id}
+          onOpenChange={onOpenChange}
+          buttonProps={TOOLBOX_BUTTON_PROPS}
+        />
+      )}
       {doc.abilities.children_create && (
         <Button
           onClick={(e) => {
