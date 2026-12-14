@@ -51,6 +51,14 @@ the following command inside your docker container:
   and that the `doc_created` events of a user now show on the person holding
   their `$pageview`. PostHog insights filtering backend events on an email
   `distinct_id` must filter on the `email` person property instead.
+- The `impress-frontend` image needs the environment variable
+  `FRAME_ANCESTORS_URL`, the URL of the
+  `/api/v1.0/embedded/frame-ancestors/` endpoint of the backend (for example
+  `http://backend:8000/api/v1.0/embedded/frame-ancestors/`): nginx asks it
+  which sites may frame a page, and does not start without it. The helm chart
+  sets it.
+  On the pages that may be framed, this answer replaces the `frame-ancestors`
+  of `FRONTEND_CSP_POLICY`.
 
 ## [6.1.1] - 2026-11-24
 

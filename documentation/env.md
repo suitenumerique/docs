@@ -9,6 +9,7 @@ These are the environment variables you can set for the `impress-backend` contai
 | Option                                          | Description                                                                                                                                                                | default                                                                 |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | AI_ALLOW_REACH_FROM                             | Users that can use AI must be this level. options are "public", "authenticated", "restricted". With "public", set NUM_PROXIES: without it, the AI rate limit of anonymous users can be bypassed                                                                              | authenticated                                                           |
+| API_EMBEDDED_SESSION_THROTTLE_RATE              | Rate of the hand-off exchange of the embedded sessions (new-tab fallback), per client address                                                                              | 60/minute                                                               |
 | OPENAI_SDK_API_KEY                              | AI key to be used by the OpenAI python SDK                                                                                                                                 |                                                                         |
 | OPENAI_SDK_BASE_URL                             | OpenAI compatible AI base url                                                                                                                                              |                                                                         |
 | MISTRAL_SDK_API_KEY                             | AI key to be used by the Mistral python SDK /!\ Mistral sdk can be used only in async mode with uvicorn /!\                                                                |                                                                         |
@@ -273,6 +274,9 @@ collaboration server on the same domain:
 ```text
 default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self'; connect-src 'self' data: blob: https: wss:; frame-src 'self' https:; worker-src 'self' blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
+
+On the pages another application may embed, the `frame-ancestors` of the policy
+is left out: the backend answers which sites may frame them.
 
 It allows:
 

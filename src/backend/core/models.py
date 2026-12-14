@@ -8,6 +8,7 @@ import operator
 import smtplib
 import string
 import uuid
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial, reduce
 from logging import getLogger
@@ -244,6 +245,9 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
 
     USERNAME_FIELD = "admin_email"
     REQUIRED_FIELDS = []
+
+    # The access granted by the current request (see grant_access)
+    _granted_access = None
 
     class Meta:
         db_table = "impress_user"
@@ -501,6 +505,22 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         Must be cached if retrieved remotely.
         """
         return []
+
+    def grant_access(self, document, role):
+        """
+        Grant `role` on `document` and its descendants, for the current request.
+
+        An application that grants access from outside Docs calls it on the
+        user of a request, whose instance only lives for that request. The
+        access is carried by the user, not the request, because core checks
+        accesses per user: it must not apply to the other users whose access
+        is checked during the request, e.g. a user mentioned in a comment.
+        """
+        self._granted_access = GrantedAccess(document=document, role=role)
+
+    def get_granted_access(self):
+        """Return the access granted by the current request, if any."""
+        return self._granted_access
 
 
 # The reconciled users are asked for a confirmation by email
@@ -984,6 +1004,26 @@ class BaseAccess(BaseModel):
         abstract = True
 
 
+@dataclass(frozen=True)
+class GrantedAccess:
+    """
+    A role on a document and its descendants, granted by the current request.
+
+    It is not stored: an application that grants access from outside Docs
+    sets it with ``User.grant_access`` for one request. Core then honours it like an access
+    on that document: in roles and abilities, in ``readable_per_se``, and in
+    the document tree, which starts at that document since the request is
+    about it.
+    """
+
+    document: "Document"
+    role: str
+
+    def applies_to(self, document):
+        """Return whether the access applies to `document`: itself or below."""
+        return document.path.startswith(self.document.path)
+
+
 class DocumentQuerySet(MP_NodeQuerySet):
     """
     Custom queryset for the Document model, providing additional methods
@@ -993,18 +1033,23 @@ class DocumentQuerySet(MP_NodeQuerySet):
     def readable_per_se(self, user):
         """
         Filters the queryset to return documents on which the given user has
-        direct access, team access or link access. This will not return all the
+        direct access, team access, link access, or the access the request
+        grants (:class:`GrantedAccess`). This will not return all the
         documents that a user can read because it can be obtained via an ancestor.
         :param user: The user for whom readable documents are to be fetched.
         :return: A queryset of documents for which the user has direct access,
             team access or link access.
         """
         if user.is_authenticated:
-            return self.filter(
+            readable = (
                 models.Q(accesses__user=user)
                 | models.Q(accesses__team__in=user.teams)
                 | ~models.Q(link_reach=LinkReachChoices.RESTRICTED)
             )
+            granted = user.get_granted_access()
+            if granted is not None:
+                readable |= models.Q(path__startswith=granted.document.path)
+            return self.filter(readable)
 
         return self.filter(link_reach=LinkReachChoices.PUBLIC)
 
@@ -1024,6 +1069,10 @@ class DocumentQuerySet(MP_NodeQuerySet):
         """
         Annotate document queryset with the roles of the current user
         on the document or its ancestors.
+
+        The access granted by the request (:class:`GrantedAccess`) is not part
+        of this annotation: :meth:`Document.get_role` adds it when it consumes
+        ``user_roles``, without a query.
         """
         output_field = ArrayField(base_field=models.CharField())
 
@@ -1303,6 +1352,9 @@ class Document(MP_Node, BaseModel):
                 document__path__in=self.get_self_and_ancestors_paths(),
             ).values_list("role", flat=True)
 
+        granted = user.get_granted_access()
+        if granted is not None and granted.applies_to(self):
+            roles = [*roles, granted.role]
         return RoleChoices.max(*roles)
 
     def has_link_trace(self, user):

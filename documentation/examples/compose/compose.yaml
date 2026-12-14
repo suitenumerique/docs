@@ -108,8 +108,10 @@ services:
     command: ["nginx", "-g", "daemon off;"]
     env_file:
       - env.d/common
+    environment:
+      # The endpoint telling which sites may frame a page of Docs
+      - FRAME_ANCESTORS_URL=http://backend:8000/api/v1.0/embedded/frame-ancestors/
     # Uncomment and set your values if using our nginx proxy example
-    #environment:
     # - VIRTUAL_HOST=${DOCS_HOST} # used by nginx proxy
     # - VIRTUAL_PORT=8083 # used by nginx proxy
     # - LETSENCRYPT_HOST=${DOCS_HOST} # used by lets encrypt to generate TLS certificate

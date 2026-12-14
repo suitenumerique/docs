@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Loading } from '@/components';
+import { EmbeddedDocLayout, useIsEmbedded } from '@/docs/doc-embedded';
 import { DocFloatingBar } from '@/docs/doc-header/components/DocFloatingBar';
 import {
   Doc,
@@ -39,9 +40,21 @@ export function DocLayout() {
   const {
     query: { id },
   } = useRouter();
+  const isEmbedded = useIsEmbedded();
 
   if (typeof id !== 'string') {
     return null;
+  }
+
+  if (isEmbedded) {
+    return (
+      <>
+        <Head>
+          <meta name="robots" content="noindex" />
+        </Head>
+        <EmbeddedDocLayout documentId={id} />
+      </>
+    );
   }
 
   return (

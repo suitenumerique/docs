@@ -36,3 +36,6 @@ yarn-error.log*
 *.tsbuildinfo
 
 service-worker.js
+
+# Generated from DOCS_FRONTEND_PLUGINS by scripts/plugins.mjs
+src/plugins/registry.generated.ts

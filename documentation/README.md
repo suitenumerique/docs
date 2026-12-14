@@ -25,6 +25,7 @@ Use the section below to quickly find what you are looking for.
   - [Customization](customization.md)
   - [Language configuration](languages-configuration.md)
   - [Search configuration](search.md)
+  - [Third-party applications](third-party-apps.md) (draft)
 
 - Architecture & design
   - [Architecture overview](architecture.md)

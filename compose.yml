@@ -151,7 +151,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      NGINX_ENVSUBST_FILTER: ^FRONTEND_CSP_
+      NGINX_ENVSUBST_FILTER: ^(FRONTEND_CSP_|FRAME_ANCESTORS_URL|NGINX_LOCAL_RESOLVERS)
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: 1
+      FRAME_ANCESTORS_URL: http://app-dev:8000/api/v1.0/embedded/frame-ancestors/
       FRONTEND_CSP_MODE: report-only
       # The base policy of documentation/env.md, plus the dev hosts of the
       # API (8071), the media and Keycloak (8083) and yhub (3002)

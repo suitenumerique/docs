@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const path = require('path');
 
 const { InjectManifest } = require('workbox-webpack-plugin');
 
@@ -33,6 +34,10 @@ const nextConfig = {
    * In dev mode, Next.js doesn't use Webpack, but Turbopack.
    */
   turbopack: {
+    // The API of Docs for its plugins, whose packages live outside the app
+    resolveAlias: {
+      '@docs/plugin-sdk': './src/plugins/sdk.ts',
+    },
     rules: {
       '*.svg': {
         loaders: ['@svgr/webpack'],
@@ -41,6 +46,12 @@ const nextConfig = {
     },
   },
   webpack(config, { isServer }) {
+    // The API of Docs for its plugins, whose packages live outside the app
+    config.resolve.alias['@docs/plugin-sdk'] = path.resolve(
+      __dirname,
+      'src/plugins/sdk.ts',
+    );
+
     // Grab the existing rule that handles SVG imports
     const fileLoaderRule = config.module.rules.find((rule) =>
       rule.test?.test?.('.svg'),
