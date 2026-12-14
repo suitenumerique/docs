@@ -18,6 +18,7 @@ from django.utils import timezone
 import pytest
 
 from core import factories, models
+from core.tests.conftest import at
 
 pytestmark = pytest.mark.django_db
 
@@ -1767,3 +1768,273 @@ def test_models_documents_get_self_and_ancestors_paths_from_path_only():
     assert all(
         len(path) % steplen == 0 for path in document.get_self_and_ancestors_paths()
     )
+
+
+# Ancestors entered on a move
+
+
+def entered(day):
+    """A date as `ancestors_entered_at` stores it."""
+    return f"{day}T00:00:00+00:00"
+
+
+def test_models_documents_move_records_the_ancestors_entered_on_the_subtree():
+    """
+    A move records the ancestors entered on the document and on every descendant, as
+    those come along; ancestors inside the moved subtree are not entered.
+    """
+    folder = factories.DocumentFactory()
+    sub = factories.DocumentFactory(parent=folder)
+    document = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=document)
+
+    with at("2026-03-01"):
+        document.move(sub, pos="last-child")
+
+    expected = {
+        str(folder.id): entered("2026-03-01"),
+        str(sub.id): entered("2026-03-01"),
+    }
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == expected
+
+    for node in (folder, sub):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at is None
+
+
+def test_models_documents_move_keeps_the_ancestors_kept_and_drops_those_left():
+    """
+    An ancestor the document stays under keeps the date it was entered; one it leaves
+    loses its key, so that coming back later counts as entering it again.
+    """
+    root = factories.DocumentFactory()
+    first = factories.DocumentFactory(parent=root)
+    second = factories.DocumentFactory(parent=root)
+    elsewhere = factories.DocumentFactory()
+    document = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=document)
+
+    with at("2026-02-01"):
+        document.move(first, pos="first-child")
+    document.refresh_from_db()
+    with at("2026-03-01"):
+        document.move(second, pos="last-child")
+
+    expected = {
+        str(root.id): entered("2026-02-01"),
+        str(second.id): entered("2026-03-01"),
+    }
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == expected
+
+    with at("2026-04-01"):
+        document.move(elsewhere, pos="last-child")
+
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at == {str(elsewhere.id): entered("2026-04-01")}
+
+
+def test_models_documents_move_to_root_leaves_every_ancestor():
+    """A document promoted to a root is under no ancestor any more."""
+    folder = factories.DocumentFactory()
+    document = factories.DocumentFactory(parent=folder)
+
+    document.move(folder, pos="last-sibling")
+
+    document.refresh_from_db()
+    assert document.is_root()
+    assert document.ancestors_entered_at == {}
+
+
+def test_models_documents_move_among_siblings_records_nothing():
+    """Reordering a document under the same parent enters and leaves nothing."""
+    folder = factories.DocumentFactory()
+    sibling = factories.DocumentFactory(parent=folder)
+    document = factories.DocumentFactory(parent=folder)
+
+    document.move(sibling, pos="left")
+
+    document.refresh_from_db()
+    assert document.ancestors_entered_at is None
+
+
+def test_models_documents_move_refuses_a_stale_document():
+    """
+    A document loaded before another move of it has a stale path. `move` refuses
+    the move before treebeard moves any row: the dates stay correct.
+    """
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        folder = factories.DocumentFactory(parent=root)
+        sub = factories.DocumentFactory(parent=folder)
+        other = factories.DocumentFactory(parent=root)
+        document = factories.DocumentFactory()
+    with at("2026-02-01"):
+        document.move(folder, pos="last-child")
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-03-01"):
+        models.Document.objects.get(pk=document.pk).move(sub, pos="last-child")
+    with at("2026-04-01"), pytest.raises(models.ConcurrentMoveError):
+        stale.move(other, pos="last-child")
+
+    document.refresh_from_db()
+    other.refresh_from_db()
+    assert document.get_parent() == sub
+    assert document.ancestors_entered_at == {
+        str(root.id): entered("2026-02-01"),
+        str(folder.id): entered("2026-02-01"),
+        str(sub.id): entered("2026-03-01"),
+    }
+    assert other.numchild == 0
+
+
+def test_models_documents_move_refuses_a_stale_path_of_another_document():
+    """
+    A concurrent move can give the stale path of the document to another document.
+    `move` refuses the move, and treebeard does not move this other document.
+    """
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        folder = factories.DocumentFactory(parent=root)
+        target = factories.DocumentFactory(parent=root)
+        other_folder = factories.DocumentFactory(parent=root)
+        document = factories.DocumentFactory(parent=folder)
+        other = factories.DocumentFactory(parent=other_folder)
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-02-01"):
+        models.Document.objects.get(pk=document.pk).move(target, pos="last-child")
+        models.Document.objects.get(pk=other.pk).move(
+            models.Document.objects.get(pk=folder.pk), pos="last-child"
+        )
+    other.refresh_from_db()
+    assert other.path == stale.path
+
+    with at("2026-03-01"), pytest.raises(models.ConcurrentMoveError):
+        stale.move(models.Document.objects.get(pk=target.pk), pos="last-child")
+
+    document.refresh_from_db()
+    other.refresh_from_db()
+    assert other.get_parent() == folder
+    assert other.ancestors_entered_at == {str(folder.id): entered("2026-02-01")}
+    assert document.get_parent() == target
+    assert document.ancestors_entered_at == {str(target.id): entered("2026-02-01")}
+
+
+def test_models_documents_move_refuses_a_stale_target():
+    """
+    A target loaded before another document took its path sends the document under
+    that other document. `move` refuses the move and rolls it back.
+    """
+    root = factories.DocumentFactory()
+    target = factories.DocumentFactory(parent=root)
+    other = factories.DocumentFactory()
+    document = factories.DocumentFactory()
+
+    stale_target = models.Document.objects.get(pk=target.pk)
+    models.Document.objects.get(pk=other.pk).move(target, pos="left")
+    with pytest.raises(models.ConcurrentMoveError):
+        document.move(stale_target, pos="last-child")
+
+    document.refresh_from_db()
+    other.refresh_from_db()
+    assert document.is_root()
+    assert document.ancestors_entered_at is None
+    assert other.numchild == 0
+
+
+def test_models_documents_get_first_access_none():
+    """A user without an access on the document or its ancestors gets None."""
+    user = factories.UserFactory()
+    parent = factories.DocumentFactory(users=[factories.UserFactory()])
+    document = factories.DocumentFactory(parent=parent)
+
+    assert document.get_first_access(user) is None
+
+
+def test_models_documents_get_first_access_earliest_history(mock_user_teams):
+    """
+    The first access opens the history the earliest, and is not always the oldest
+    access. An access on an ancestor counts only from the move under that ancestor.
+    """
+    user = factories.UserFactory()
+    mock_user_teams.return_value = ["lasuite"]
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(teams=[("lasuite", "reader")])
+        document = factories.DocumentFactory()
+    with at("2026-02-01"):
+        direct = factories.UserDocumentAccessFactory(user=user, document=document)
+    with at("2026-03-01"):
+        document.move(folder, pos="last-child")
+    document.refresh_from_db()
+
+    access = document.get_first_access(user)
+
+    assert access == direct
+    assert access.history_from.isoformat() == entered("2026-02-01")
+
+    direct.delete()
+    access = document.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.created_at.isoformat() == entered("2026-01-01")
+    assert access.history_from.isoformat() == entered("2026-03-01")
+
+
+def test_models_documents_get_first_access_stale_document_entered_again():
+    """
+    A document loaded before it left a folder and entered it again has stale entry
+    dates. The access on the folder counts from the last entry.
+    """
+    user = factories.UserFactory()
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        folder = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=folder, user=user)
+        document = factories.DocumentFactory(parent=folder)
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-02-01"):
+        models.Document.objects.get(pk=document.pk).move(root, pos="last-child")
+    with at("2026-03-01"):
+        models.Document.objects.get(pk=document.pk).move(
+            models.Document.objects.get(pk=folder.pk), pos="last-child"
+        )
+
+    access = stale.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.history_from.isoformat() == entered("2026-03-01")
+
+
+def test_models_documents_get_first_access_stale_path_taken_by_the_folder():
+    """
+    A document loaded before it entered a folder, and before this folder took its
+    old path, has a stale path. The access on the folder counts from the move.
+    """
+    user = factories.UserFactory()
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        parent = factories.DocumentFactory(parent=root)
+        document = factories.DocumentFactory(parent=parent)
+        folder = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=folder, user=user)
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-02-01"):
+        models.Document.objects.get(pk=document.pk).move(folder, pos="last-child")
+        models.Document.objects.get(pk=folder.pk).move(
+            models.Document.objects.get(pk=parent.pk), pos="last-child"
+        )
+    folder.refresh_from_db()
+    assert folder.path == stale.path
+
+    access = stale.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.history_from.isoformat() == entered("2026-02-01")

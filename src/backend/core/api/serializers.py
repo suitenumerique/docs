@@ -443,6 +443,15 @@ class DocumentAccessLightSerializer(DocumentAccessSerializer):
         ]
 
 
+class DocumentAccessMeSerializer(DocumentAccessLightSerializer):
+    """The access of the caller, with the start of the history that they can read."""
+
+    history_from = serializers.DateTimeField(read_only=True)
+
+    class Meta(DocumentAccessLightSerializer.Meta):
+        fields = [*DocumentAccessLightSerializer.Meta.fields, "history_from"]
+
+
 class ServerCreateDocumentSerializer(serializers.Serializer):
     """
     Serializer for creating a document from a server-to-server request.

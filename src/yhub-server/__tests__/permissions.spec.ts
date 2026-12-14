@@ -270,11 +270,12 @@ describe('resolveHistoryFrom', () => {
     expect(await resolveHistoryFrom(undefined, never)).toBe(null);
   });
 
-  it('turns the access date into unix milliseconds', async () => {
+  it('turns history_from into unix milliseconds, not created_at', async () => {
     const from = await resolveHistoryFrom({ versions_list: true }, async () => ({
       created_at: '2023-11-14T22:13:20Z',
+      history_from: '2024-02-01T00:00:00Z',
     }));
-    expect(from).toBe(Date.parse('2023-11-14T22:13:20Z'));
+    expect(from).toBe(Date.parse('2024-02-01T00:00:00Z'));
   });
 
   it('grants no history when the backend refuses the access', async () => {
@@ -303,10 +304,12 @@ describe('resolveHistoryFrom', () => {
   });
 
   it('grants no history rather than all of it on an unusable date', async () => {
-    for (const created_at of [undefined, null, '', 'not a date']) {
+    // `undefined`: an older backend, which sends `created_at` only
+    for (const history_from of [undefined, null, '', 'not a date']) {
       expect(
         await resolveHistoryFrom({ versions_list: true }, async () => ({
-          created_at,
+          created_at: '2023-11-14T22:13:20Z',
+          history_from,
         })),
       ).toBe(null);
     }
@@ -318,7 +321,7 @@ describe('resolveHistoryFrom', () => {
   it('refuses the epoch, which would unlock a gc=false socket', async () => {
     expect(
       await resolveHistoryFrom({ versions_list: true }, async () => ({
-        created_at: '1970-01-01T00:00:00Z',
+        history_from: '1970-01-01T00:00:00Z',
       })),
     ).toBe(null);
   });

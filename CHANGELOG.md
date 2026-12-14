@@ -55,6 +55,7 @@ and this project adheres to
 - 🐛(frontend) offer to share a doc only where the backend accepts it #3144
 - 🌐(backend) translate the reasons a document move is refused #3144
 - 🐛(frontend) apply the move rules to the tree and show why a move fails #3144
+- 🔒️(backend) start a moved doc's inherited history at the move #3126
 
 ## [v6.1.1] - 2026-11-24
 

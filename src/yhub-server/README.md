@@ -136,10 +136,10 @@ Masks are positional `crud` strings where `-` denies, so `'-r--'` is read-only.
 | every other endpoint | — | — | — | `crud` (`'*'`) |
 
 All three browser columns are the same document permission,
-`browserDocumentPermissions`, switched on two things the backend sends:
-`abilities.update` for reader-vs-editor, and `user_access_since` for whether
-there is a history to read. `abilities.retrieve` decided whether there is any
-access at all before either.
+`browserDocumentPermissions`, switched on what the backend sends:
+`abilities.update` for reader-vs-editor, and `abilities.versions_list` with the
+`history_from` of `accesses/me/` for whether there is a history to read.
+`abilities.retrieve` decided whether there is any access at all before either.
 
 Six of those cells are decisions rather than transcriptions:
 
@@ -158,17 +158,22 @@ Six of those cells are decisions rather than transcriptions:
   release adds. Under 0.7 this fence was a `purpose != null` check, which
   `create-ydoc` slipped through by declaring no purpose.
 - **`history.from` is the moment the user got access**, not the beginning of the
-  document. It is the backend's `user_access_since` — the earliest access they
-  hold on the document or on one of its ancestors — and it is the same rule the
-  version endpoints have always applied ("only those created after the user got
-  access to the document"). yhub clamps `from` up to it on every
-  `activity`/`changeset` read, so a client asks for whatever range it likes and
-  gets back only its own share: the bound is silent, enforced server-side, and a
-  stale client cannot widen it. Two properties fall out of it and are worth
-  keeping true:
+  document. It is the `history_from` of the backend's `accesses/me/`: the
+  earliest moment from which one of their accesses covers the document. An
+  access on an ancestor counts only from the moment that the document entered
+  the subtree of that ancestor (`Document.ancestors_entered_at`). Otherwise the
+  readers of a folder could read what a document contained before someone
+  moved it into the folder. The version endpoints have always applied a looser
+  form of this rule ("only those created after the user got access to the
+  document"). An older backend sends no `history_from`, and yhub then gives no
+  history (see `UPGRADE.md` for the moves that the backend did not record).
+  yhub clamps `from` up to it on every `activity`/`changeset` read, so a client
+  asks for whatever range it likes and gets back only its own share: the bound
+  is silent, enforced server-side, and a stale client cannot widen it. Two
+  properties fall out of it and are worth keeping true:
   - a **`gc=false` connection stays refused**, because that requires
     `from === 0` exactly and a real access date never is;
-  - the ray is a **stored** bound (`DocumentAccess.created_at`), not a
+  - the ray is a **stored** bound (access and move dates), not a
     wall-clock-relative one, which is what yhub's determinism contract asks for —
     it re-derives identically on every websocket recheck instead of flapping the
     connection.
@@ -341,7 +346,7 @@ it holds go stale differently, so each has its own layer:
   callers share one entry per document (`…:anon`): what they may do is the
   document's link configuration, and nothing about them distinguishes one
   from another.
-- **access** (`accesses/me` → the stored `created_at` bounding history
+- **access** (`accesses/me` → the stored `history_from` bounding history
   reads): keyed per user, in redis like the abilities and retired by the same
   kick. Not frozen: an access removed then granted again comes back with a
   later date, and a stale earlier one would widen the history.

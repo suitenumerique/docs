@@ -20,7 +20,7 @@ from django.core.validators import URLValidator
 from django.db import DatabaseError, connection, transaction
 from django.db import models as db
 from django.db.models.expressions import RawSQL
-from django.db.models.functions import Greatest, Left, Length
+from django.db.models.functions import Greatest
 from django.http import Http404, StreamingHttpResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -120,6 +120,13 @@ def set_trigram_similarity_threshold(threshold):
             "SELECT set_config('pg_trgm.similarity_threshold', %s, true)",
             [str(threshold)],
         )
+
+
+class MoveConflict(drf.exceptions.APIException):
+    """A concurrent request moved the document or the target of a move."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 
 class NestedGenericViewSet(viewsets.GenericViewSet):
@@ -1207,6 +1214,15 @@ class DocumentViewSet(
                 {
                     "target_document_id": _(
                         "Cannot move a document to its own descendant."
+                    )
+                }
+            ) from exc
+        except models.ConcurrentMoveError as exc:
+            # Raise, do not return: the deletions above must roll back
+            raise MoveConflict(
+                {
+                    "target_document_id": _(
+                        "Another request moved the document or the target. Try again."
                     )
                 }
             ) from exc
@@ -3082,23 +3098,11 @@ class DocumentAccessViewSet(
     def get_user_access(self, request, *args, **kwargs):
         """Retrieve the access related to the current user and return it."""
 
-        document = self.document
-        user = request.user
-        access = (
-            self.get_queryset()
-            .filter(
-                db.Q(user=user) | db.Q(team__in=user.teams),
-                document__path=Left(db.Value(document.path), Length("document__path")),
-                document__ancestors_deleted_at__isnull=True,
-            )
-            .order_by("created_at")
-            .first()
-        )
-
+        access = self.document.get_first_access(request.user, self.get_queryset())
         if not access:
             raise drf.exceptions.PermissionDenied()
 
-        serializer = serializers.DocumentAccessLightSerializer(
+        serializer = serializers.DocumentAccessMeSerializer(
             access, context=self.get_serializer_context()
         )
         return drf.response.Response(serializer.data)

@@ -182,8 +182,9 @@ created after the user got access to the document"); it now also bounds the coll
 
 The date is the earliest access you hold on the document **or on one of its ancestors** — share a
 folder with someone and they get its whole subtree from that moment, including documents created in
-it later. The backend computes it (`user_access_since` on the document endpoint) and the
-collaboration server turns it into the start of the history it will serve. The bound is applied
+it later. A document moved into the folder counts only from the move: the readers of the folder do
+not get what it contained before. The backend computes this date (`history_from` on
+`accesses/me/`) and the collaboration server turns it into the start of the history it will serve. The bound is applied
 server-side and silently: a client asks for whatever range it likes and receives only its own
 share, so there is no bound for it to get wrong and none it can widen.
 

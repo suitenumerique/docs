@@ -4,11 +4,12 @@ Declare and configure the models for the impress core application
 
 # pylint: disable=too-many-lines
 
+import json
 import operator
 import smtplib
 import string
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial, reduce
 from logging import getLogger
 
@@ -23,6 +24,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Left, Length
 from django.dispatch import Signal
 from django.template.loader import render_to_string
@@ -34,6 +36,7 @@ from django.utils.translation import gettext_lazy as _
 
 from rest_framework.exceptions import ValidationError
 from timezone_field import TimeZoneField
+from treebeard.exceptions import InvalidPosition
 from treebeard.mp_tree import MP_Node, MP_NodeManager, MP_NodeQuerySet
 
 from core.choices import (
@@ -1083,6 +1086,13 @@ class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
         return self._queryset_class(self.model).order_by("path")
 
 
+class ConcurrentMoveError(InvalidPosition):
+    """Another request moved the document or the target during a move."""
+
+    def __init__(self):
+        super().__init__("Another request moved the document or the target. Try again.")
+
+
 # pylint: disable=too-many-public-methods
 class Document(MP_Node, BaseModel):
     """Pad document, the content of which lives in the collaboration server."""
@@ -1122,6 +1132,11 @@ class Document(MP_Node, BaseModel):
         blank=True,
         null=True,
     )
+    # When this document last entered the subtree of each of its ancestors, as ISO
+    # dates by ancestor id: an access inherited from an ancestor opens the history
+    # only from then on. No key means under that ancestor since its creation.
+    # Kept up to date for a whole subtree by `move`.
+    ancestors_entered_at = models.JSONField(null=True, blank=True, editable=False)
 
     # Tree structure
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -1202,6 +1217,105 @@ class Document(MP_Node, BaseModel):
             self.path[:pos]
             for pos in range(self.steplen, len(self.path) + 1, self.steplen)
         ]
+
+    def move(self, target, pos=None):
+        """
+        Move the document and its subtree, and record the ancestors that they enter.
+
+        Each node of the subtree keeps a complete `ancestors_entered_at`: a node
+        reads its own record only, and never the records of its ancestors.
+        """
+        with transaction.atomic():
+            # treebeard moves the rows from the path in memory. If a concurrent move
+            # gave this path to another document, treebeard moves that document.
+            # Lock the row of the document if it is still at this path: the UPDATE
+            # of treebeard locks this row anyway, a few queries later.
+            if (
+                not Document.objects.select_for_update()
+                .filter(pk=self.pk, path=self.path)
+                .exists()
+            ):
+                raise ConcurrentMoveError()
+            old_ancestors = set(self.get_ancestors().values_list("id", flat=True))
+
+            super().move(target, pos=pos)
+            # Read the date after the move: a wait for a lock in the move must not
+            # open the history earlier than the move.
+            moved_at = timezone.now().isoformat()
+
+            # If a concurrent move changed the path of the target, treebeard moved
+            # the document under another document. Roll back.
+            paths = dict(
+                Document.objects.filter(pk__in=[self.pk, target.pk]).values_list(
+                    "pk", "path"
+                )
+            )
+            path, target_path = paths[self.pk], paths[target.pk]
+            as_child = pos is not None and pos.endswith("-child")
+            if path[: -self.steplen] != (
+                target_path if as_child else target_path[: -self.steplen]
+            ):
+                raise ConcurrentMoveError()
+
+            new_ancestors = set(
+                Document.objects.filter(
+                    path__in=[
+                        path[:end]
+                        for end in range(self.steplen, len(path), self.steplen)
+                    ]
+                ).values_list("id", flat=True)
+            )
+            entered = {str(pk): moved_at for pk in new_ancestors - old_ancestors}
+            left = [str(pk) for pk in old_ancestors - new_ancestors]
+            if not entered and not left:
+                return
+
+            Document.objects.filter(path__startswith=path).update(
+                ancestors_entered_at=RawSQL(
+                    "(COALESCE(ancestors_entered_at, '{}'::jsonb) - %s::text[])"
+                    " || %s::jsonb",
+                    (left, json.dumps(entered)),
+                )
+            )
+
+    def get_first_access(self, user, queryset=None):
+        """
+        Return the access of a user, on the document or on one of its ancestors,
+        that opens the history of the document the earliest. Return None if the
+        user has no access.
+
+        The returned access has a `history_from` attribute: the start of the
+        history that the user can read. An access on an ancestor counts only
+        from the moment that the document entered the subtree of that ancestor.
+        """
+        queryset = DocumentAccess.objects.all() if queryset is None else queryset
+        # A move can change the path and the entry dates after this instance loaded.
+        # Read them from the database in the query of the accesses: one query sees
+        # one state of the tree.
+        document = Document.objects.filter(pk=self.pk).order_by()
+        accesses = list(
+            queryset.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams),
+                document__path=Left(
+                    models.Subquery(document.values("path")), Length("document__path")
+                ),
+                document__ancestors_deleted_at__isnull=True,
+            ).annotate(
+                entered_dates=models.Subquery(document.values("ancestors_entered_at"))
+            )
+        )
+        if not accesses:
+            return None
+
+        for access in accesses:
+            entered = (access.entered_dates or {}).get(str(access.document_id))
+            entered_at = datetime.fromisoformat(entered) if entered else None
+            access.history_from = (
+                max(access.created_at, entered_at) if entered_at else access.created_at
+            )
+        return min(
+            accesses, key=lambda access: (access.history_from, access.created_at)
+        )
 
     def get_nb_accesses_cache_key(self):
         """Generate a unique cache key for each document."""
@@ -1443,8 +1557,8 @@ class Document(MP_Node, BaseModel):
         #
         # This is what `versions_list` reports. The history itself lives in the
         # collaboration server, which reads the ability to decide whether to ask
-        # this backend for the caller's access — the `created_at` it answers with
-        # bounds what it serves. So the ability and `accesses/me/` have to agree,
+        # this backend for the caller's access — the `history_from` it answers
+        # with bounds what it serves. So the ability and `accesses/me/` have to agree,
         # and a test holds them to it
         # (test_api_document_accesses_me_agrees_with_the_versions_list_ability).
         has_access_role = bool(role) and not is_deleted

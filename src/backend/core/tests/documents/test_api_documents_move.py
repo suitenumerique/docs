@@ -12,6 +12,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import enums, factories, models
+from core.api import serializers
 from core.utils.analytics import PosthogEventName
 
 pytestmark = pytest.mark.django_db
@@ -1442,10 +1443,123 @@ def test_api_documents_move_num_queries(django_assert_num_queries):
     )
     target = factories.DocumentFactory(parent=other_branch)
 
-    with django_assert_num_queries(12):
+    with django_assert_num_queries(19):
         response = client.post(
             f"/api/v1.0/documents/{document.id!s}/move/",
             data={"target_document_id": str(target.id), "position": "last-child"},
         )
 
     assert response.status_code == 200
+
+
+def test_api_documents_move_records_nothing_when_refused():
+    """A move refused for being into a descendant records no ancestor entered."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    document = factories.DocumentFactory(users=[(user, "owner")])
+    child = factories.DocumentFactory(parent=document)
+
+    response = client.post(
+        f"/api/v1.0/documents/{document.id!s}/move/",
+        data={
+            "target_document_id": str(child.id),
+            "position": enums.MoveNodePositionChoices.LAST_CHILD,
+        },
+    )
+
+    assert response.status_code == 400
+    for node in (document, child):
+        node.refresh_from_db()
+        assert node.ancestors_entered_at is None
+
+
+def test_api_documents_move_answers_409_after_a_concurrent_move():
+    """
+    A move of the document committed while the request runs makes the request work
+    on a stale path: it answers 409 and changes nothing. The test runs the concurrent
+    move in the transaction of the request, so the 409 rolls it back too.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    first = factories.DocumentFactory(parent=root)
+    second = factories.DocumentFactory(parent=root)
+    document = factories.DocumentFactory(parent=root)
+
+    is_valid = serializers.MoveDocumentSerializer.is_valid
+
+    def is_valid_after_a_concurrent_move(self, *args, **kwargs):
+        models.Document.objects.get(pk=document.pk).move(first, pos="last-child")
+        return is_valid(self, *args, **kwargs)
+
+    with mock.patch.object(
+        serializers.MoveDocumentSerializer, "is_valid", is_valid_after_a_concurrent_move
+    ):
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/move/",
+            data={
+                "target_document_id": str(second.id),
+                "position": enums.MoveNodePositionChoices.LAST_CHILD,
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "target_document_id": (
+            "Another request moved the document or the target. Try again."
+        )
+    }
+    assert not models.Document.objects.filter(
+        path__startswith=second.path, depth__gt=second.depth
+    ).exists()
+
+
+def test_api_documents_move_409_rolls_back_the_deleted_accesses():
+    """
+    A move out of the tree deletes the accesses of the subtree before the move of
+    treebeard. After a concurrent move, the stale path can belong to another
+    document: the 409 rolls back the deletion of its accesses. The test runs the
+    concurrent moves in the transaction of the request, so the 409 rolls them back
+    too.
+    """
+    user, other_user = factories.UserFactory.create_batch(2)
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    first = factories.DocumentFactory(parent=root)
+    holder = factories.DocumentFactory(parent=root)
+    document = factories.DocumentFactory(parent=root)
+    # A legacy direct access: none can be created on a sub-document anymore
+    other = factories.DocumentFactory(parent=holder, users=[(other_user, "editor")])
+    target = factories.DocumentFactory(users=[(user, "owner")])
+
+    is_valid = serializers.MoveDocumentSerializer.is_valid
+
+    def is_valid_after_concurrent_moves(self, *args, **kwargs):
+        models.Document.objects.get(pk=document.pk).move(first, pos="last-child")
+        models.Document.objects.get(pk=other.pk).move(
+            models.Document.objects.get(pk=root.pk), pos="last-child"
+        )
+        return is_valid(self, *args, **kwargs)
+
+    with mock.patch.object(
+        serializers.MoveDocumentSerializer, "is_valid", is_valid_after_concurrent_moves
+    ):
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/move/",
+            data={
+                "target_document_id": str(target.id),
+                "position": enums.MoveNodePositionChoices.LAST_CHILD,
+            },
+        )
+
+    assert response.status_code == 409
+    assert models.DocumentAccess.objects.filter(
+        document=other, user=other_user, role="editor"
+    ).exists()
+    assert models.Document.objects.filter(path__startswith=target.path).count() == 1

@@ -52,6 +52,18 @@ the following command inside your docker container:
   their `$pageview`. PostHog insights filtering backend events on an email
   `distinct_id` must filter on the `email` person property instead.
 
+- The migration `0040_document_ancestors_entered_at` records when a document
+  enters a folder. The history that a user reads through an access on an
+  ancestor now starts at that date. The backend did not record the moves made
+  before this migration. During the upgrade, an instance that still runs the
+  old version does not record its moves either. For those documents, the
+  readers of the new ancestors can still read the history from the date of
+  their own access, pre-move content included.
+- Upgrade the backend and yhub together. yhub reads the start of the history
+  from the `history_from` field of `accesses/me/`. An older yhub ignores this
+  field and keeps the old bound. The new yhub gives no history when an older
+  backend answers, because that backend does not send `history_from`.
+
 ## [6.1.1] - 2026-11-24
 
 - The Celery worker container is no longer probed with `celery inspect ping`.
