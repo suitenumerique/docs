@@ -919,6 +919,10 @@ class Base(Configuration):
         environ_name="OIDC_USERINFO_SHORTNAME_FIELD",
         environ_prefix=None,
     )
+    # Claims kept on the user at each login, e.g. for the entitlements backend
+    OIDC_STORE_CLAIMS = values.ListValue(
+        default=[], environ_name="OIDC_STORE_CLAIMS", environ_prefix=None
+    )
     OIDC_USER_ISSUER_FIELD = "issuer"
 
     # OIDC Resource Server

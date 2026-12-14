@@ -452,6 +452,49 @@ def test_authentication_getter_new_user_with_email(monkeypatch):
     assert models.User.objects.count() == 1
 
 
+def test_authentication_getter_store_claims(settings, monkeypatch):
+    """
+    The claims listed in OIDC_STORE_CLAIMS are stored on the user when it is
+    created, and updated at each login.
+    """
+    settings.OIDC_STORE_CLAIMS = ["siret"]
+    klass = OIDCAuthenticationBackend()
+    user_info = {"sub": "123", "siret": "99999999999999", "uid": "jean"}
+    monkeypatch.setattr(
+        OIDCAuthenticationBackend, "get_userinfo", lambda *args: user_info
+    )
+
+    user = klass.get_or_create_user(
+        access_token="test-token", id_token=None, payload=None
+    )
+
+    user.refresh_from_db()
+    assert user.claims == {"siret": "99999999999999"}
+
+    user_info["siret"] = "11000201100044"
+    klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    user.refresh_from_db()
+    assert user.claims == {"siret": "11000201100044"}
+
+
+def test_authentication_getter_store_no_claims(monkeypatch):
+    """By default, no claim is stored on the user."""
+    klass = OIDCAuthenticationBackend()
+    monkeypatch.setattr(
+        OIDCAuthenticationBackend,
+        "get_userinfo",
+        lambda *args: {"sub": "123", "siret": "99999999999999"},
+    )
+
+    user = klass.get_or_create_user(
+        access_token="test-token", id_token=None, payload=None
+    )
+
+    user.refresh_from_db()
+    assert user.claims == {}
+
+
 def test_authentication_getter_existing_disabled_user_via_sub(
     django_assert_num_queries, monkeypatch
 ):

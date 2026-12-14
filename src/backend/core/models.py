@@ -238,6 +238,16 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         default=True,
         help_text=_("Whether the user has completed the first connection process."),
     )
+    claims = models.JSONField(
+        _("claims"),
+        blank=True,
+        default=dict,
+        # Old workers still create users during a rolling deployment
+        db_default={},
+        help_text=_(
+            "The OIDC claims listed in OIDC_STORE_CLAIMS, from the last login."
+        ),
+    )
 
     objects = UserManager()
 

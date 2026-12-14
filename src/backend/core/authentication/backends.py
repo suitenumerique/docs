@@ -54,6 +54,9 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
         return {
             "full_name": self.compute_full_name(user_info),
             "short_name": user_info.get(settings.OIDC_USERINFO_SHORTNAME_FIELD),
+            "claims": {
+                claim: user_info.get(claim) for claim in settings.OIDC_STORE_CLAIMS
+            },
         }
 
     def get_existing_user(self, sub, email):
