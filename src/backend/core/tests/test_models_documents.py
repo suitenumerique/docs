@@ -1949,3 +1949,41 @@ def test_models_documents_move_refuses_a_stale_target():
     assert document.is_root()
     assert document.ancestors_entered_at is None
     assert other.numchild == 0
+
+
+def test_models_documents_get_first_access_none():
+    """A user without an access on the document or its ancestors gets None."""
+    user = factories.UserFactory()
+    parent = factories.DocumentFactory(users=[factories.UserFactory()])
+    document = factories.DocumentFactory(parent=parent)
+
+    assert document.get_first_access(user) is None
+
+
+def test_models_documents_get_first_access_earliest_history(mock_user_teams):
+    """
+    The first access opens the history the earliest, and is not always the oldest
+    access. An access on an ancestor counts only from the move under that ancestor.
+    """
+    user = factories.UserFactory()
+    mock_user_teams.return_value = ["lasuite"]
+    with at("2026-01-01"):
+        folder = factories.DocumentFactory(teams=[("lasuite", "reader")])
+        document = factories.DocumentFactory()
+    with at("2026-02-01"):
+        direct = factories.UserDocumentAccessFactory(user=user, document=document)
+    with at("2026-03-01"):
+        document.move(folder, pos="last-child")
+    document.refresh_from_db()
+
+    access = document.get_first_access(user)
+
+    assert access == direct
+    assert access.history_from.isoformat() == entered("2026-02-01")
+
+    direct.delete()
+    access = document.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.created_at.isoformat() == entered("2026-01-01")
+    assert access.history_from.isoformat() == entered("2026-03-01")

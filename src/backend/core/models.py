@@ -1286,6 +1286,36 @@ class Document(MP_Node, BaseModel):
         entered = (self.ancestors_entered_at or {}).get(str(ancestor_id))
         return datetime.fromisoformat(entered) if entered else None
 
+    def get_first_access(self, user, queryset=None):
+        """
+        Return the access of a user, on the document or on one of its ancestors,
+        that opens the history of the document the earliest. Return None if the
+        user has no access.
+
+        The returned access has a `history_from` attribute: the start of the
+        history that the user can read. An access on an ancestor counts only
+        from the moment that the document entered the subtree of that ancestor.
+        """
+        queryset = DocumentAccess.objects.all() if queryset is None else queryset
+        accesses = list(
+            queryset.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams),
+                document__path=Left(models.Value(self.path), Length("document__path")),
+                document__ancestors_deleted_at__isnull=True,
+            )
+        )
+        if not accesses:
+            return None
+
+        for access in accesses:
+            entered_at = self.get_entered_at(access.document_id)
+            access.history_from = (
+                max(access.created_at, entered_at) if entered_at else access.created_at
+            )
+        return min(
+            accesses, key=lambda access: (access.history_from, access.created_at)
+        )
+
     def get_nb_accesses_cache_key(self):
         """Generate a unique cache key for each document."""
         return f"document_{self.id!s}_nb_accesses"
