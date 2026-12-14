@@ -16,6 +16,8 @@ from core.authentication.backends import (
     OIDCAuthenticationBackend,
     create_or_update_contact,
 )
+from core.authentication.exceptions import UserCannotAccessApp
+from core.entitlements import EntitlementsUnavailableError
 from core.factories import UserFactory
 from core.utils.analytics import PosthogEventName
 
@@ -718,3 +720,77 @@ def test_authentication_post_get_or_create_user_existing_user_to_marketing_email
             PosthogEventName.USER_LOGIN,
             user,
         )
+
+
+@mock.patch("core.authentication.backends.get_entitlements_backend")
+def test_authentication_getter_entitled_user(mock_backend, monkeypatch):
+    """A user the entitlements backend lets in is returned."""
+    mock_backend.return_value.can_access.return_value = {"result": True}
+    monkeypatch.setattr(
+        OIDCAuthenticationBackend,
+        "get_userinfo",
+        lambda *args: {"sub": "123", "email": "impress@example.com"},
+    )
+
+    user = OIDCAuthenticationBackend().get_or_create_user(
+        access_token="test-token", id_token=None, payload=None
+    )
+
+    assert user.sub == "123"
+    (candidate,) = mock_backend.return_value.can_access.call_args.args
+    assert candidate.email == "impress@example.com"
+
+
+@mock.patch("core.authentication.backends.get_entitlements_backend")
+def test_authentication_getter_entitlements_unavailable(
+    mock_backend, monkeypatch, caplog
+):
+    """When the entitlements are unavailable, the login is refused."""
+    mock_backend.return_value.can_access.side_effect = EntitlementsUnavailableError(
+        "DeployCenter answered 401"
+    )
+    monkeypatch.setattr(
+        OIDCAuthenticationBackend,
+        "get_userinfo",
+        lambda *args: {"sub": "123", "email": "impress@example.com"},
+    )
+
+    with pytest.raises(UserCannotAccessApp):
+        OIDCAuthenticationBackend().get_or_create_user(
+            access_token="test-token", id_token=None, payload=None
+        )
+
+    assert models.User.objects.exists() is False
+    assert (
+        "Entitlements unavailable, refusing the login: DeployCenter answered 401"
+        in caplog.text
+    )
+
+
+@mock.patch("core.authentication.backends.get_entitlements_backend")
+def test_authentication_getter_not_entitled_existing_user(
+    mock_backend, monkeypatch, caplog
+):
+    """A refused login leaves an existing user unchanged."""
+    caplog.set_level("INFO", logger="core.authentication.backends")
+    mock_backend.return_value.can_access.return_value = {"result": False}
+    user = UserFactory(sub="123", email="impress@example.com", full_name="Before")
+    monkeypatch.setattr(
+        OIDCAuthenticationBackend,
+        "get_userinfo",
+        lambda *args: {
+            "sub": "123",
+            "email": "impress@example.com",
+            "first_name": "After",
+            "last_name": "Name",
+        },
+    )
+
+    with pytest.raises(UserCannotAccessApp):
+        OIDCAuthenticationBackend().get_or_create_user(
+            access_token="test-token", id_token=None, payload=None
+        )
+
+    user.refresh_from_db()
+    assert user.full_name == "Before"
+    assert "Entitlements refused the login" in caplog.text

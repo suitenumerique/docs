@@ -6,6 +6,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) refuse the login of the users DeployCenter does not entitle,
+  with the OIDC claims listed in OIDC_STORE_CLAIMS #3201
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added

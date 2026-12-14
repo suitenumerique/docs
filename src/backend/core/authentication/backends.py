@@ -14,6 +14,8 @@ from rest_framework.authentication import (
     SessionAuthentication as BaseSessionAuthentication,
 )
 
+from core.authentication.exceptions import UserCannotAccessApp
+from core.entitlements import EntitlementsUnavailableError, get_entitlements_backend
 from core.models import DuplicateEmailError
 from core.utils.analytics import PosthogEventName, posthog_capture
 
@@ -66,6 +68,25 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
             return self.UserModel.objects.get_user_by_sub_or_email(sub, email)
         except DuplicateEmailError as err:
             raise SuspiciousOperation(err.message) from err
+
+    def get_or_create_user_from_claims(self, claims):
+        """
+        Refuse the login of the users who may not access Docs, before the
+        user is created or updated.
+        """
+        candidate = self.UserModel(
+            email=claims.get("email"), claims=claims.get("claims") or {}
+        )
+        try:
+            result = get_entitlements_backend().can_access(candidate)
+        except EntitlementsUnavailableError as err:
+            logger.warning("Entitlements unavailable, refusing the login: %s", err)
+            raise UserCannotAccessApp("Entitlements unavailable") from err
+
+        if not result["result"]:
+            logger.info("Entitlements refused the login")
+            raise UserCannotAccessApp("User does not have access to the app")
+        return super().get_or_create_user_from_claims(claims)
 
     def post_get_or_create_user(self, user, claims, is_new_user):
         """

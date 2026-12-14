@@ -781,7 +781,7 @@ class Base(Configuration):
         environ_prefix=None,
     )
     OIDC_CALLBACK_CLASS = values.Value(
-        "lasuite.oidc_login.views.OIDCAuthenticationCallbackView",
+        "core.authentication.views.OIDCAuthenticationCallbackView",
         environ_name="OIDC_CALLBACK_CLASS",
         environ_prefix=None,
     )
@@ -1293,6 +1293,16 @@ class Base(Configuration):
     USER_ONBOARDING_SANDBOX_DOCUMENT = values.Value(
         None, environ_name="USER_ONBOARDING_SANDBOX_DOCUMENT", environ_prefix=None
     )
+    # Entitlements
+    ENTITLEMENTS_BACKEND = values.Value(
+        "core.entitlements.backends.local.LocalEntitlementsBackend",
+        environ_name="ENTITLEMENTS_BACKEND",
+        environ_prefix=None,
+    )
+    ENTITLEMENTS_BACKEND_PARAMETERS = values.DictValue(
+        {}, environ_name="ENTITLEMENTS_BACKEND_PARAMETERS", environ_prefix=None
+    )
+
     # Marketing and communication settings
     SIGNUP_NEW_USER_TO_MARKETING_EMAIL = values.BooleanValue(
         False,
