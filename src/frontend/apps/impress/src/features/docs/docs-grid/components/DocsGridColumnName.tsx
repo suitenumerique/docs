@@ -168,7 +168,12 @@ const DocGridSortButton = ({
 }) => {
   const { t } = useTranslation();
   const isActive = ordering?.includes(field);
-  const isDesc = ordering !== defaultOrdering;
+  // The default ordering is not always ascending: "Last modified" starts at
+  // `-updated_at`, newest first. Reading the direction off "differs from the
+  // default" therefore announced the reverse, so the sign of the ordering is
+  // what answers it. Whether it differs from the default only styles the button.
+  const isDefaultOrdering = ordering === defaultOrdering;
+  const isDescending = ordering?.startsWith('-') ?? false;
 
   return (
     <Box $direction="row" $align="center" $gap="2xs">
@@ -186,7 +191,7 @@ const DocGridSortButton = ({
                 {
                   description: 'Accessible name of a sort button, current sort',
                   label: ariaLabel,
-                  direction: isDesc
+                  direction: isDescending
                     ? t('descending', {
                         description: 'Sort direction, from highest to lowest',
                       })
@@ -202,7 +207,7 @@ const DocGridSortButton = ({
         }
         iconPosition="right"
         icon={<ArrowUpDownIcon width={16} height={16} aria-hidden="true" />}
-        variant={isDesc ? 'tertiary' : 'secondary'}
+        variant={isDefaultOrdering ? 'secondary' : 'tertiary'}
         color={isActive ? 'brand' : 'neutral'}
       />
     </Box>

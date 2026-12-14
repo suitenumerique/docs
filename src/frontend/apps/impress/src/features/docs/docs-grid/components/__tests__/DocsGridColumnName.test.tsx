@@ -57,4 +57,26 @@ describe('DocsGridColumnName', () => {
     expect(screen.getByText('Days remaining')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  [
+    ['title', 'Name', 'ascending'],
+    ['-title', 'Name', 'descending'],
+    ['updated_at', 'Last modified', 'ascending'],
+    // Newest first is the default for this column: it sorts descending without
+    // differing from the default ordering, which is what used to be announced
+    // the wrong way round.
+    ['-updated_at', 'Last modified', 'descending'],
+  ].forEach(([ordering, field, direction]) => {
+    it(`announces "${ordering}" as ${direction}`, () => {
+      render(<DocsGridColumnName ordering={ordering} setOrdering={vi.fn()} />, {
+        wrapper: AppWrapper,
+      });
+
+      expect(
+        screen.getByRole('button', {
+          name: new RegExp(`^Sorted documents by ${field}, ${direction}`),
+        }),
+      ).toBeInTheDocument();
+    });
+  });
 });
