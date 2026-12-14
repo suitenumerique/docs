@@ -256,6 +256,46 @@ container, the conversion service. It no longer serves the collaboration.
 | CONVERSION_FILE_MAX_SIZE       | Maximum size, in bytes, of a file submitted for conversion                                                                                  | 20971520              |
 | SENTRY_DSN                     | Sentry DSN, unset disables it                                                                                                               |                       |
 
+## impress-frontend container
+
+These are the environment variables you can set for the `impress-frontend`
+container, the nginx serving the pages of the application.
+
+| Option              | Description                                                                                                                                                                                                                                                                                         | default     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| FRONTEND_CSP_MODE   | How the pages send their Content-Security-Policy: `report-only` (`Content-Security-Policy-Report-Only`: the browser only reports the violations, in its console or to the `report-uri` of the policy), `enforce` (`Content-Security-Policy`) or `off` (no header); any other value is `report-only` | report-only |
+| FRONTEND_CSP_POLICY | Content-Security-Policy of the pages, its line breaks become spaces. Empty sends no header: see the base policy below                                                                                                                                                                               |             |
+
+The image ships no policy, as it depends on the hosts of each instance. Start
+from this base policy, the application served over `https:` with its API and
+collaboration server on the same domain:
+
+```text
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self'; connect-src 'self' data: blob: https: wss:; frame-src 'self' https:; worker-src 'self' blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+It allows:
+
+- images, media, frames and connections to any `https:` host: images, videos
+  and PDF inserted by URL load from any host, and the service worker re-fetches
+  them;
+- `'wasm-unsafe-eval'` and `blob:`, `data:` workers: the exporters, the header
+  animation, the analytics and Sentry run WebAssembly or inline workers;
+- inline styles: the editor and the UI libraries inject them.
+
+Then add the hosts of your instance:
+
+- the host of `FRONTEND_JS_URL` to `script-src` and the one of
+  `FRONTEND_CSS_URL` to `style-src`, and to `font-src` if it loads fonts;
+- the hosts the optional integrations you enable load their scripts from, to
+  `script-src`;
+- `http:` or `ws:` hosts, such as a backend or a collaboration server not served
+  over TLS, to `connect-src`;
+- a `report-uri` directive to collect the violations.
+
+Check that the browser console shows no violation in `report-only` mode before
+switching to `enforce`.
+
 ## impress-frontend image
 
 These are the environment variables you can set to build the `impress-frontend` image.

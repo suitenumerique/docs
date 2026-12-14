@@ -36,9 +36,10 @@ def test_posthog_capture_with_user_and_document(settings):
         )
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_CREATED,
-            distinct_id=user.email,
+            distinct_id=str(user.id),
             properties={
                 "custom": "value",
+                "$set": {"email": user.email},
                 "document_id": str(document.id),
                 "document_title": document.title,
                 "document_depth": document.depth,
@@ -57,8 +58,8 @@ def test_posthog_capture_with_user_no_document(settings):
         posthog_capture(PosthogEventName.DOC_DELETED, user, properties)
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_DELETED,
-            distinct_id=user.email,
-            properties={"foo": "bar"},
+            distinct_id=str(user.id),
+            properties={"foo": "bar", "$set": {"email": user.email}},
         )
 
 
@@ -75,7 +76,7 @@ def test_posthog_capture_no_user(settings):
 
 
 def test_posthog_capture_anonymous_user(settings):
-    """An anonymous user (no email attribute) should resolve to a None distinct_id."""
+    """An anonymous user should resolve to a None distinct_id and set no email."""
     settings.POSTHOG_KEY = "test-key"
 
     with mock.patch("core.utils.analytics.posthog.capture") as mock_capture:
@@ -83,6 +84,20 @@ def test_posthog_capture_anonymous_user(settings):
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_AI_ACTION,
             distinct_id=None,
+            properties={},
+        )
+
+
+def test_posthog_capture_user_without_email(settings):
+    """A user without email is identified by their id and sets no email."""
+    settings.POSTHOG_KEY = "test-key"
+    user = factories.UserFactory(email=None)
+
+    with mock.patch("core.utils.analytics.posthog.capture") as mock_capture:
+        posthog_capture(PosthogEventName.USER_LOGIN, user)
+        mock_capture.assert_called_once_with(
+            PosthogEventName.USER_LOGIN,
+            distinct_id=str(user.id),
             properties={},
         )
 
@@ -111,8 +126,8 @@ def test_posthog_capture_no_properties(settings):
         posthog_capture(PosthogEventName.DOC_DELETED, user, None)
         mock_capture.assert_called_once_with(
             PosthogEventName.DOC_DELETED,
-            distinct_id=user.email,
-            properties={},
+            distinct_id=str(user.id),
+            properties={"$set": {"email": user.email}},
         )
 
 

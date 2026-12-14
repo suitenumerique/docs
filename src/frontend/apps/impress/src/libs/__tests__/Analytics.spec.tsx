@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
-import React, { Fragment } from 'react';
+import { Fragment } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import {

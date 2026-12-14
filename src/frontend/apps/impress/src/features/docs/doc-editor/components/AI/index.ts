@@ -3,6 +3,10 @@
  * This is to ensure that the AI modules are only loaded when
  * the application is not published as MIT.
  */
+// Must be evaluated before the AI SDK, see the module.
+// eslint-disable-next-line import/order
+import './zodJitless';
+
 import * as XLAI from '@blocknote/xl-ai';
 import * as localesAI from '@blocknote/xl-ai/locales';
 

@@ -11,10 +11,14 @@ and this project adheres to
 - ✨(frontend) let an instance turn the posthog pageviews off
 - ✨(helm) env from chart-created or existing ConfigMaps and Secrets
 - ✨(backend) allow OIDC back-channel logout configuration #2953
+- 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100
 - ✨(frontend) mark the current user in mention suggestions #3032
 - ✨(backend) allow ordering favorites endpoint #3076
 - ✨(frontend) allow sorting the starred documents list #3076
 - ✨(backend) merge the duplicates when migrating the users to accounts #3105
+- ✨(frontend) remove the local copy of a doc when access to it is lost #3118
+- ✨(backend) add posthog_alias_emails to merge the PostHog persons by 
+  email #3114
 
 ### Changed
 
@@ -40,8 +44,12 @@ and this project adheres to
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
 - 🐛(frontend) show an error when requesting access to a doc fails #2999
+- 🐛(frontend) move the caret to the checklist item above on ArrowUp #2955
+- 🐛(frontend) let columns be resized again by dragging their border #3094
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
-
+- 🐛(frontend) serve the header animation wasm from our own origin #3117
+- 🐛(backend) send PostHog events under the user id like the frontend #3114
+- 🐛(frontend) resize the page when the keyboard opens on Android #3085
 
 ## [v6.1.1] - 2026-11-24
 

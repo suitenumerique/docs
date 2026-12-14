@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React, { PropsWithChildren, useEffect } from 'react';
+import { PropsWithChildren, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
 import { useTreeContextOrNull } from '@/docs/doc-tree/utils';

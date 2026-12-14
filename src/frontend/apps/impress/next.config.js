@@ -72,6 +72,9 @@ const nextConfig = {
               return !!asset.name.match(/.*(static).*/);
             },
           ],
+          // Too heavy to download on every install (the header animation
+          // player is only shown on small screens): cached at runtime instead.
+          exclude: [/\.wasm$/],
         }),
       );
     }

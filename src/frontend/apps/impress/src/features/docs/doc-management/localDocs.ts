@@ -51,6 +51,35 @@ const drop = (docId: string) =>
   ]);
 
 /**
+ * Remove a document's local copy and its last-opened index entry.
+ *
+ * Call it only once this tab's provider is destroyed: the delete closes the
+ * connection the provider writes to, and its next write would throw. If the
+ * delete fails, the index entry stays for the sweep to retry.
+ */
+export const forgetLocalDoc = async (docId: string) => {
+  try {
+    await drop(docId);
+
+    const db = await openIndex();
+    try {
+      await db.delete(INDEX_STORE, docId);
+    } finally {
+      db.close();
+    }
+
+    return true;
+  } catch (error) {
+    console.error(
+      'Failed to forget the local copy of a document',
+      docId,
+      error,
+    );
+    return false;
+  }
+};
+
+/**
  * Record that a document has just been opened, which is what keeps its local
  * copy alive.
  *

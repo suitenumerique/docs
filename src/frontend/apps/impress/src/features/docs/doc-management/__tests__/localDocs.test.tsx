@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { rememberLocalDoc, sweepLocalDocs } from '../localDocs';
+import { forgetLocalDoc, rememberLocalDoc, sweepLocalDocs } from '../localDocs';
 
 // stands in for the instance's COLLABORATION_LOCAL_DOC_RETENTION_DAYS
 const RETENTION_DAYS = 30;
@@ -149,6 +149,28 @@ describe('localDocs', () => {
       stubDatabases([uuid(1), uuid(2), uuid(3)]);
 
       expect((await sweep()).sort()).toEqual([uuid(2), uuid(3)]);
+    });
+  });
+
+  describe('forgetLocalDoc', () => {
+    it('drops the copy of a document and its index entry', async () => {
+      seedIndex({ [uuid(1)]: daysAgo(1), [uuid(2)]: daysAgo(1) });
+
+      expect(await forgetLocalDoc(uuid(1))).toBe(true);
+
+      expect(mockedClearDocument).toHaveBeenCalledWith(uuid(1));
+      expect([...store.keys()]).toEqual([uuid(2)]);
+    });
+
+    it('keeps the index entry when the copy could not be dropped', async () => {
+      seedIndex({ [uuid(1)]: daysAgo(1) });
+      mockedClearDocument.mockRejectedValueOnce(new Error('blocked'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      expect(await forgetLocalDoc(uuid(1))).toBe(false);
+
+      // left for the sweep to retry
+      expect([...store.keys()]).toEqual([uuid(1)]);
     });
   });
 

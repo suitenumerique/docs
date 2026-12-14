@@ -154,6 +154,10 @@ say "Nothing to do". Then give the user a short summary:
 - **yhub `/collaboration/ready/v1` answers `503`**: its postgres or valkey is
   down (`docker compose ps yhub-postgres yhub-valkey`). If the log names a
   missing relation, run `make migrate-yhub`.
+- **yhub answers `426` "Outdated client" or behaves like another branch**:
+  on Windows the bind mount sends nodemon no file events, so `dist/` keeps
+  the code of the branch it was last built on. `docker compose restart yhub`
+  rebuilds it (`yarn build && yarn start`).
 - **Edits to `docker/auth/realm.json` have no effect** (`invalid_scope`,
   `client_not_found`): Keycloak imports the realm only once, and its
   `kc_postgresql` keeps it in an anonymous volume. Run `docker compose up -d

@@ -32,6 +32,25 @@ the following command inside your docker container:
      `email_conflict` once accounts created the first one.
   3. Run it without `--dry-run`, then again: a second run must only report the
      email conflicts.
+- The frontend container can send a Content-Security-Policy with the pages:
+  set `FRONTEND_CSP_POLICY` from the base policy of
+  [the frontend container variables](documentation/env.md#impress-frontend-container)
+  with the hosts of your instance (in `frontend.envVars` with the helm chart).
+  It is sent report-only first: check the browser console for violations,
+  then enforce it with `FRONTEND_CSP_MODE=enforce` (quote `"off"` in YAML).
+  The image now renders its nginx configuration into `/tmp` at startup, from
+  `/docker-entrypoint.sh`: keep it when you override the entrypoint or the
+  command of the container, and keep `/tmp` writable.
+
+- The backend now sends its PostHog events under the user id, as the frontend
+  does, instead of the email. Once deployed, run
+  `python manage.py posthog_alias_emails` (`--dry-run` to count the users
+  first) to merge the PostHog person keyed by the email of each user into the
+  one keyed by their id; run it again if it reports aliases it could not send.
+  PostHog only reports a refused merge as an ingestion warning: check them,
+  and that the `doc_created` events of a user now show on the person holding
+  their `$pageview`. PostHog insights filtering backend events on an email
+  `distinct_id` must filter on the `email` person property instead.
 
 ## [6.1.1] - 2026-11-24
 
@@ -451,7 +470,7 @@ https://github.com/suitenumerique/docs/blob/f24b047a7cc146411412bf759b5b5248a45c
 More information about the changes in the design system can be found here:
   - https://suitenumerique.github.io/cunningham/storybook/?path=/docs/migrating-from-v3-to-v4--docs
   - https://github.com/suitenumerique/docs/pull/1605
-  - https://github.com/suitenumerique/docs/blob/main/docs/theming.md
+  - https://github.com/suitenumerique/docs/blob/main/documentation/customization.md
 
 - If you were using the `THEME_CUSTOMIZATION_FILE_PATH` and have overridden the header logo, you need to update your customization file to follow the new structure of the header, it is now: 
   ```json
@@ -470,12 +489,12 @@ More information about the changes in the design system can be found here:
 
 ## [3.3.0] - 2025-05-22
 
-⚠️ For some advanced features (ex: Export as PDF) Docs relies on XL packages from BlockNote. These are licenced under AGPL-3.0 and are not MIT compatible. You can perfectly use Docs without these packages by setting the environment variable `PUBLISH_AS_MIT` to true. That way you'll build an image of the application without the features that are not MIT compatible. Read the [environment variables documentation](/docs/env.md) for more information.
+⚠️ For some advanced features (ex: Export as PDF) Docs relies on XL packages from BlockNote. These are licenced under AGPL-3.0 and are not MIT compatible. You can perfectly use Docs without these packages by setting the environment variable `PUBLISH_AS_MIT` to true. That way you'll build an image of the application without the features that are not MIT compatible. Read the [environment variables documentation](documentation/env.md) for more information.
 
 The footer is now configurable from a customization file. To override the default one, you can
 use the `THEME_CUSTOMIZATION_FILE_PATH` environment variable to point to your customization file.
 The customization file must be a JSON file and must follow the rules described in the
-[theming documentation](docs/theming.md).
+[theming documentation](documentation/customization.md).
 
 ## [3.0.0] - 2025-03-28
 
