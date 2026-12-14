@@ -5,7 +5,6 @@ Unit tests for the Document model
 
 import random
 import smtplib
-from datetime import UTC, datetime
 from logging import Logger
 from unittest import mock
 
@@ -1799,8 +1798,6 @@ def test_models_documents_move_records_the_ancestors_entered_on_the_subtree():
     for node in (document, child):
         node.refresh_from_db()
         assert node.ancestors_entered_at == expected
-    assert child.get_entered_at(document.id) is None
-    assert document.get_entered_at(folder.id) == datetime(2026, 3, 1, tzinfo=UTC)
 
     for node in (folder, sub):
         node.refresh_from_db()
@@ -1987,3 +1984,57 @@ def test_models_documents_get_first_access_earliest_history(mock_user_teams):
     assert access.document_id == folder.id
     assert access.created_at.isoformat() == entered("2026-01-01")
     assert access.history_from.isoformat() == entered("2026-03-01")
+
+
+def test_models_documents_get_first_access_stale_document_entered_again():
+    """
+    A document loaded before it left a folder and entered it again has stale entry
+    dates. The access on the folder counts from the last entry.
+    """
+    user = factories.UserFactory()
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        folder = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=folder, user=user)
+        document = factories.DocumentFactory(parent=folder)
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-02-01"):
+        models.Document.objects.get(pk=document.pk).move(root, pos="last-child")
+    with at("2026-03-01"):
+        models.Document.objects.get(pk=document.pk).move(
+            models.Document.objects.get(pk=folder.pk), pos="last-child"
+        )
+
+    access = stale.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.history_from.isoformat() == entered("2026-03-01")
+
+
+def test_models_documents_get_first_access_stale_path_taken_by_the_folder():
+    """
+    A document loaded before it entered a folder, and before this folder took its
+    old path, has a stale path. The access on the folder counts from the move.
+    """
+    user = factories.UserFactory()
+    with at("2026-01-01"):
+        root = factories.DocumentFactory()
+        parent = factories.DocumentFactory(parent=root)
+        document = factories.DocumentFactory(parent=parent)
+        folder = factories.DocumentFactory(parent=root)
+        factories.UserDocumentAccessFactory(document=folder, user=user)
+
+    stale = models.Document.objects.get(pk=document.pk)
+    with at("2026-02-01"):
+        models.Document.objects.get(pk=document.pk).move(folder, pos="last-child")
+        models.Document.objects.get(pk=folder.pk).move(
+            models.Document.objects.get(pk=parent.pk), pos="last-child"
+        )
+    folder.refresh_from_db()
+    assert folder.path == stale.path
+
+    access = stale.get_first_access(user)
+
+    assert access.document_id == folder.id
+    assert access.history_from.isoformat() == entered("2026-02-01")

@@ -1278,14 +1278,6 @@ class Document(MP_Node, BaseModel):
                 )
             )
 
-    def get_entered_at(self, ancestor_id):
-        """
-        When this document last entered the subtree of an ancestor, or None if it
-        has been under it since its creation.
-        """
-        entered = (self.ancestors_entered_at or {}).get(str(ancestor_id))
-        return datetime.fromisoformat(entered) if entered else None
-
     def get_first_access(self, user, queryset=None):
         """
         Return the access of a user, on the document or on one of its ancestors,
@@ -1297,18 +1289,27 @@ class Document(MP_Node, BaseModel):
         from the moment that the document entered the subtree of that ancestor.
         """
         queryset = DocumentAccess.objects.all() if queryset is None else queryset
+        # A move can change the path and the entry dates after this instance loaded.
+        # Read them from the database in the query of the accesses: one query sees
+        # one state of the tree.
+        document = Document.objects.filter(pk=self.pk).order_by()
         accesses = list(
             queryset.filter(
                 models.Q(user=user) | models.Q(team__in=user.teams),
-                document__path=Left(models.Value(self.path), Length("document__path")),
+                document__path=Left(
+                    models.Subquery(document.values("path")), Length("document__path")
+                ),
                 document__ancestors_deleted_at__isnull=True,
+            ).annotate(
+                entered_dates=models.Subquery(document.values("ancestors_entered_at"))
             )
         )
         if not accesses:
             return None
 
         for access in accesses:
-            entered_at = self.get_entered_at(access.document_id)
+            entered = (access.entered_dates or {}).get(str(access.document_id))
+            entered_at = datetime.fromisoformat(entered) if entered else None
             access.history_from = (
                 max(access.created_at, entered_at) if entered_at else access.created_at
             )
