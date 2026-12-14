@@ -45,6 +45,14 @@ describe('<DocTitle />', () => {
     expect(getTitleInput()).toHaveFocus();
   });
 
+  test('focuses the title of a doc whose title is null', () => {
+    render(<DocTitle doc={doc({ title: null as unknown as string })} />, {
+      wrapper: AppWrapper,
+    });
+
+    expect(getTitleInput()).toHaveFocus();
+  });
+
   test('leaves the title of a titled doc alone', () => {
     render(<DocTitle doc={doc({ title: 'My document' })} />, {
       wrapper: AppWrapper,
@@ -93,6 +101,39 @@ describe('<DocTitle />', () => {
       'My new document',
     );
     expect(focus).toHaveBeenCalled();
+  });
+
+  test('leaves the focus on an Enter that confirms an IME composition', () => {
+    const focus = vi.fn();
+    useEditorStore.setState({
+      editor: { focus } as unknown as DocsBlockNoteEditor,
+    });
+    render(<DocTitle doc={doc()} />, { wrapper: AppWrapper });
+
+    const titleInput = getTitleInput();
+    fireEvent.keyDown(titleInput, { isComposing: true, key: 'Enter' });
+
+    expect(focus).not.toHaveBeenCalled();
+    expect(mockUpdateDocTitle).not.toHaveBeenCalled();
+    expect(titleInput).toHaveFocus();
+  });
+
+  test('saves the title of a doc reached from another doc after Enter', () => {
+    const { rerender } = render(<DocTitle doc={doc()} />, {
+      wrapper: AppWrapper,
+    });
+
+    const titleInput = getTitleInput();
+    titleInput.textContent = 'My new document';
+    fireEvent.keyDown(titleInput, { key: 'Enter' });
+
+    rerender(<DocTitle doc={doc({ id: 'doc-2' })} />);
+    act(() => titleInput.blur());
+
+    expect(mockUpdateDocTitle).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'doc-2' }),
+      'My new document',
+    );
   });
 
   test('saves a title edited without Enter', () => {

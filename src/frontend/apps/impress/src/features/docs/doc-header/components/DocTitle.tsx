@@ -188,19 +188,27 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
       return;
     }
     focusedDocIdRef.current = doc.id;
-    if (doc.title === '') {
+    if (!doc.title) {
       focusTitleInput();
     }
   }, [doc.id, doc.title, focusTitleInput]);
 
-  // The blur that follows Enter submits the text Enter already saved.
-  const submittedOnEnterRef = useRef<string | null>(null);
+  // The blur that follows Enter submits the text Enter already saved, so it
+  // remembers both the text and the doc it belongs to.
+  const submittedOnEnterRef = useRef<{
+    docId: string;
+    text: string;
+  } | null>(null);
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // An IME confirms its composition with Enter: the text is not final yet.
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       const text = e.currentTarget.textContent || '';
       handleTitleSubmit(text);
-      submittedOnEnterRef.current = text.trim();
+      submittedOnEnterRef.current = { docId: doc.id, text: text.trim() };
       // Enter hands the focus to the editor; without one, the title keeps it.
       editor?.focus();
     }
@@ -208,9 +216,12 @@ const DocTitleInput = ({ doc, onTitleUpdate }: DocTitleProps) => {
 
   const handleBlur = (event: React.FocusEvent<HTMLElement>) => {
     const text = event.target.textContent || '';
-    const submittedOnEnter = submittedOnEnterRef.current === text.trim();
+    const submittedOnEnter = submittedOnEnterRef.current;
     submittedOnEnterRef.current = null;
-    if (!submittedOnEnter) {
+    const alreadySaved =
+      submittedOnEnter?.docId === doc.id &&
+      submittedOnEnter?.text === text.trim();
+    if (!alreadySaved) {
       handleTitleSubmit(text);
     }
   };
