@@ -49,9 +49,10 @@ items:
                     {{- include "impress.jwtKeys.backendEnv" $ | nindent 22 }}
                     {{- end }}
                   {{- end }}
-                  {{- if $.Values.backend.envFrom }}
+                  {{- $envFrom := include "impress.envConfig.envFrom" (dict "root" $ "components" (list "backend") "extra" ($.Values.backend.envFrom | default list)) }}
+                  {{- if $envFrom }}
                   envFrom:
-                    {{- toYaml $.Values.backend.envFrom | nindent 22 }}
+                    {{- $envFrom | nindent 22 }}
                   {{- end }}
                   {{- with $.Values.backend.securityContext }}
                   securityContext:
