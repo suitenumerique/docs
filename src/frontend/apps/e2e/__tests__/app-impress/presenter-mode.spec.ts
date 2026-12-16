@@ -96,9 +96,23 @@ const copyCurrentPresenterSlideLink = async (page: Page, overlay: Locator) => {
   await page.getByRole('menuitem', { name: 'Copy link to slide' }).click();
 };
 
-const exportPresenterPdf = async (page: Page, overlay: Locator) => {
+const exportPresenterPdf = async (
+  page: Page,
+  overlay: Locator,
+  includeTitle = true,
+) => {
   await openPresenterActions(page, overlay);
   await page.getByRole('menuitem', { name: 'Download PDF' }).click();
+
+  const modal = page.getByRole('dialog', { name: 'Export' });
+  if (!includeTitle) {
+    await modal.getByText('Include document title').click();
+  }
+  await modal.getByRole('button', { name: 'Download PDF' }).click();
+  await expect(modal).toBeHidden();
+  await expect(
+    overlay.getByRole('button', { name: 'More options' }),
+  ).toBeFocused();
 };
 
 test.beforeEach(async ({ page }) => {
@@ -545,6 +559,23 @@ test.describe('Presenter Mode', () => {
     await expect(page.locator('#presenter-print-styles')).not.toBeAttached({
       timeout: 5000,
     });
+  });
+
+  test('leaves the title slide out of the PDF when unchecked', async ({
+    page,
+    browserName,
+  }) => {
+    await createDoc(page, 'presenter-print-no-title', browserName, 1);
+    await writeMultiSlideDoc(page);
+
+    const overlay = await openPresenter(page);
+    await stubPrintDialog(page);
+
+    await exportPresenterPdf(page, overlay, false);
+
+    const printPages = page.locator('[data-presenter-print-page]');
+    await expect(printPages).toHaveCount(3);
+    await expect(printPages.first()).toContainText('Slide one');
   });
 
   test('renders file blocks as printable links in presenter export', async ({

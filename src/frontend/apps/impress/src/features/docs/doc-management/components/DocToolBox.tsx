@@ -154,6 +154,7 @@ const DocToolBoxComponent = ({
   const [isModalDuplicateOpen, setIsModalDuplicateOpen] = useState(false);
   const [isModalRemoveOpen, setIsModalRemoveOpen] = useState(false);
   const [isModalExportOpen, setIsModalExportOpen] = useState(false);
+  const [isModalPrintOpen, setIsModalPrintOpen] = useState(false);
   const [isModalShareOpen, setIsModalShareOpen] = useState(false);
   const [isModalHistoryOpen, setIsModalHistoryOpen] = useState(false);
   const [isModalLeaveOpen, setIsModalLeaveOpen] = useState(false);
@@ -190,6 +191,7 @@ const DocToolBoxComponent = ({
     isModalDuplicateOpen ||
     isModalRemoveOpen ||
     isModalExportOpen ||
+    isModalPrintOpen ||
     isModalShareOpen ||
     isModalHistoryOpen ||
     isModalLeaveOpen ||
@@ -296,7 +298,7 @@ const DocToolBoxComponent = ({
       }),
       icon: <PrintIcon width={18} height={18} aria-hidden="true" />,
       callback: () => {
-        printDocumentWithStyles();
+        setIsModalPrintOpen(true);
       },
       isHidden: !isCurrentDoc,
     },
@@ -477,6 +479,16 @@ const DocToolBoxComponent = ({
             restoreFocus();
           }}
           doc={doc}
+        />
+      )}
+      {isModalPrintOpen && (
+        <ModalExport
+          onClose={() => {
+            setIsModalPrintOpen(false);
+            restoreFocus();
+          }}
+          doc={doc}
+          onPrint={printDocumentWithStyles}
         />
       )}
       {isModalRemoveOpen && (

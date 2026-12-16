@@ -129,6 +129,59 @@ describe('ModalExport', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  test('exports with or without the title', async () => {
+    mocks.docToBlob.mockResolvedValue(new Blob(['pdf']));
+    const user = userEvent.setup();
+    const title = expect.objectContaining({
+      type: 'heading',
+      content: [expect.objectContaining({ text: 'Roadmap' })],
+    });
+
+    render(
+      <ModalExport doc={{ title: 'Roadmap' } as Doc} onClose={vi.fn()} />,
+      { wrapper: AppWrapper },
+    );
+
+    await user.click(screen.getByTestId('doc-export-download-button'));
+    expect(mocks.docToBlob).toHaveBeenLastCalledWith('pdf', 'Roadmap', [title]);
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Include document title' }),
+    );
+    await user.click(screen.getByTestId('doc-export-download-button'));
+    expect(mocks.docToBlob).toHaveBeenLastCalledWith('pdf', 'Roadmap', []);
+  });
+
+  test('prints with or without the title, without info text nor format', async () => {
+    const onPrint = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ModalExport
+        doc={{ title: 'Roadmap' } as Doc}
+        onPrint={onPrint}
+        onClose={onClose}
+      />,
+      { wrapper: AppWrapper },
+    );
+
+    expect(screen.queryByText(/Export your document/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('doc-export-download-button'));
+    expect(onPrint).toHaveBeenLastCalledWith(true);
+    expect(onClose).toHaveBeenCalledOnce();
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Include document title' }),
+    );
+    await user.click(screen.getByTestId('doc-export-download-button'));
+    expect(onPrint).toHaveBeenLastCalledWith(false);
+
+    expect(mocks.docToBlob).not.toHaveBeenCalled();
+  });
+
   test('clears the loading state when Markdown media export fails', async () => {
     let rejectMediaExport: (reason: Error) => void = () => undefined;
     mocks.addMediaFilesToMarkdownZip.mockImplementation(

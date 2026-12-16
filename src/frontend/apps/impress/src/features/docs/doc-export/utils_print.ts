@@ -149,6 +149,26 @@ const PRINT_ONLY_CONTENT_CSS = `
 }
 `;
 
+const PRINT_TITLE_CSS = `
+@media print {
+  .--docs--doc-editor-header,
+  .--docs--doc-header {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  /* Align the title with the content */
+  .--docs--doc-editor-header {
+    margin: 0 0.5cm !important;
+  }
+
+  /* Hide the rest of the header */
+  .--docs--doc-editor-header :not(.--docs--doc-title, .--docs--doc-title *, :has(.--docs--doc-title)) {
+    display: none !important;
+  }
+}
+`;
+
 /**
  * Removes the print-only styles from the document head if they exist.
  */
@@ -162,19 +182,21 @@ function removePrintOnlyStyles() {
 /**
  * Creates a style element containing CSS rules that are applied only during printing.
  */
-function createPrintOnlyStyleElement() {
+function createPrintOnlyStyleElement(includeTitle: boolean) {
   const printStyles = document.createElement('style');
   printStyles.id = PRINT_ONLY_CONTENT_STYLES_ID;
-  printStyles.textContent = PRINT_ONLY_CONTENT_CSS;
+  printStyles.textContent = includeTitle
+    ? PRINT_ONLY_CONTENT_CSS + PRINT_TITLE_CSS
+    : PRINT_ONLY_CONTENT_CSS;
   return printStyles;
 }
 
 /**
  * Removes any existing print-only styles and appends new ones to the document head.
  */
-function appendPrintOnlyStyles() {
+function appendPrintOnlyStyles(includeTitle: boolean) {
   removePrintOnlyStyles();
-  document.head.appendChild(createPrintOnlyStyleElement());
+  document.head.appendChild(createPrintOnlyStyleElement(includeTitle));
   return removePrintOnlyStyles;
 }
 
@@ -295,12 +317,12 @@ export function wrapInterlinksWithAnchor(root: ParentNode = document) {
   };
 }
 
-export function printDocumentWithStyles() {
+export function printDocumentWithStyles(includeTitle: boolean) {
   if (typeof window === 'undefined') {
     return;
   }
 
-  const cleanupPrintStyles = appendPrintOnlyStyles();
+  const cleanupPrintStyles = appendPrintOnlyStyles(includeTitle);
 
   // Small delay to ensure styles are applied
   setTimeout(() => {

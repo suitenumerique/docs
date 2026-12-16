@@ -9,6 +9,7 @@ interface ShortcutHandlers {
   onClose: () => void;
   isFullscreen: boolean;
   isPopoverOpen: boolean;
+  isDisabled?: boolean;
 }
 
 const ARROW_CODES = new Set(['ArrowLeft', 'ArrowRight']);
@@ -22,8 +23,13 @@ export const usePresenterShortcuts = ({
   onClose,
   isFullscreen,
   isPopoverOpen,
+  isDisabled,
 }: ShortcutHandlers) => {
   useEffect(() => {
+    if (isDisabled) {
+      return;
+    }
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat && !ARROW_CODES.has(event.code)) {
         return;
@@ -100,5 +106,6 @@ export const usePresenterShortcuts = ({
     onClose,
     isFullscreen,
     isPopoverOpen,
+    isDisabled,
   ]);
 };

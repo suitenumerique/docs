@@ -1,5 +1,6 @@
 import { announce, clearAnnouncer } from '@react-aria/live-announcer';
 import { useQueryClient } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FocusScope } from 'react-aria';
 import { createPortal } from 'react-dom';
@@ -9,6 +10,7 @@ import { css } from 'styled-components';
 import { Box } from '@/components';
 import { useEditorStore } from '@/docs/doc-editor/stores';
 import { Doc, getEmojiAndTitle } from '@/docs/doc-management';
+import { useFocusStore } from '@/stores';
 
 import { PRESENTER_WINDOW_RADIUS } from '../constants';
 import { useBrowserFullscreen } from '../hooks/useBrowserFullscreen';
@@ -22,6 +24,14 @@ import { PresenterDocsLogo } from './PresenterDocsLogo';
 import { PresenterFloatingBar } from './PresenterFloatingBar';
 import { PresenterSlide } from './PresenterSlide';
 
+const ModalExport = dynamic(
+  () =>
+    import('@/docs/doc-export/components/ModalExport').then((mod) => ({
+      default: mod.ModalExport,
+    })),
+  { ssr: false },
+);
+
 interface PresenterOverlayProps {
   doc: Doc;
   initialSlideIndex: number;
@@ -33,7 +43,7 @@ interface PresenterOverlayProps {
 const overlayCss = css`
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 999;
   background: white;
   display: flex;
   flex-direction: column;
@@ -102,6 +112,8 @@ export const PresenterOverlay = ({
     [contentSlides, title],
   );
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const restoreFocus = useFocusStore((state) => state.restoreFocus);
 
   const total = slides.length;
   const [currentIndex, setCurrentIndex] = useState(() =>
@@ -145,19 +157,26 @@ export const PresenterOverlay = ({
     () => setCurrentIndex(clamp(total - 1)),
     [clamp, total],
   );
-  const exportPdf = useCallback(async () => {
-    if (isExportingPdf) {
-      return;
-    }
+  const exportPdf = useCallback(
+    async (includeTitle: boolean) => {
+      if (isExportingPdf) {
+        return;
+      }
 
-    setIsExportingPdf(true);
-    try {
-      await exit();
-      await printPresenterSlides(slides, { queryClient });
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [exit, isExportingPdf, queryClient, slides]);
+      const slidesToPrint = includeTitle
+        ? slides
+        : slides.filter((slide) => slide.kind !== 'title');
+
+      setIsExportingPdf(true);
+      try {
+        await exit();
+        await printPresenterSlides(slidesToPrint, { queryClient });
+      } finally {
+        setIsExportingPdf(false);
+      }
+    },
+    [exit, isExportingPdf, queryClient, slides],
+  );
 
   useEffect(() => {
     void enter();
@@ -175,6 +194,7 @@ export const PresenterOverlay = ({
     onClose,
     isFullscreen,
     isPopoverOpen: isActionsOpen,
+    isDisabled: isPdfModalOpen,
   });
 
   const mountedIndices = useMemo(() => {
@@ -213,7 +233,11 @@ export const PresenterOverlay = ({
   }
 
   return createPortal(
-    <FocusScope contain={!isActionsOpen} autoFocus restoreFocus>
+    <FocusScope
+      contain={!isActionsOpen && !isPdfModalOpen}
+      autoFocus
+      restoreFocus
+    >
       <Box
         $css={overlayCss}
         role="dialog"
@@ -250,13 +274,23 @@ export const PresenterOverlay = ({
           onPrev={goPrev}
           onNext={goNext}
           onCopyLink={() => copyPresenterLink(currentIndex)}
-          onExportPdf={() => void exportPdf()}
+          onExportPdf={() => setIsPdfModalOpen(true)}
           isExportingPdf={isExportingPdf}
           onActionsOpenChange={setIsActionsOpen}
           onToggleFullscreen={() => void toggle()}
           onClose={onClose}
         />
       </Box>
+      {isPdfModalOpen && (
+        <ModalExport
+          onClose={() => {
+            setIsPdfModalOpen(false);
+            restoreFocus();
+          }}
+          doc={doc}
+          onPrint={(includeTitle) => void exportPdf(includeTitle)}
+        />
+      )}
     </FocusScope>,
     document.body,
   );

@@ -43,6 +43,14 @@ describe('usePresenterShortcuts', () => {
     expect(h.onNext).toHaveBeenCalledTimes(3);
   });
 
+  test('ignores the shortcuts when disabled', () => {
+    const h = renderShortcuts({ isDisabled: true });
+    press({ code: 'ArrowRight' });
+    press({ code: 'KeyF' });
+    expect(h.onNext).not.toHaveBeenCalled();
+    expect(h.onToggleFullscreen).not.toHaveBeenCalled();
+  });
+
   test('Home calls onFirst, End calls onLast', () => {
     const h = renderShortcuts();
     press({ code: 'Home' });
