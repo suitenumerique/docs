@@ -18,6 +18,8 @@ and this project adheres to
 - ✨(frontend) remove the local copy of a doc when access to it is lost #3118
 - ✨(backend) add posthog_alias_emails to merge the PostHog persons by 
   email #3114
+- ✨(backend) add file-scanner malware webhook endpoint
+- 🔧(backend) make malware reschedule delay configurable
 
 ### Changed
 
