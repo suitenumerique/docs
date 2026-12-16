@@ -71,7 +71,9 @@ once at the end.
   `core/tests/conftest.py` fakes `YHubService.get_ydoc`; patch the other
   `YHubService` methods the same way. Celery tasks run inline
   (`CELERY_TASK_ALWAYS_EAGER=True` in `Test`).
-- Use the `settings` fixture of pytest-django, not `override_settings`.
+- Use the `settings` fixture of pytest-django, not `override_settings`. The
+  Celery app reads `CELERY_*` from the Django settings at each access: set
+  them with this fixture, as `app.conf[...] = ...` has no effect.
 - Pin the query count of list and detail endpoints with
   `django_assert_num_queries`, as the existing tests do.
 - For a permission change, cover anonymous, authenticated without access, each
