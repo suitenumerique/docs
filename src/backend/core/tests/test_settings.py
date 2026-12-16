@@ -6,6 +6,7 @@ import os
 import tempfile
 
 from django.conf import settings
+from django.core.mail import get_connection
 
 import pytest
 
@@ -308,3 +309,10 @@ def test_settings_prometheus_db_metrics_can_be_disabled(monkeypatch, tmp_path):
     assert (
         test_settings.DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql"
     )
+
+
+def test_settings_email_timeout():
+    """The SMTP connection should stop waiting for a server that does not answer."""
+    connection = get_connection("django.core.mail.backends.smtp.EmailBackend")
+
+    assert connection.timeout == settings.EMAIL_TIMEOUT == 10

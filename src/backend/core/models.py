@@ -5,7 +5,6 @@ Declare and configure the models for the impress core application
 # pylint: disable=too-many-lines
 
 import operator
-import smtplib
 import string
 import uuid
 from datetime import timedelta
@@ -491,7 +490,9 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     @cached_property
@@ -934,7 +935,9 @@ class UserReconciliationCsvImport(BaseModel):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     def send_reconciliation_error_email(
@@ -1643,7 +1646,9 @@ class Document(MP_Node, BaseModel):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     def send_invitation_email(self, email, role, sender, language=None):

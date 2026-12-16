@@ -1221,6 +1221,34 @@ def test_models_documents__email_invitation__failed(mock_logger, _mock_send_mail
     assert isinstance(exception, smtplib.SMTPException)
 
 
+@pytest.mark.parametrize(
+    "error",
+    [TimeoutError("timed out"), ConnectionRefusedError("Connection refused")],
+)
+@mock.patch.object(Logger, "error")
+def test_models_documents__email_invitation__smtp_server_unreachable(
+    mock_logger, error
+):
+    """
+    The method should log an SMTP timeout or a refused connection as it logs an SMTP
+    error. The access or the invitation exists already, so the request must not fail.
+    """
+    document = factories.DocumentFactory()
+    sender = factories.UserFactory()
+
+    with mock.patch("core.models.send_mail", side_effect=error):
+        document.send_invitation_email(
+            "guest3@example.com", models.RoleChoices.ADMIN, sender, "en"
+        )
+
+    # pylint: disable-next=no-member
+    assert len(mail.outbox) == 0
+    mock_logger.assert_called_once()
+    _, emails, exception = mock_logger.call_args.args
+    assert emails == ["guest3@example.com"]
+    assert exception is error
+
+
 # Document number of accesses
 
 
