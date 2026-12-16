@@ -20,6 +20,7 @@ and this project adheres to
   email #3114
 - ✨(backend) add the EMAIL_TIMEOUT setting to limit the wait for the 
   SMTP server #3173
+- ✨(backend) route the celery tasks to dedicated queues #3175
 
 ### Changed
 

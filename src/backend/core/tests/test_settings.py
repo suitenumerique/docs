@@ -144,6 +144,37 @@ def test_settings_psycopg_pool_enabled(monkeypatch):
     }
 
 
+def test_settings_celery_task_routes_default():
+    """Without configuration, every task goes to the default queue."""
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+    TestSettings.setup()
+
+    assert TestSettings.CELERY_TASK_ROUTES == {}
+
+
+def test_settings_celery_task_routes_from_environment(monkeypatch):
+    """DJANGO_CELERY_TASK_ROUTES sends tasks to dedicated queues."""
+
+    monkeypatch.setenv(
+        "DJANGO_CELERY_TASK_ROUTES",
+        "{'core.tasks.mail.*': {'queue': 'mail'}, "
+        "'lasuite.malware_detection.tasks.*': {'queue': 'malware_detection'}}",
+    )
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+    TestSettings.setup()
+
+    assert TestSettings.CELERY_TASK_ROUTES == {
+        "core.tasks.mail.*": {"queue": "mail"},
+        "lasuite.malware_detection.tasks.*": {"queue": "malware_detection"},
+    }
+
+
 PROMETHEUS_AUTH_MIDDLEWARE = "core.middleware.PrometheusAuthMiddleware"
 PROMETHEUS_BEFORE_MIDDLEWARE = "django_prometheus.middleware.PrometheusBeforeMiddleware"
 PROMETHEUS_AFTER_MIDDLEWARE = "django_prometheus.middleware.PrometheusAfterMiddleware"

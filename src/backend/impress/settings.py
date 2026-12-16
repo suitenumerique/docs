@@ -730,6 +730,8 @@ class Base(Configuration):
     # Celery
     CELERY_BROKER_URL = values.Value("redis://redis:6379/0")
     CELERY_BROKER_TRANSPORT_OPTIONS = values.DictValue({})
+    # Sends tasks to dedicated queues, each consumed by its own workers
+    CELERY_TASK_ROUTES = values.DictValue({})
     # Files read by the probes of the worker container (impress/celery_probes.py)
     WORKER_HEARTBEAT_FILE = values.Value(
         "/tmp/celery_worker_heartbeat",  # noqa: S108
