@@ -29,6 +29,9 @@ and this project adheres to
 - ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
 - ✨(backend) order the documents by the latest update of their subtree #1157
 - ✨(frontend) move a doc up the list when one of its sub-docs changes #1157
+- ⚡️(backend) send the invitation and create-for-owner emails from 
+  a worker #3173
+- ♻️(backend) queue every email task without failing the request
 
 ### Fixed
 

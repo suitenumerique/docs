@@ -22,6 +22,7 @@ from core.services.converter_services import (
     Converter,
 )
 from core.services.yhub_services import YHubError, YHubService
+from core.tasks.mail import queue_email, send_document_created_mail
 from core.utils.analytics import PosthogEventName, posthog_capture
 from core.utils.treebeard import create_tree_node_with_retry
 
@@ -543,20 +544,15 @@ class ServerCreateDocumentSerializer(serializers.Serializer):
         )
 
         if validated_data.get("send_notification_email", True):
-            self._send_email_notification(document, validated_data, email, language)
+            queue_email(
+                send_document_created_mail,
+                str(document.id),
+                email,
+                language,
+                validated_data.get("subject"),
+                validated_data.get("message"),
+            )
         return document
-
-    def _send_email_notification(self, document, validated_data, email, language):
-        """Notify the user about the newly created document."""
-        subject = validated_data.get("subject") or _(
-            "A new document was created on your behalf!"
-        )
-        context = {
-            "message": validated_data.get("message")
-            or _("You have been granted ownership of a new document:"),
-            "title": subject,
-        }
-        document.send_email(subject, [email], context, language)
 
     def update(self, instance, validated_data):
         """

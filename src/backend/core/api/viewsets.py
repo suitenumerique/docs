@@ -77,7 +77,12 @@ from core.services.search_indexers import (
 from core.services.yhub_services import YHubError, YHubService
 from core.tasks.access import reset_service_connections_on_commit
 from core.tasks.documents import sync_service_restorations_in_cascade
-from core.tasks.mail import send_ask_for_access_mail, send_mention_notification_mail
+from core.tasks.mail import (
+    queue_email,
+    send_ask_for_access_mail,
+    send_invitation_mail,
+    send_mention_notification_mail,
+)
 from core.tasks.search import trigger_batch_document_indexer
 from core.utils.analytics import PosthogEventName, posthog_capture
 from core.utils.dicts import lowercase_keys
@@ -3056,10 +3061,12 @@ class DocumentAccessViewSet(
         )
 
         if access.user:
-            access.document.send_invitation_email(
+            queue_email(
+                send_invitation_mail,
+                str(access.document_id),
                 access.user.email,
                 access.role,
-                self.request.user,
+                str(self.request.user.id),
                 access.user.language
                 or self.request.user.language
                 or settings.LANGUAGE_CODE,
@@ -3194,10 +3201,12 @@ class InvitationViewset(
         """Save invitation to a document then send an email to the invited user."""
         invitation = serializer.save()
 
-        invitation.document.send_invitation_email(
+        queue_email(
+            send_invitation_mail,
+            str(invitation.document_id),
             invitation.email,
             invitation.role,
-            self.request.user,
+            str(self.request.user.id),
             self.request.user.language or settings.LANGUAGE_CODE,
         )
 
