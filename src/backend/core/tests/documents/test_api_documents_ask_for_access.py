@@ -9,6 +9,7 @@ from django.db import IntegrityError
 from django.db.models.query import QuerySet
 
 import pytest
+from kombu.exceptions import OperationalError
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
@@ -21,6 +22,7 @@ from core.factories import (
     UserFactory,
 )
 from core.models import DocumentAccess, DocumentAskForAccess, RoleChoices
+from core.tasks.mail import send_ask_for_access_mail
 
 pytestmark = pytest.mark.django_db
 
@@ -101,6 +103,29 @@ def test_api_documents_ask_for_access_create_authenticated():
         # Check that the document title is mentioned if it exists
         if document.title:
             assert document.title.lower() in email_subject.lower()
+
+
+def test_api_documents_ask_for_access_create_broker_unavailable():
+    """
+    When the broker refuses the email task, the request should still succeed.
+    The request for access exists already.
+    """
+    document = DocumentFactory(users=[(UserFactory(), RoleChoices.OWNER)])
+    user = UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(
+        send_ask_for_access_mail,
+        "delay",
+        side_effect=OperationalError("Connection refused"),
+    ):
+        response = client.post(f"/api/v1.0/documents/{document.id}/ask-for-access/")
+
+    assert response.status_code == 201
+    assert DocumentAskForAccess.objects.filter(document=document, user=user).exists()
+    assert len(mail.outbox) == 0
 
 
 def test_api_documents_ask_for_access_create_authenticated_sub_document():

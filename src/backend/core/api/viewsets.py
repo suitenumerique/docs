@@ -2187,7 +2187,7 @@ class DocumentViewSet(
         serializer.is_valid(raise_exception=True)
         mention = serializer.save(document=document, mentioned_by_user=request.user)
 
-        send_mention_notification_mail.delay(str(mention.id))
+        queue_email(send_mention_notification_mail, str(mention.id))
 
         return drf.response.Response(
             serializer.data, status=drf.status.HTTP_201_CREATED
@@ -3296,7 +3296,7 @@ class DocumentAskForAccessViewSet(
                 status=drf.status.HTTP_400_BAD_REQUEST,
             )
 
-        send_ask_for_access_mail.delay(ask_for_access.id)
+        queue_email(send_ask_for_access_mail, ask_for_access.id)
 
         return drf.response.Response(status=drf.status.HTTP_201_CREATED)
 

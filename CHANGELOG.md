@@ -31,7 +31,7 @@ and this project adheres to
 - ✨(frontend) move a doc up the list when one of its sub-docs changes #1157
 - ⚡️(backend) send the invitation and create-for-owner emails from 
   a worker #3173
-- ♻️(backend) queue every email task without failing the request
+- ♻️(backend) queue every email task without failing the request #3173
 
 ### Fixed
 

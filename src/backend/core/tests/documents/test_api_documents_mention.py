@@ -4,6 +4,7 @@ Tests for Documents API endpoint in impress's core app: mention
 
 import random
 from datetime import timedelta
+from unittest import mock
 from uuid import uuid4
 
 from django.core import mail
@@ -11,9 +12,11 @@ from django.core.cache import cache
 from django.utils import timezone
 
 import pytest
+from kombu.exceptions import OperationalError
 from rest_framework.test import APIClient
 
 from core import choices, factories, models
+from core.tasks.mail import send_mention_notification_mail
 
 pytestmark = pytest.mark.django_db
 
@@ -155,6 +158,36 @@ def test_api_documents_mention_authenticated_success(role):
         email_content
     )
     assert f"docs/{document.id!s}/#{anchor_id}" in email_content
+
+
+def test_api_documents_mention_broker_unavailable():
+    """
+    When the broker refuses the email task, the request should still succeed.
+    The mention exists already.
+    """
+    user = factories.UserFactory()
+    document = factories.DocumentFactory(link_reach="restricted")
+    factories.UserDocumentAccessFactory(document=document, user=user, role="editor")
+    mentioned_user = factories.UserFactory()
+    factories.UserDocumentAccessFactory(
+        document=document, user=mentioned_user, role="commenter"
+    )
+
+    client = APIClient()
+    client.force_login(user)
+    with mock.patch.object(
+        send_mention_notification_mail,
+        "delay",
+        side_effect=OperationalError("Connection refused"),
+    ):
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/mention/",
+            {"anchor_id": str(uuid4()), "mentioned_user_id": str(mentioned_user.id)},
+        )
+
+    assert response.status_code == 201
+    assert models.Mention.objects.filter(mentioned_user=mentioned_user).exists()
+    assert len(mail.outbox) == 0
 
 
 def test_api_documents_mention_via_link_role():
