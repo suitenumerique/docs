@@ -793,7 +793,7 @@
     {
       "type": "timeseries",
       "title": "Celery queue length",
-      "description": "One queue for the whole deployment, reported by every replica: max, not sum. The delete, restore and access cascades land on it.",
+      "description": "One sample per queue: the default one and each queue of CELERY_TASK_ROUTES. Every replica reports the same numbers: max, not sum. The delete, restore and access cascades land on the default queue unless a route sends them elsewhere.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

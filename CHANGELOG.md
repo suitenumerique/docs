@@ -22,6 +22,8 @@ and this project adheres to
   SMTP server #3173
 - ✨(backend) route the celery tasks to dedicated queues #3175
 - ✨(helm) configure several celery workers, each with its own queues #3175
+- ✨(backend) measure each routed celery queue in docs_celery_queue_length 
+  #3179
 
 ### Changed
 

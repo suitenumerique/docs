@@ -230,7 +230,10 @@ def test_instrumentation_forget_dead_processes_without_directory(monkeypatch, tm
 def fake_broker(lengths, driver_type="redis"):
     """A kombu connection to a broker holding these redis lists."""
     channel = mock.Mock(sep="\\x06\\x16", priority_steps=[0, 3, 6, 9])
-    channel.client.llen.side_effect = lambda key: lengths.get(key, 0)
+    pipeline = channel.client.pipeline.return_value
+    keys = []
+    pipeline.llen.side_effect = keys.append
+    pipeline.execute.side_effect = lambda: [lengths.get(key, 0) for key in keys]
     connection = mock.MagicMock()
     connection.__enter__.return_value = connection
     connection.transport.driver_type = driver_type
@@ -253,7 +256,34 @@ def test_instrumentation_celery_queue_length():
         output = collected(metrics.CeleryQueueCollector())
 
     assert 'docs_celery_queue_length{queue="celery"} 6.0' in output
+    assert 'queue="other"' not in output
     broker.ensure_connection.assert_called_once_with(max_retries=1, timeout=2)
+    # one round trip to the broker for all the queues
+    broker.default_channel.client.pipeline.return_value.execute.assert_called_once()
+    broker.default_channel.client.llen.assert_not_called()
+
+
+def test_instrumentation_celery_queue_length_routed_queues(settings):
+    """Each queue of the task routes has its own sample, empty or not."""
+    broker = fake_broker(
+        {"celery": 1, "mail": 3, "mail\\x06\\x169": 4, "malware_detection": 0}
+    )
+    settings.CELERY_TASK_ROUTES = {
+        "core.tasks.mail.*": {"queue": "mail"},
+        "core.tasks.mail.send_invitation": {"queue": "mail", "priority": 9},
+        "lasuite.malware_detection.tasks.*": "malware_detection",
+        "core.tasks.search.*": {"exchange": "search"},
+    }
+
+    with mock.patch("impress.celery_app.app.connection_for_read", return_value=broker):
+        output = collected(metrics.CeleryQueueCollector())
+
+    samples = [line for line in output.splitlines() if line.startswith("docs_celery_")]
+    assert samples == [
+        'docs_celery_queue_length{queue="celery"} 1.0',
+        'docs_celery_queue_length{queue="mail"} 7.0',
+        'docs_celery_queue_length{queue="malware_detection"} 0.0',
+    ]
 
 
 @pytest.mark.parametrize(

@@ -206,10 +206,10 @@ def test_prometheus_metrics_requests_are_labelled_by_view(settings):
 
 @pytest.mark.usefixtures("metrics_enabled")
 def test_prometheus_metrics_celery_queue_length(settings):
-    """The length of the Celery queue is asked at scrape time, unless it is turned off."""
-    path = "core.metrics.CeleryQueueCollector.queue_length"
+    """The length of the Celery queues is asked at scrape time, unless it is turned off."""
+    path = "core.metrics.CeleryQueueCollector.queue_lengths"
 
-    with mock.patch(path, return_value=7) as mock_queue_length:
+    with mock.patch(path, return_value={"celery": 7}) as mock_queue_length:
         response = APIClient().get("/metrics", HTTP_AUTHORIZATION=f"Bearer {API_KEY}")
     assert response.status_code == 200
     assert re.search(
@@ -220,7 +220,7 @@ def test_prometheus_metrics_celery_queue_length(settings):
     mock_queue_length.assert_called_once()
 
     settings.PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED = False
-    with mock.patch(path, return_value=7) as mock_queue_length:
+    with mock.patch(path, return_value={"celery": 7}) as mock_queue_length:
         response = APIClient().get("/metrics", HTTP_AUTHORIZATION=f"Bearer {API_KEY}")
     assert response.status_code == 200
     assert "docs_celery_queue_length" not in response.content.decode()

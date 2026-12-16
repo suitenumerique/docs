@@ -170,38 +170,46 @@ def forget_dead_processes():
 
 class CeleryQueueCollector:
     """
-    The number of tasks waiting on the default Celery queue, asked to the broker
-    when the metrics are scraped.
+    The number of tasks waiting on each Celery queue, asked to the broker when
+    the metrics are scraped.
 
-    The workers have no endpoint of their own, and the queue is what tells that
+    The workers have no endpoint of their own, and the queues are what tells that
     they are not keeping up: the delete, restore and access cascades all land on
-    it. One queue for the whole deployment: every replica reports the same
-    number, which is to be read with max(), never summed.
+    them. The queues are the default one and those of CELERY_TASK_ROUTES. They are
+    shared by the whole deployment: every replica reports the same numbers, which
+    are to be read with max(), never summed.
     """
 
     def collect(self):
         """Yield the gauge, or nothing when the broker cannot be asked."""
-        length = self.queue_length()
-        if length is None:
+        lengths = self.queue_lengths()
+        if lengths is None:
             return
         gauge = GaugeMetricFamily(
             "docs_celery_queue_length",
-            "Tasks waiting on the default Celery queue, for the whole deployment "
+            "Tasks waiting on each Celery queue, for the whole deployment "
             "(use max, not sum)",
             labels=["queue"],
         )
-        gauge.add_metric([self.queue_name()], length)
+        for queue, length in lengths.items():
+            gauge.add_metric([queue], length)
         yield gauge
 
     @staticmethod
-    def queue_name():
-        """The queue the tasks are sent to: none of them names another one."""
+    def queue_names():
+        """The default queue, then each queue the routes send tasks to."""
         # pylint: disable-next=import-outside-toplevel
         from impress.celery_app import app  # noqa: PLC0415
 
-        return app.conf.task_default_queue
+        names = [app.conf.task_default_queue]
+        for route in (app.conf.task_routes or {}).values():
+            # a route is {"queue": name, ...} or a plain queue name
+            name = route.get("queue") if isinstance(route, dict) else route
+            if isinstance(name, str) and name not in names:
+                names.append(name)
+        return names
 
-    def queue_length(self):
+    def queue_lengths(self):
         """Ask the broker, quickly: a scrape must not hang on it."""
         # pylint: disable-next=import-outside-toplevel
         from impress.celery_app import app  # noqa: PLC0415
@@ -212,16 +220,23 @@ class CeleryQueueCollector:
                     return None
                 connection.ensure_connection(max_retries=1, timeout=2)
                 channel = connection.default_channel
-                queue = self.queue_name()
+                queues = self.queue_names()
                 # kombu keeps one redis list per priority step
-                keys = [
-                    f"{queue}{channel.sep}{priority}" if priority else queue
-                    for priority in channel.priority_steps
-                ]
-                return sum(channel.client.llen(key) for key in keys)
+                steps = channel.priority_steps
+                pipeline = channel.client.pipeline(transaction=False)
+                for queue in queues:
+                    for priority in steps:
+                        pipeline.llen(
+                            f"{queue}{channel.sep}{priority}" if priority else queue
+                        )
+                counts = pipeline.execute()
         except Exception:  # pylint: disable=broad-exception-caught
-            logger.debug("could not read the celery queue length", exc_info=True)
+            logger.debug("could not read the celery queue lengths", exc_info=True)
             return None
+        return {
+            queue: sum(counts[index * len(steps) : (index + 1) * len(steps)])
+            for index, queue in enumerate(queues)
+        }
 
 
 class WorkerProcessesCollector:
