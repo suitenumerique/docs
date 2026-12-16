@@ -21,6 +21,7 @@ and this project adheres to
 - ✨(backend) add the EMAIL_TIMEOUT setting to limit the wait for the 
   SMTP server #3173
 - ✨(backend) route the celery tasks to dedicated queues #3175
+- ✨(helm) configure several celery workers, each with its own queues #3175
 
 ### Changed
 
@@ -33,6 +34,10 @@ and this project adheres to
 - ⚡️(backend) send the invitation and create-for-owner emails from 
   a worker #3173
 - ♻️(backend) queue every email task without failing the request #3173
+
+### Deprecated
+
+- 🗑️(helm) backend.celery, replaced by backend.celeryWorkers #3175
 
 ### Fixed
 
