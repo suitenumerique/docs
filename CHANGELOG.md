@@ -72,6 +72,10 @@ and this project adheres to
 - 🗑️(helm) ingressAdmin, ingressMedia, ingressRedirects and the backend paths
   of ingress, replaced by backendProxy
 
+### Removed
+
+- 🔥(helm) remove ingressMetrics, which needs ingress-nginx to filter callers
+
 ### Fixed
 
 - 🐛(loadtest) add a selector to each metric of the load-test dashboards #3179

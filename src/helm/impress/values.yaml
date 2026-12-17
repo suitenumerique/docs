@@ -186,33 +186,6 @@ ingressAdmin:
     secretName: null
     additional: []
 
-## @param ingressMetrics.enabled whether to enable the Ingress publishing the Prometheus metrics of the backend (backend.metrics.enabled) and of yhub (yhub.metrics.enabled) to a Prometheus outside of the cluster. One inside it scrapes the pods directly with serviceMonitor or podMonitor instead
-## @param ingressMetrics.className IngressClass to use for the Ingress
-## @param ingressMetrics.host Host for the Ingress. Use a host of its own, and add it to DJANGO_ALLOWED_HOSTS
-## @param ingressMetrics.path Path of the backend metrics, matched exactly. The yhub ones are published at yhub.metrics.path and yhub.metrics.workerPath
-ingressMetrics:
-  enabled: false
-  className: null
-  host: metrics.impress.example.com
-  path: /metrics
-  ## @param ingressMetrics.hosts Additional host to configure for the Ingress
-  hosts: []
-  ## @param ingressMetrics.tls.enabled Whether to enable TLS for the Ingress
-  ## @param ingressMetrics.tls.secretName Secret name for TLS config
-  ## @skip ingressMetrics.tls.additional
-  ## @extra ingressMetrics.tls.additional[].secretName Secret name for additional TLS config
-  ## @extra ingressMetrics.tls.additional[].hosts[] Hosts for additional TLS config
-  tls:
-    enabled: true
-    secretName: null
-    additional: []
-
-  ## @param ingressMetrics.annotations Annotations of the Ingress. Restrict the callers by address here
-  ## The bearer token travels in a header: keep TLS on, and filter the source
-  ## addresses, e.g. with ingress-nginx:
-  ##   nginx.ingress.kubernetes.io/whitelist-source-range: "203.0.113.10/32"
-  annotations: {}
-
 ## Prometheus Operator. A monitor is created for each component whose metrics
 ## are enabled — the backend (backend.metrics.enabled), the yhub server and the
 ## yhub worker (yhub.metrics.enabled) — so that a Prometheus inside the cluster
@@ -1354,8 +1327,8 @@ yhub:
 
   ## @param yhub.metrics.enabled Serve the prometheus metrics of yhub on a port of their own, in the server and in the worker. Requires PROMETHEUS_API_KEY in yhub.envVars
   ## @param yhub.metrics.port Port the metrics are served on. Added to the yhub Service, and to a Service of its own for the worker
-  ## @param yhub.metrics.path Path the server serves its metrics on, which is the path ingressMetrics publishes them at
-  ## @param yhub.metrics.workerPath Path the worker serves its metrics on, which is the path ingressMetrics publishes them at
+  ## @param yhub.metrics.path Path the server serves its metrics on
+  ## @param yhub.metrics.workerPath Path the worker serves its metrics on
   ## @param yhub.metrics.apiKeySecret.name Secret the monitors read the bearer token from. Defaults to the secretKeyRef of PROMETHEUS_API_KEY in yhub.envVars (yhub.worker.envVars for the worker)
   ## @param yhub.metrics.apiKeySecret.key Key of the bearer token in that Secret
   metrics:

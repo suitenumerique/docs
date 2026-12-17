@@ -173,6 +173,13 @@ continues to protect error responses outside the excluded paths.
   | `configuration-snippet` | `backendProxy.locations.<name>.snippet`. The media location always sends the `Content-Security-Policy` of the old default |
   | `auth-url`, `auth-signin` on `ingressAdmin` (for example oauth2-proxy) | `backendProxy.locations.admin.snippet` and `backendProxy.extraLocations` |
   | `permanent-redirect` of `ingressRedirects.rules` | `backendProxy.redirects`, with the same `from`, `to` and `code`. A redirect applies to every host of `backendProxy.ingress`: a redirect on a host of its own (`host` of a rule) needs a location in `backendProxy.extraLocations` with a test on `$host` |
+- The Helm chart no longer has `ingressMetrics`. The chart refuses
+  `ingressMetrics.enabled: true`. For a Prometheus inside the cluster, use
+  `serviceMonitor` or `podMonitor`: they scrape each pod. For a Prometheus
+  outside of the cluster, publish the metrics with a location of the backend
+  proxy (see "A Prometheus outside of the cluster" in
+  `documentation/metrics.md`). The metrics are then on the host of the
+  application, not on a host of their own.
 - To move from ProConnect to accounts, `python manage.py migrate_users_to_accounts`
   replaces the ProConnect subs of the users by accounts subs (django-lasuite,
   settings `OIDC_OP_USERS_IMPORT_ENDPOINT` and `OIDC_OP_URL`). Docs leaves out

@@ -98,7 +98,7 @@ Every sample carries a `hostname` label (the pod name in Kubernetes), see
 | Served on `/metrics`, not under `/api/` | The ingress of the application publishes `/api` and `/external_api` only: the metrics are not reachable from outside until a route is added on purpose |
 | Bearer token | `core.middleware.PrometheusAuthMiddleware` refuses anything but `Authorization: Bearer <PROMETHEUS_API_KEY>`, compared in constant time. It fails closed: no key, no answer |
 | First middleware | A refused call stops there: no session is created, no database or cache access is made |
-| Dedicated ingress (chart) | One exact path on a host of its own, where the callers are filtered by address |
+| Location of the backend proxy (chart, optional) | One exact path, published on purpose with `backendProxy.extraLocations`, where `allow` and `deny` filter the callers by address |
 | Labels | No path, user or document identifier leaves the application |
 
 The key is a long-lived shared secret, which is what a Prometheus scraper can
@@ -131,8 +131,8 @@ a container, empty the directory when the application is stopped.
 
 ## Several replicas behind one address
 
-A scrape that goes through a load balancer — the dedicated ingress in front of
-several backend pods — is answered by a different replica each time. The
+A scrape that goes through a load balancer — a location of the backend proxy in
+front of several backend pods — is answered by a different replica each time. The
 `hostname` label keeps the replicas apart: each has its own series, and its
 counters never go backwards. Each series is only sampled when its replica
 happens to answer, so with `N` replicas expect one sample every `N` scrapes on
@@ -238,30 +238,39 @@ of the community for the per-view detail of django-prometheus.
 
 ### A Prometheus outside of the cluster
 
-```yaml
-backend:
-  envVars:
-    DJANGO_ALLOWED_HOSTS: docs.example.com,metrics.docs.example.com
+Prefer the monitors whenever the Prometheus can reach the pods. The chart has
+no ingress of its own for the metrics. If the Prometheus is outside of the
+cluster, publish the metrics with a location of the backend proxy
+(`backendProxy`, see `documentation/s3.md` and `UPGRADE.md`):
 
-ingressMetrics:
+```yaml
+backendProxy:
   enabled: true
-  host: metrics.docs.example.com
-  annotations:
-    nginx.ingress.kubernetes.io/whitelist-source-range: "203.0.113.10/32"
+  extraLocations: |
+    location = /metrics {
+      # The address of the ingress controller, which forwards the address
+      # of the client in X-Forwarded-For
+      set_real_ip_from 10.0.0.0/8;
+      real_ip_header X-Forwarded-For;
+      allow 203.0.113.10;
+      deny all;
+      proxy_pass http://docs_backend;
+      proxy_set_header Host $host;
+      proxy_set_header Connection "";
+    }
+  ingress:
+    enabled: true
+    extraPaths:
+      - path: /metrics
+        pathType: Exact
 ```
 
-`ingressMetrics` routes the exact path `/metrics` of that host to the backend
-and nothing else. Its host has to be in `DJANGO_ALLOWED_HOSTS`. With
-`yhub.metrics.enabled`, the same ingress also publishes the server and the
-worker, each on an exact path of its own:
-
-| Path | Served by |
-|---|---|
-| `/metrics` | backend |
-| `/metrics/yhub` | yhub server (websockets, authorizations, backend calls) |
-| `/metrics/yhub-worker` | yhub worker (compactions), when `yhub.worker.enabled` |
-
-That is three scrape jobs on one host, differing by `metrics_path`. What is said
-above about [several replicas](#several-replicas-behind-one-address) applies to
-each of them: yhub labels its samples with `hostname` too. Prefer the monitors
-whenever the Prometheus can reach the pods.
+- `docs_backend` is the upstream of the backend in the configuration of the
+  proxy. For yhub, use `proxy_pass` with the yhub Service and
+  `yhub.metrics.port`, on the paths `yhub.metrics.path` and
+  `yhub.metrics.workerPath`.
+- The bearer token travels in a header: keep TLS on the Ingress, and allow
+  only the address of the Prometheus.
+- What is said above about
+  [several replicas](#several-replicas-behind-one-address) applies: each
+  scrape reads one replica.

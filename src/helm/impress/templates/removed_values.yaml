@@ -1,0 +1,7 @@
+{{- /*
+Values the chart no longer reads. Refused rather than ignored: a deployment
+that still sets one would lose what it gave without a warning.
+*/ -}}
+{{- if (.Values.ingressMetrics | default dict).enabled -}}
+{{- fail "ingressMetrics was removed: scrape the metrics with serviceMonitor or podMonitor, or publish them with backendProxy.extraLocations. See UPGRADE.md" -}}
+{{- end -}}
