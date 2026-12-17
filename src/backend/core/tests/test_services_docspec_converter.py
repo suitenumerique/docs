@@ -169,3 +169,16 @@ def test_docspec_convert_success(mock_post, settings):
         timeout=5,
         verify=False,
     )
+
+
+@patch("requests.post")
+def test_docspec_convert_odt_success(mock_post, settings):
+    """ODT is sent to DocSpec with its own content type."""
+    settings.DOCSPEC_API_URL = "http://docspec.test/convert"
+
+    mock_post.return_value = MagicMock(content=b"[]")
+
+    result = DocSpecConverter().convert(b"odt", mime_types.ODT, mime_types.BLOCKNOTE)
+
+    assert result == b"[]"
+    assert mock_post.call_args.kwargs["headers"]["Content-Type"] == mime_types.ODT

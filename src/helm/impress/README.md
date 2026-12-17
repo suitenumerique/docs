@@ -538,7 +538,7 @@ Allow: /
 | -------------------------------------------------- | --------------------------------------------------------------- | --------------------- |
 | `docSpec.enabled`                                  | Enable docSpec deployment                                       | `false`               |
 | `docSpec.image.repository`                         | Repository to use to pull docSpec container image               | `ghcr.io/docspec/api` |
-| `docSpec.image.tag`                                | docSpec container tag                                           | `1.21.4`              |
+| `docSpec.image.tag`                                | docSpec container tag                                           | `1.21.11`             |
 | `docSpec.image.pullPolicy`                         | docSpec container image pull policy                             | `IfNotPresent`        |
 | `docSpec.command`                                  | Override the docSpec container command                          | `[]`                  |
 | `docSpec.args`                                     | Override the docSpec container args                             | `[]`                  |

@@ -58,3 +58,5 @@ Once docspec is deployed, you have to enable its usage in Django by using these 
 CONVERSION_UPLOAD_ENABLED: True
 DOCSPEC_API_URL: http://impress-docs-docspec:4000/conversion
 ```
+
+To also import `.odt` files (requires DocSpec >= 2.0.0; 1.x answers 415), add `.odt` to `CONVERSION_FILE_EXTENSIONS_ALLOWED` (e.g. `.docx,.md,.odt`).
