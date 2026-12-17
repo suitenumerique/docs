@@ -6,6 +6,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) keep a user mention on one line and truncate names over 30
+  characters #3124
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
