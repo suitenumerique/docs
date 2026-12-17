@@ -72,6 +72,10 @@ and this project adheres to
 - 🌐(backend) translate the reasons a document move is refused #3144
 - 🐛(frontend) apply the move rules to the tree and show why a move fails #3144
 
+### Security
+
+- ⬆️(backend) upgrade joserfc, python and uv to fix security issues
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added
