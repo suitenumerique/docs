@@ -316,10 +316,13 @@ export const DocMoveModal = ({
                           doc={docSearch}
                           withTooltip={false}
                           breadcrumb={docSearch.parent?.title}
+                          // search results are sorted by their own date
+                          updatedAt={docSearch.updated_at}
                         />
                         <DocsGridItemDate
                           doc={docSearch}
                           isInTrashbin={false}
+                          updatedAt={docSearch.updated_at}
                         />
                       </Box>
                     );

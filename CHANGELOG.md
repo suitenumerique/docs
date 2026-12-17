@@ -44,7 +44,6 @@ and this project adheres to
 ### Fixed
 
 - 🐛(loadtest) add a selector to each metric of the load-test dashboards #3179
-- 🐛(backend) expose subtree_updated_at in the document lists #3187
 - 🐛(frontend) identify posthog users before reading feature flags
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads
@@ -72,6 +71,8 @@ and this project adheres to
 - 🐛(frontend) offer to share a doc only where the backend accepts it #3144
 - 🌐(backend) translate the reasons a document move is refused #3144
 - 🐛(frontend) apply the move rules to the tree and show why a move fails #3144
+- 🐛(backend) expose subtree_updated_at in the document lists #3187
+- 🐛(frontend) show in the docs list the date it is sorted by #3187
 
 ## [v6.1.1] - 2026-11-24
 
