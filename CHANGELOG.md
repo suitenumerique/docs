@@ -75,6 +75,7 @@ and this project adheres to
 ### Security
 
 - ⬆️(backend) upgrade joserfc, python and uv to fix security issues
+- ⬆️(mail) upgrade lodash and semver to fix security vulnerabilities
 
 ## [v6.1.1] - 2026-11-24
 
