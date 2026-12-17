@@ -75,6 +75,7 @@ and this project adheres to
 ### Security
 
 - ⬆️(backend) upgrade joserfc, python and uv to fix security issues
+- ⬆️(frontend) upgrade semver to fix a security vulnerability
 - ⬆️(mail) upgrade lodash and semver to fix security vulnerabilities
 - ⬆️(yhub) upgrade semver to fix a security vulnerability
 - ⬆️(loadtest) upgrade semver to fix a security vulnerability
