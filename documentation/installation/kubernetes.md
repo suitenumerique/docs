@@ -296,6 +296,7 @@ $ helm install impress impress/docs -f documentation/examples/helm/impress.value
 $ kubectl get po
 NAME                                          READY   STATUS    RESTARTS   AGE
 impress-docs-backend-8494fb797d-8k8wt         1/1     Running   0          6m45s
+impress-docs-backend-proxy-7d9c6b8f5d-x2vlq   1/1     Running   0          6m45s
 impress-docs-celery-worker-764b5dd98f-9qd6v   1/1     Running   0          6m45s
 impress-docs-frontend-5b69b65cc4-s8pps        1/1     Running   0          6m45s
 impress-docs-y-provider-5fc7ccd8cc-6ttrf      1/1     Running   0          6m45s
@@ -326,9 +327,8 @@ In order to test your deployment you have to log into your instance. If you excl
 $ kubectl get ingress
 NAME                              CLASS    HOSTS                                 ADDRESS     PORTS     AGE
 impress-docs                      <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
-impress-docs-admin                <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
+impress-docs-backend-proxy        <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
 impress-docs-collaboration-api    <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
-impress-docs-media                <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
 impress-docs-ws                   <none>   docs.127.0.0.1.nip.io                 localhost   80, 443   7m9s
 keycloak-dev-backend-keycloak     <none>   docs-keycloak.127.0.0.1.nip.io        localhost   80, 443   24m
 minio-dev-backend-minio-api       <none>   docs-minio.127.0.0.1.nip.io           localhost   80, 443   8m48s

@@ -31,6 +31,9 @@ helmfile -n impress -e dev apply   # or destroy, diff
   `valkey-docs` (backend cache, sessions, Celery) and `valkey-yhub`
 - The websocket ingress on `/collaboration/ws/` has no `upstream-hash-by`: any
   yhub replica serves any document
+- An nginx proxy (`backendProxy`) serves the backend paths (`/api`,
+  `/external_api`, `/admin`, `/static`, `/media`) behind an Ingress that needs
+  no controller annotation, except the body size of ingress-nginx
 - Optional: DocSpec (conversion), Posthog (analytics)
 - `dev` only (`monitoring: true` in the helmfile environment): a trimmed
   `kube-prometheus-stack` release (`env.d/dev/values.prometheus.yaml.gotmpl`:

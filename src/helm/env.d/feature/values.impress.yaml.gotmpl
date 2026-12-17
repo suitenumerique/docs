@@ -216,7 +216,6 @@ ingress:
   enabled: true
   host: {{ .Values.feature }}-docs.{{ .Values.domain }}
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 20m
     cert-manager.io/cluster-issuer: letsencrypt
 
 ingressCollaborationWS:
@@ -227,10 +226,6 @@ ingressCollaborationApi:
   enabled: true
   host: {{ .Values.feature }}-docs.{{ .Values.domain }}
 
-ingressAdmin:
-  enabled: true
-  host: {{ .Values.feature }}-docs.{{ .Values.domain }}
-
 posthog:
   ingress:
     enabled: false
@@ -238,16 +233,19 @@ posthog:
   ingressAssets:
     enabled: false
 
-ingressMedia:
-  enabled: true
-  host: {{ .Values.feature }}-docs.{{ .Values.domain }}
-
-  annotations:
-    nginx.ingress.kubernetes.io/auth-url: https://{{ .Values.feature }}-docs.{{ .Values.domain }}/api/v1.0/documents/media-auth/
-    nginx.ingress.kubernetes.io/auth-response-headers: "Authorization, X-Amz-Date, X-Amz-Content-SHA256"
-    nginx.ingress.kubernetes.io/upstream-vhost: dev-backend-minio.{{ .Namespace }}.svc.cluster.local:9000
-    nginx.ingress.kubernetes.io/rewrite-target: /docs-media-storage/$1
-
 serviceMedia:
   host: dev-backend-minio.{{ .Namespace }}.svc.cluster.local
   port: 9000
+
+backendProxy:
+  enabled: true
+  replicas: 1
+  locations:
+    media:
+      bucket: docs-media-storage
+  ingress:
+    enabled: true
+    host: {{ .Values.feature }}-docs.{{ .Values.domain }}
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 20m
+      cert-manager.io/cluster-issuer: letsencrypt
