@@ -403,6 +403,21 @@ backendProxy:
     readiness:
       path: /healthz
 
+  ## @param backendProxy.metrics.enabled Add an nginx-prometheus-exporter container that publishes the nginx status (connections, requests) as Prometheus metrics, scraped by serviceMonitor or podMonitor without a bearer token
+  ## @param backendProxy.metrics.image.repository Repository of the exporter image
+  ## @param backendProxy.metrics.image.tag Tag of the exporter image
+  ## @param backendProxy.metrics.image.pullPolicy Pull policy of the exporter image
+  ## @param backendProxy.metrics.port Port of the metrics of the exporter
+  ## @param backendProxy.metrics.resources Resource requirements of the exporter container
+  metrics:
+    enabled: false
+    image:
+      repository: nginx/nginx-prometheus-exporter
+      tag: "1.5.1"
+      pullPolicy: IfNotPresent
+    port: 9113
+    resources: {}
+
   ## @param backendProxy.workerProcesses Number of nginx worker processes, or auto for one per CPU of the node
   workerProcesses: 2
 

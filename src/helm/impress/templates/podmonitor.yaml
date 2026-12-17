@@ -1,6 +1,6 @@
 {{- /*
 One PodMonitor per component whose metrics are enabled — the backend, the yhub
-server, the yhub worker — for a Prometheus Operator inside the cluster. The
+server, the yhub worker, the backend proxy — for a Prometheus Operator inside the cluster. The
 same targets as the ServiceMonitors, found by the labels of the pods rather
 than through their Services. The job is named after the component.
 */ -}}

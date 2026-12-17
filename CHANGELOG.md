@@ -13,6 +13,7 @@ and this project adheres to
 - ✨(helm) add an opt-in cronjob purging the deleted documents #3153
 - ✨(helm) route the backend paths through an nginx proxy that works with any
   ingress controller
+- ✨(helm) export the nginx status of the backend proxy to Prometheus
 
 ### Changed
 

@@ -196,6 +196,7 @@ per component whose metrics are enabled:
 | `<release>-backend` | every backend web pod | `http` | `/metrics` | `backend` |
 | `<release>-yhub` | every yhub server pod | `metrics` | `yhub.metrics.path` | `yhub` |
 | `<release>-yhub-worker` | every yhub worker pod, when `yhub.worker.enabled` | `metrics` | `yhub.metrics.workerPath` | `yhub-worker` |
+| `<release>-backend-proxy` | every backend proxy pod, when `backendProxy.metrics.enabled` | `metrics` | `/metrics` | `backend-proxy` |
 
 Each pod is a target of its own, so every sample of every replica is taken at
 every interval, nothing goes through an ingress, and the `hostname` label is
@@ -206,6 +207,13 @@ and `yhub.metrics.apiKeySecret`, for a token given as `PROMETHEUS_API_KEY_FILE`)
 A token that is not in a Secret is refused at render time. That Secret has to
 live in the namespace of the monitors, and the service account of the operator
 be allowed to read it, as the kube-prometheus-stack one is.
+
+The backend proxy (`backendProxy`) is the exception: with
+`backendProxy.metrics.enabled`, an
+[nginx-prometheus-exporter](https://github.com/nginx/nginx-prometheus-exporter)
+container publishes the `stub_status` of nginx: `nginx_up`, the active
+connections and the request count. The exporter has no token, so its monitor
+sends none. These metrics contain no path, no user and no document.
 
 A `ServiceMonitor` finds the pods through their Services, a `PodMonitor` through
 their labels; they give the same targets. `interval`, `scrapeTimeout`,

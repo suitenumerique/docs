@@ -19,6 +19,12 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if $proxy.metrics.enabled }}
+    - port: {{ $proxy.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+    {{- end }}
   selector:
     {{- include "impress.common.selectorLabels" (list . $component) | nindent 4 }}
 {{- end }}

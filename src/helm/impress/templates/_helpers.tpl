@@ -469,7 +469,8 @@ key: {{ $ref.key | quote }}
 The components whose metrics are enabled, as the monitors see them: one entry
 per pod kind to scrape, with the labels selecting it (its Service and its pods
 carry the same ones), the name of the port — the same on the Service and on the
-container — and the path the process serves on.
+container — and the path the process serves on. The exporter of the backend
+proxy checks no token ("noAuth"): it publishes only the counters of nginx.
 
 Requires top level scope
 */}}
@@ -485,6 +486,9 @@ Requires top level scope
 {{- $envVars := merge (dict) ((.Values.yhub.worker | default dict).envVars | default dict) (.Values.yhub.envVars | default dict) -}}
 {{- $targets = append $targets (dict "name" (include "impress.yhub.worker.fullname" .) "component" "yhub-worker" "port" "metrics" "path" .Values.yhub.metrics.workerPath "metrics" .Values.yhub.metrics "envVars" $envVars) -}}
 {{- end -}}
+{{- end -}}
+{{- if and .Values.backendProxy.enabled .Values.backendProxy.metrics.enabled -}}
+{{- $targets = append $targets (dict "name" (include "impress.backendProxy.fullname" .) "component" "backend-proxy" "port" "metrics" "path" "/metrics" "noAuth" true) -}}
 {{- end -}}
 {{- toJson $targets -}}
 {{- end }}
@@ -507,10 +511,12 @@ Requires a dict with "target" (an entry of impress.metrics.targets) and
   scrapeTimeout: {{ . }}
   {{- end }}
   honorLabels: {{ .monitor.honorLabels }}
+  {{- if not .target.noAuth }}
   authorization:
     type: Bearer
     credentials:
       {{- include "impress.metrics.apiKeySecret" (dict "name" .target.name "metrics" .target.metrics "envVars" .target.envVars) | nindent 6 }}
+  {{- end }}
   {{- with .monitor.relabelings }}
   relabelings:
     {{- toYaml . | nindent 4 }}
