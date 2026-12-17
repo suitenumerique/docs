@@ -3,6 +3,15 @@ entries:
   docs:
   - apiVersion: v2
     appVersion: latest
+    created: "2026-12-17T06:54:02.746225391Z"
+    digest: ada6431dcf12a6ec34307c83ef9459825f5359aa9ec397f45ecba643be342d52
+    name: docs
+    type: application
+    urls:
+    - https://suitenumerique.github.io/docs/docs-6.2.0.tgz
+    version: 6.2.0
+  - apiVersion: v2
+    appVersion: latest
     created: "2026-11-24T13:46:18.882826944Z"
     digest: 5958375c2e90710f844a30835583f37b216efcf0f0b70a47bf0cf417720f9441
     name: docs
@@ -739,4 +748,4 @@ entries:
     urls:
     - https://suitenumerique.github.io/docs/docs-0.0.1.tgz
     version: 0.0.1
-generated: "2026-11-24T13:46:18.878725868Z"
+generated: "2026-12-17T06:54:02.743380946Z"
