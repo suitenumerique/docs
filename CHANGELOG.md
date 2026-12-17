@@ -74,6 +74,10 @@ and this project adheres to
 - 🐛(backend) expose subtree_updated_at in the document lists #3187
 - 🐛(frontend) show in the docs list the date it is sorted by #3187
 
+### Security
+
+- ⬆️(backend) upgrade joserfc, python and uv to fix security issues
+
 ## [v6.1.1] - 2026-11-24
 
 ### Added
