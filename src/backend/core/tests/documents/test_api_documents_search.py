@@ -132,6 +132,9 @@ def test_api_documents_search_fall_back_on_simple_search(
 
     assert response.status_code == 200
 
+    # creating a descendant raised the subtree date in database
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     # all `nb_access_*` should be in cache
     with django_assert_num_queries(6):
         response = client.get("/api/v1.0/documents/search/", data={"q": q})
@@ -163,6 +166,9 @@ def test_api_documents_search_fall_back_on_simple_search(
                 "nb_accesses_direct": child.nb_accesses_direct,
                 "path": child.path,
                 "title": child.title,
+                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": {
@@ -185,6 +191,9 @@ def test_api_documents_search_fall_back_on_simple_search(
                     "nb_accesses_direct": parent.nb_accesses_direct,
                     "path": parent.path,
                     "title": parent.title,
+                    "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
                     "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                     "user_role": "owner",
                 },
@@ -209,6 +218,9 @@ def test_api_documents_search_fall_back_on_simple_search(
                 "nb_accesses_direct": document.nb_accesses_direct,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": None,
@@ -251,6 +263,10 @@ def test_api_documents_search_simple_search_only_match_in_depth(settings):
     client.force_login(user)
 
     q = "alpha"
+    # creating a descendant raised the subtree date in database
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+    document.refresh_from_db(fields=["subtree_updated_at"])
+
     response = client.get("/api/v1.0/documents/search/", data={"q": q})
 
     assert response.status_code == 200
@@ -280,6 +296,9 @@ def test_api_documents_search_simple_search_only_match_in_depth(settings):
                 "nb_accesses_direct": child.nb_accesses_direct,
                 "path": child.path,
                 "title": child.title,
+                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": {
@@ -302,6 +321,9 @@ def test_api_documents_search_simple_search_only_match_in_depth(settings):
                     "nb_accesses_direct": parent.nb_accesses_direct,
                     "path": parent.path,
                     "title": parent.title,
+                    "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
                     "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                     "user_role": "owner",
                 },
@@ -326,6 +348,9 @@ def test_api_documents_search_simple_search_only_match_in_depth(settings):
                 "nb_accesses_direct": subdocument.nb_accesses_direct,
                 "path": subdocument.path,
                 "title": subdocument.title,
+                "subtree_updated_at": subdocument.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": subdocument.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": {
@@ -350,6 +375,9 @@ def test_api_documents_search_simple_search_only_match_in_depth(settings):
                     "nb_accesses_direct": document.nb_accesses_direct,
                     "path": document.path,
                     "title": document.title,
+                    "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
                     "updated_at": document.updated_at.isoformat().replace(
                         "+00:00", "Z"
                     ),
@@ -401,6 +429,9 @@ def test_api_documents_search_with_title_also_matching_link_traces(settings):
     client.force_login(user)
 
     q = "alpha"
+    # creating a descendant raised the subtree date in database
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     response = client.get("/api/v1.0/documents/search/", data={"q": q})
 
     assert response.status_code == 200
@@ -432,6 +463,9 @@ def test_api_documents_search_with_title_also_matching_link_traces(settings):
                 "nb_accesses_direct": document_link_trace.nb_accesses_direct,
                 "path": document_link_trace.path,
                 "title": document_link_trace.title,
+                "subtree_updated_at": document_link_trace.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document_link_trace.updated_at.isoformat().replace(
                     "+00:00", "Z"
                 ),
@@ -458,6 +492,9 @@ def test_api_documents_search_with_title_also_matching_link_traces(settings):
                 "nb_accesses_direct": child.nb_accesses_direct,
                 "path": child.path,
                 "title": child.title,
+                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": {
@@ -480,6 +517,9 @@ def test_api_documents_search_with_title_also_matching_link_traces(settings):
                     "nb_accesses_direct": parent.nb_accesses_direct,
                     "path": parent.path,
                     "title": parent.title,
+                    "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
                     "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                     "user_role": "owner",
                 },
@@ -504,6 +544,9 @@ def test_api_documents_search_with_title_also_matching_link_traces(settings):
                 "nb_accesses_direct": document.nb_accesses_direct,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
                 "parent": None,
