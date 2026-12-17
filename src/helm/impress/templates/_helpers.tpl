@@ -520,3 +520,67 @@ Requires a dict with "target" (an entry of impress.metrics.targets) and
     {{- toYaml . | nindent 4 }}
   {{- end }}
 {{- end }}
+
+{{/*
+Full name for the nginx proxy in front of the backend
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.fullname" -}}
+{{ include "impress.fullname" . }}-backend-proxy
+{{- end }}
+
+{{/*
+Full DNS name of a Service of the release. nginx resolves its upstreams at run
+time with its own resolver, which does not use the search domains of the pod.
+
+Requires a dict with "root" (top level scope) and "service" (its short name)
+*/}}
+{{- define "impress.backendProxy.serviceFqdn" -}}
+{{ .service }}.{{ .root.Release.Namespace }}.svc.{{ .root.Values.backendProxy.clusterDomain }}
+{{- end }}
+
+{{/*
+Headers of a location that proxies to the backend. Set in each location rather
+than once in the server block: nginx drops every inherited proxy_set_header
+from a location that sets one of its own, as a snippet can. The other request
+headers, X-Forwarded-For and X-Forwarded-Proto included, go to the backend as
+the ingress controller sent them.
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.backendHeaders" -}}
+proxy_set_header Host {{ .Values.backendProxy.hostHeader }};
+proxy_set_header Connection "";
+{{- end }}
+
+{{/*
+Host header sent to the media storage. The backend signs it (SigV4) with the
+host of its S3 endpoint, which has the port only when it is not the default one.
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.mediaHost" -}}
+{{- $media := .Values.backendProxy.locations.media -}}
+{{- if $media.host -}}
+{{ $media.host }}
+{{- else if has (int .Values.serviceMedia.port) (list 80 443) -}}
+{{ .Values.serviceMedia.host }}
+{{- else -}}
+{{ .Values.serviceMedia.host }}:{{ .Values.serviceMedia.port }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Path of the CA certificates the proxy checks the media storage with
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.caBundlePath" -}}
+{{- $ca := .Values.backendProxy.locations.media.caBundle -}}
+{{- if or $ca.configMapName $ca.secretName -}}
+/etc/nginx/docs-ca/{{ $ca.key }}
+{{- else -}}
+/etc/ssl/certs/ca-certificates.crt
+{{- end -}}
+{{- end }}

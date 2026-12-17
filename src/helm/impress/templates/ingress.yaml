@@ -60,6 +60,7 @@ spec:
               serviceName: {{ include "impress.frontend.fullname" . }}
               servicePort: {{ .Values.frontend.service.port }}
             {{- end }}
+          {{- if not $.Values.backendProxy.ingress.enabled }}
           - path: /api
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: Prefix
@@ -88,6 +89,7 @@ spec:
               serviceName: {{ include "impress.backend.fullname" $ }}
               servicePort: {{ $.Values.backend.service.port }}
             {{- end }}
+          {{- end }}
           {{- with .Values.ingress.customBackends }}
             {{- toYaml . | nindent 10 }}
           {{- end }}
@@ -110,6 +112,7 @@ spec:
               serviceName: {{ include "impress.frontend.fullname" $ }}
               servicePort: {{ $.Values.frontend.service.port }}
             {{- end }}
+          {{- if not $.Values.backendProxy.ingress.enabled }}
           - path: /api
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: Prefix
@@ -138,6 +141,7 @@ spec:
               serviceName: {{ include "impress.backend.fullname" $ }}
               servicePort: {{ $.Values.backend.service.port }}
             {{- end }}
+          {{- end }}
           {{- with $.Values.ingress.customBackends }}
             {{- toYaml . | nindent 10 }}
           {{- end }}

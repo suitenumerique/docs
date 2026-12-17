@@ -25,7 +25,7 @@ fullnameOverride: ""
 commonEnvVars: &commonEnvVars
   <<: []
 
-## @param ingress.enabled whether to enable the Ingress or not
+## @param ingress.enabled whether to enable the Ingress or not. It sends / to the frontend, and /api and /external_api to the backend unless backendProxy.ingress.enabled. The backend paths in this Ingress are deprecated
 ## @param ingress.className IngressClass to use for the Ingress
 ## @param ingress.host Host for the Ingress
 ## @param ingress.path Path to use for the Ingress
@@ -87,7 +87,7 @@ ingressCollaborationWS:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "86400"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "86400"
 
-## @param ingressRedirects.enabled whether to enable the Ingress Redirects or not
+## @param ingressRedirects.enabled whether to enable the Ingress Redirects or not. Deprecated: they need ingress-nginx. Use backendProxy.redirects
 ## @param ingressRedirects.className IngressClass to use for the Ingress Redirects
 ## @param ingressRedirects.host Host for the Ingress Redirects
 ingressRedirects:
@@ -164,7 +164,7 @@ ingressCollaborationApi:
   ## answers for any document.
   annotations: {}
 
-## @param ingressAdmin.enabled whether to enable the Ingress or not
+## @param ingressAdmin.enabled whether to enable the Ingress or not. Deprecated: use backendProxy.locations.admin
 ## @param ingressAdmin.className IngressClass to use for the Ingress
 ## @param ingressAdmin.host Host for the Ingress
 ## @param ingressAdmin.path Path to use for the Ingress
@@ -267,7 +267,7 @@ podMonitor:
   relabelings: []
   metricRelabelings: []
 
-## @param ingressMedia.enabled whether to enable the Ingress or not
+## @param ingressMedia.enabled whether to enable the Ingress or not. Deprecated: it needs ingress-nginx. Use backendProxy.locations.media
 ## @param ingressMedia.className IngressClass to use for the Ingress
 ## @param ingressMedia.host Host for the Ingress
 ## @param ingressMedia.path Path to use for the Ingress
@@ -300,13 +300,203 @@ ingressMedia:
     nginx.ingress.kubernetes.io/configuration-snippet: |
       add_header Content-Security-Policy "default-src 'none'" always;
 
-## @param serviceMedia.host Hostname of the media storage backend (S3/MinIO) used by the media ingress
+## @param serviceMedia.host Hostname of the media storage backend (S3/MinIO) used by the media ingress and by the backend proxy
 ## @param serviceMedia.port Port of the media storage backend
 ## @param serviceMedia.annotations Annotations to add to the media ExternalName Service
 serviceMedia:
   host: minio.impress.svc.cluster.local
   port: 9000
   annotations: {}
+
+## @section backendProxy
+##
+## An nginx Deployment in front of the backend. It routes the backend paths
+## (/api, /external_api, /admin, /static, /media and the redirects) with plain
+## nginx configuration, so that the Ingress in front of it needs no annotation
+## of a specific ingress controller. It replaces the backend paths of
+## `ingress`, and `ingressAdmin`, `ingressMedia` and `ingressRedirects`.
+##
+## The switch has two steps, so that the routes move only when the proxy is
+## ready: `backendProxy.enabled` deploys the proxy, then
+## `backendProxy.ingress.enabled` moves the routes to it. See UPGRADE.md.
+##
+## The proxy sends the request headers of the client to the backend as it gets
+## them, X-Forwarded-For and X-Forwarded-Proto included: it adds no proxy hop,
+## and NUM_PROXIES does not change.
+backendProxy:
+  ## @param backendProxy.enabled Deploy the nginx proxy in front of the backend
+  enabled: false
+
+  ## @param backendProxy.image.repository Repository of the nginx image
+  ## @param backendProxy.image.tag Tag of the nginx image
+  ## @param backendProxy.image.pullPolicy Pull policy of the nginx image
+  image:
+    repository: nginx/nginx-unprivileged
+    tag: "1.31.11-alpine3.24"
+    pullPolicy: IfNotPresent
+
+  ## @param backendProxy.replicas Number of replicas of the proxy
+  replicas: 2
+
+  ## @param backendProxy.resources Resource requirements of the proxy container
+  resources: {}
+
+  ## @param backendProxy.pdb.enabled Create a PodDisruptionBudget for the proxy
+  ## @param backendProxy.pdb.maxUnavailable Maximum number of proxy pods that a voluntary disruption can stop at the same time
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+
+  ## @param backendProxy.securityContext.allowPrivilegeEscalation Allow privilege escalation in the proxy container
+  ## @param backendProxy.securityContext.capabilities.drop Capabilities to drop in the proxy container
+  ## @param backendProxy.securityContext.runAsNonRoot Run the proxy container as a non-root user
+  ## @param backendProxy.securityContext.readOnlyRootFilesystem Mount the root file system of the proxy container read-only. nginx and the entrypoint of the image write only to /tmp and /etc/nginx/conf.d, which are emptyDirs
+  ## @param backendProxy.securityContext.seccompProfile.type Seccomp profile type of the proxy container
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - "ALL"
+    runAsNonRoot: true
+    readOnlyRootFilesystem: true
+    seccompProfile:
+      type: RuntimeDefault
+
+  ## @param backendProxy.podAnnotations Annotations to add to the proxy Pod
+  podAnnotations: {}
+
+  ## @param backendProxy.dpAnnotations Annotations to add to the proxy Deployment
+  dpAnnotations: {}
+
+  ## @param backendProxy.nodeSelector Node selector of the proxy Pod
+  nodeSelector: {}
+
+  ## @param backendProxy.tolerations Tolerations of the proxy Pod
+  tolerations: []
+
+  ## @param backendProxy.affinity Affinity of the proxy Pod
+  affinity: {}
+
+  ## @param backendProxy.serviceAccountName Service account of the proxy pods, the default one of the namespace when null
+  serviceAccountName: null
+
+  ## @param backendProxy.service.type Type of the proxy Service
+  ## @param backendProxy.service.port Port of the proxy Service
+  ## @param backendProxy.service.targetPort Port nginx listens on for the routed requests
+  ## @param backendProxy.service.annotations Annotations to add to the proxy Service
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8080
+    annotations: {}
+
+  ## @param backendProxy.statusPort Port of /healthz and of the nginx status. No Service and no Ingress publish it
+  statusPort: 8081
+
+  ## @param backendProxy.probes.liveness.path Path of the liveness probe, on statusPort
+  ## @param backendProxy.probes.readiness.path Path of the readiness probe, on statusPort
+  ## /healthz answers without calling the backend or the storage: a slow
+  ## backend does not stop the proxy pods.
+  probes:
+    liveness:
+      path: /healthz
+    readiness:
+      path: /healthz
+
+  ## @param backendProxy.workerProcesses Number of nginx worker processes, or auto for one per CPU of the node
+  workerProcesses: 2
+
+  ## @param backendProxy.workerConnections Maximum number of connections of each nginx worker, client and upstream connections together
+  workerConnections: 4096
+
+  ## @param backendProxy.clientMaxBodySize Maximum size of a request body. Keep it above the largest upload the backend accepts (DOCUMENT_IMAGE_MAX_SIZE, CONVERSION_FILE_MAX_SIZE), plus the multipart overhead. The controller in front can have a limit of its own: set it with the annotations of backendProxy.ingress
+  clientMaxBodySize: 20m
+
+  ## @param backendProxy.hostHeader Host header sent to the backend. Use an nginx variable or a host name. The default keeps the port, as ingress-nginx does
+  hostHeader: $http_host
+
+  ## @param backendProxy.resolver DNS servers nginx resolves the backend and the media storage with, at run time. Empty to use the servers of the pod (/etc/resolv.conf)
+  resolver: ""
+
+  ## @param backendProxy.clusterDomain DNS domain of the cluster, to make the full name of the Services the proxy calls
+  clusterDomain: cluster.local
+
+  ## @param backendProxy.serverSnippet nginx directives added to the server block, before the locations
+  serverSnippet: ""
+
+  ## Each location can be disabled, which also removes its path from
+  ## backendProxy.ingress. Each snippet is added at the end of its location
+  ## block.
+  ## @param backendProxy.locations.api.enabled Route /api to the backend
+  ## @param backendProxy.locations.api.snippet nginx directives added to the /api location
+  ## @param backendProxy.locations.externalApi.enabled Route /external_api to the backend
+  ## @param backendProxy.locations.externalApi.snippet nginx directives added to the /external_api location
+  ## @param backendProxy.locations.admin.enabled Route /admin and /static (the files of the admin) to the backend
+  ## @param backendProxy.locations.admin.snippet nginx directives added to the location of /admin and /static
+  ## @param backendProxy.locations.media.enabled Serve /media from the media storage, after the backend authorized the request (media-auth)
+  ## @param backendProxy.locations.media.bucket Bucket of the media storage (AWS_STORAGE_BUCKET_NAME of the backend)
+  ## @param backendProxy.locations.media.scheme Scheme of the media storage, http or https. With https, nginx checks the certificate of the storage
+  ## @param backendProxy.locations.media.host Host header sent to the media storage, which the backend signs. Empty for serviceMedia.host, followed by serviceMedia.port when the port is not 80 or 443
+  ## @param backendProxy.locations.media.caBundle.configMapName ConfigMap holding the CA certificates that sign the certificate of the media storage. Empty for the CA certificates of the image
+  ## @param backendProxy.locations.media.caBundle.secretName Secret holding the CA certificates that sign the certificate of the media storage, in place of a ConfigMap
+  ## @param backendProxy.locations.media.caBundle.key Key of the CA certificates in the ConfigMap or the Secret
+  ## @param backendProxy.locations.media.snippet nginx directives added to the /media location. The location always sends Content-Security-Policy "default-src 'none'"
+  locations:
+    api:
+      enabled: true
+      snippet: ""
+    externalApi:
+      enabled: true
+      snippet: ""
+    admin:
+      enabled: true
+      snippet: ""
+    media:
+      enabled: true
+      bucket: impress-media-storage
+      scheme: http
+      host: ""
+      caBundle:
+        configMapName: ""
+        secretName: ""
+        key: ca.crt
+      snippet: ""
+
+  ## @param backendProxy.redirects Redirects answered by the proxy on every host of backendProxy.ingress: a list of `from` (exact path that starts with a slash and is not /, also matched with a final slash), `to` (URL) and an optional `code` (301 when empty)
+  ## e.g.
+  ##   - from: /home
+  ##     to: https://example.com/docs
+  redirects: []
+
+  ## @param backendProxy.extraLocations nginx location blocks added to the server block. Add their paths to backendProxy.ingress.extraPaths
+  ## e.g.
+  ##   location = /robots-backend.txt {
+  ##     return 200 "User-agent: *\nDisallow: /\n";
+  ##   }
+  extraLocations: ""
+
+  ## @param backendProxy.ingress.enabled Create the Ingress sending the backend paths to the proxy, in place of the backend paths of `ingress`. `ingressAdmin`, `ingressMedia` and `ingressRedirects` must be disabled
+  ## @param backendProxy.ingress.className IngressClass of the Ingress
+  ## @param backendProxy.ingress.host Host of the Ingress, usually the host of `ingress`
+  ## @param backendProxy.ingress.hosts Additional hosts of the Ingress
+  ## @param backendProxy.ingress.annotations Annotations of the Ingress, for the settings of your ingress controller (body size, source addresses, certificates)
+  ## @param backendProxy.ingress.extraPaths Additional paths sent to the proxy, for backendProxy.extraLocations: a list of `path` and `pathType` (Prefix when empty)
+  ## @param backendProxy.ingress.tls.enabled Enable TLS on the Ingress
+  ## @param backendProxy.ingress.tls.secretName Secret of the TLS certificate, `<fullname>-tls` when null (the one of `ingress`)
+  ## @skip backendProxy.ingress.tls.additional
+  ## @extra backendProxy.ingress.tls.additional[].secretName Secret name for additional TLS config
+  ## @extra backendProxy.ingress.tls.additional[].hosts[] Hosts for additional TLS config
+  ingress:
+    enabled: false
+    className: null
+    host: impress.example.com
+    hosts: []
+    annotations: {}
+    extraPaths: []
+    tls:
+      enabled: true
+      secretName: null
+      additional: []
 
 ## @section backend
 

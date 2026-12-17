@@ -1,0 +1,24 @@
+{{- if .Values.backendProxy.enabled -}}
+{{- $proxy := .Values.backendProxy -}}
+{{- $component := "backend-proxy" -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "impress.backendProxy.fullname" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "impress.common.labels" (list . $component) | nindent 4 }}
+  {{- with $proxy.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $proxy.service.type }}
+  ports:
+    - port: {{ $proxy.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "impress.common.selectorLabels" (list . $component) | nindent 4 }}
+{{- end }}

@@ -1,0 +1,144 @@
+{{- if .Values.backendProxy.enabled -}}
+{{- $proxy := .Values.backendProxy -}}
+{{- $fullName := include "impress.backendProxy.fullname" . -}}
+{{- $component := "backend-proxy" -}}
+{{- $ca := $proxy.locations.media.caBundle -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace | quote }}
+  {{- with $proxy.dpAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- include "impress.common.labels" (list . $component) | nindent 4 }}
+spec:
+  replicas: {{ $proxy.replicas }}
+  selector:
+    matchLabels:
+      {{- include "impress.common.selectorLabels" (list . $component) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # nginx reads its configuration at start only
+        checksum/config: {{ include (print $.Template.BasePath "/backend_proxy_configmap.yaml") . | sha256sum }}
+        {{- with $proxy.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "impress.common.selectorLabels" (list . $component) | nindent 8 }}
+    spec:
+      {{- if $proxy.serviceAccountName }}
+      serviceAccountName: {{ $proxy.serviceAccountName }}
+      {{- end }}
+      containers:
+        - name: nginx
+          image: "{{ $proxy.image.repository }}:{{ $proxy.image.tag }}"
+          imagePullPolicy: {{ $proxy.image.pullPolicy }}
+          args: ["nginx", "-c", "/etc/nginx/docs/nginx.conf", "-g", "daemon off;"]
+          env:
+            # The entrypoint of the image writes the DNS servers of the pod in
+            # NGINX_LOCAL_RESOLVERS, then renders the template with it only.
+            - name: NGINX_ENTRYPOINT_LOCAL_RESOLVERS
+              value: "1"
+            - name: NGINX_ENVSUBST_TEMPLATE_DIR
+              value: /etc/nginx/docs/templates
+            - name: NGINX_ENVSUBST_OUTPUT_DIR
+              value: /etc/nginx/conf.d
+            - name: NGINX_ENVSUBST_FILTER
+              value: "^NGINX_LOCAL_RESOLVERS$"
+          {{- with $proxy.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $proxy.service.targetPort }}
+              protocol: TCP
+            - name: status
+              containerPort: {{ $proxy.statusPort }}
+              protocol: TCP
+          {{- if $proxy.probes.liveness }}
+          livenessProbe:
+            {{- include "impress.probes.abstract" (merge (deepCopy $proxy.probes.liveness) (dict "targetPort" "status")) | nindent 12 }}
+          {{- end }}
+          {{- if $proxy.probes.readiness }}
+          readinessProbe:
+            {{- include "impress.probes.abstract" (merge (deepCopy $proxy.probes.readiness) (dict "targetPort" "status")) | nindent 12 }}
+          {{- end }}
+          {{- with $proxy.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/docs
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            # Written by the entrypoint, in place of the files of the image
+            - name: conf-d
+              mountPath: /etc/nginx/conf.d
+            {{- if or $ca.configMapName $ca.secretName }}
+            - name: ca-bundle
+              mountPath: /etc/nginx/docs-ca
+              readOnly: true
+            {{- end }}
+      {{- with $proxy.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $proxy.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $proxy.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullName }}
+            items:
+              - key: nginx.conf
+                path: nginx.conf
+              - key: docs.conf.template
+                path: templates/docs.conf.template
+        - name: tmp
+          emptyDir: {}
+        - name: conf-d
+          emptyDir: {}
+        {{- if $ca.configMapName }}
+        - name: ca-bundle
+          configMap:
+            name: {{ $ca.configMapName }}
+            items:
+              - key: {{ $ca.key }}
+                path: {{ $ca.key }}
+        {{- else if $ca.secretName }}
+        - name: ca-bundle
+          secret:
+            secretName: {{ $ca.secretName }}
+            items:
+              - key: {{ $ca.key }}
+                path: {{ $ca.key }}
+        {{- end }}
+{{- if $proxy.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "impress.common.labels" (list . $component) | nindent 4 }}
+spec:
+  maxUnavailable: {{ $proxy.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "impress.common.selectorLabels" (list . $component) | nindent 6 }}
+{{- end }}
+{{- end }}

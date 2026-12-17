@@ -1,0 +1,87 @@
+{{- /*
+The Ingress of the backend paths, all sent to the nginx proxy, which does the
+routing. It uses no annotation of a specific ingress controller. The paths
+follow the locations of the proxy that are enabled.
+*/ -}}
+{{- if .Values.backendProxy.ingress.enabled -}}
+{{- $proxy := .Values.backendProxy -}}
+{{- $ingress := $proxy.ingress -}}
+{{- if not $proxy.enabled -}}
+{{- fail "backendProxy.ingress.enabled needs backendProxy.enabled: the Ingress sends the backend paths to the proxy" -}}
+{{- end -}}
+{{- range $old := list "ingressAdmin" "ingressMedia" "ingressRedirects" -}}
+{{- if (index $.Values $old).enabled -}}
+{{- fail (printf "%s.enabled must be false with backendProxy.ingress.enabled: the backend proxy serves its paths. See UPGRADE.md" $old) -}}
+{{- end -}}
+{{- end -}}
+{{- $fullName := include "impress.fullname" . -}}
+{{- $locations := $proxy.locations -}}
+{{- $paths := list -}}
+{{- if $locations.api.enabled -}}
+{{- $paths = append $paths (dict "path" "/api" "pathType" "Prefix") -}}
+{{- end -}}
+{{- if $locations.externalApi.enabled -}}
+{{- $paths = append $paths (dict "path" "/external_api" "pathType" "Prefix") -}}
+{{- end -}}
+{{- if $locations.admin.enabled -}}
+{{- $paths = concat $paths (list (dict "path" "/admin" "pathType" "Prefix") (dict "path" "/static" "pathType" "Prefix")) -}}
+{{- end -}}
+{{- if $locations.media.enabled -}}
+{{- $paths = append $paths (dict "path" "/media" "pathType" "Prefix") -}}
+{{- end -}}
+{{- range $proxy.redirects -}}
+{{- $from := trimSuffix "/" .from -}}
+{{- $paths = concat $paths (list (dict "path" $from "pathType" "Exact") (dict "path" (printf "%s/" $from) "pathType" "Exact")) -}}
+{{- end -}}
+{{- range $ingress.extraPaths -}}
+{{- $paths = append $paths (dict "path" (required "backendProxy.ingress.extraPaths[].path is required" .path) "pathType" (.pathType | default "Prefix")) -}}
+{{- end -}}
+{{- if not $paths -}}
+{{- fail "backendProxy.ingress has no path: enable a location of backendProxy.locations, or add a redirect or an extra path" -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "impress.backendProxy.fullname" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "impress.common.labels" (list . "backend-proxy") | nindent 4 }}
+  {{- with $ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if $ingress.tls.enabled }}
+  tls:
+    {{- if $ingress.host }}
+    - secretName: {{ $ingress.tls.secretName | default (printf "%s-tls" $fullName) | quote }}
+      hosts:
+        - {{ $ingress.host | quote }}
+    {{- end }}
+    {{- range $ingress.tls.additional }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range $host := compact (prepend $ingress.hosts $ingress.host) }}
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- range $paths }}
+          - path: {{ .path | quote }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "impress.backendProxy.fullname" $ }}
+                port:
+                  name: http
+          {{- end }}
+    {{- end }}
+{{- end }}
