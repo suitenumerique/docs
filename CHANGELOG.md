@@ -73,6 +73,7 @@ and this project adheres to
 - 🐛(frontend) apply the move rules to the tree and show why a move fails #3144
 - 🐛(backend) expose subtree_updated_at in the document lists #3187
 - 🐛(frontend) show in the docs list the date it is sorted by #3187
+- 📝(documentation) document the API throttle rate env vars #2864
 
 ## [v6.1.1] - 2026-11-24
 
