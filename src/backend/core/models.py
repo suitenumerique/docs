@@ -7,8 +7,9 @@ Declare and configure the models for the impress core application
 import operator
 import string
 import uuid
+from collections import Counter
 from datetime import timedelta
-from functools import partial, reduce
+from functools import reduce
 from logging import getLogger
 
 from django.conf import settings
@@ -22,7 +23,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
-from django.db.models.functions import Left, Length, Now
+from django.db.models.functions import Greatest, Left, Length, Now
 from django.dispatch import Signal
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -52,6 +53,10 @@ logger = getLogger(__name__)
 # methods of DocumentAccess: core.signals refreshes what they keep up to date.
 document_accesses_bulk_changed = Signal()
 
+# Sent with the ids and keys `delete_subtrees` returns: core.signals erases their
+# content and objects once committed.
+documents_deleted_for_good = Signal()
+
 
 # ASCII only: PostgreSQL's UPPER() and Python's str.lower() also fold some
 # non-ASCII letters into ASCII ones (ı to I, ſ to S), merging distinct addresses.
@@ -80,6 +85,27 @@ def get_trashbin_cutoff():
         datetime: The cutoff datetime for soft-deleted items.
     """
     return timezone.now() - timedelta(days=settings.TRASHBIN_CUTOFF_DAYS)
+
+
+def get_purge_cutoff():
+    """
+    Return the datetime before which a soft-deleted document can be purged for good.
+
+    The grace period (PURGE_GRACE_DAYS) starts when the document leaves the trashbin:
+    hidden to everyone by then, it is still there for a recovery by hand.
+    """
+    return get_trashbin_cutoff() - timedelta(days=settings.PURGE_GRACE_DAYS)
+
+
+def blocks_purge():
+    """
+    Match the documents not past the purge cutoff: live, or with time left in
+    the trashbin or the grace period. One in the subtree of a document refuses
+    its purge.
+    """
+    return models.Q(ancestors_deleted_at__isnull=True) | models.Q(
+        ancestors_deleted_at__gte=get_purge_cutoff()
+    )
 
 
 class DuplicateEmailError(Exception):
@@ -269,6 +295,7 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         """Completely delete a user and its relations."""
         with transaction.atomic():
             self._delete_user_shared_documents_accesses()
+            self._delete_user_sub_documents_owner_accesses()
             self._delete_documents_single_owner()
             self._clear_user_created_documents()
 
@@ -296,42 +323,74 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
             self.id,
         )
 
+    def _delete_user_sub_documents_owner_accesses(self):
+        """
+        Delete the owner accesses of the user on the sub-documents that an owner,
+        user or team, owns through an ancestor: they stay in that tree.
+
+        An ancestor that the user owns alone goes with its subtree all the same.
+        Only versions before the rule giving accesses on roots only, an invitation
+        sent then, a transfer in the admin or a move inside a tree leave such an
+        access.
+        """
+        accesses = list(
+            DocumentAccess.objects.filter(
+                user=self, role=RoleChoices.OWNER, document__depth__gt=1
+            ).values_list("id", "document__path")
+        )
+        if not accesses:
+            return
+
+        steplen = Document.steplen
+        ancestors = {
+            access_id: [path[:pos] for pos in range(steplen, len(path), steplen)]
+            for access_id, path in accesses
+        }
+        owned_ancestors = set(
+            DocumentAccess.objects.filter(
+                role=RoleChoices.OWNER,
+                document__path__in={
+                    path for paths in ancestors.values() for path in paths
+                },
+            ).values_list("document__path", flat=True)
+        )
+        # one by one: `DocumentAccess.delete` clears the counts of the documents
+        # that stay
+        for access in DocumentAccess.objects.filter(
+            pk__in=[
+                access_id
+                for access_id, paths in ancestors.items()
+                if owned_ancestors.intersection(paths)
+            ]
+        ).select_related("document"):
+            access.delete()
+
+        logger.info(
+            "user_delete: owner accesses for user %s on sub-documents owned through "
+            "an ancestor have been deleted",
+            self.id,
+        )
+
     def _delete_documents_single_owner(self):
         """
-        Delete the documents where the user is the single owner.
-
-        Deleted for good, so the collaboration server, which holds their
-        content and serves them to whoever is editing them, is told by id
-        once the deletion is committed.
+        Delete for good the documents where the user is the single owner,
+        whoever their descendants are shared with: their rows now, their
+        content on the collaboration server and their objects once the
+        deletion is committed.
         """
-        from core.tasks.documents import (  # noqa: PLC0415 # pylint: disable=import-outside-toplevel
-            delete_service_documents,
-        )
-
-        documents = Document.objects.filter(
+        document_ids, keys = Document.objects.filter(
             accesses__user=self, accesses__role=RoleChoices.OWNER
-        )
-        # the descendants go with their ancestor, whoever they are shared with
-        paths = list(documents.values_list("path", flat=True))
-        document_ids = []
-        if paths:
-            subtrees = reduce(
-                operator.or_, (models.Q(path__startswith=path) for path in paths)
-            )
-            document_ids = [
-                str(document_id)
-                for document_id in Document.objects.filter(subtrees).values_list(
-                    "id", flat=True
-                )
-            ]
-        documents.delete()
+        ).delete_subtrees()
         logger.info(
             "user_delete: documents where the user %s is the sole owner deleted",
             self.id,
         )
 
         if document_ids:
-            transaction.on_commit(partial(delete_service_documents.delay, document_ids))
+            # core.signals queues `erase_documents`: a direct import is cyclic
+            documents_deleted_for_good.send(
+                sender=Document, document_ids=document_ids, keys=keys
+            )
 
     def _clear_user_created_documents(self):
         """Set creator to Null for documents where the user is the creator."""
@@ -1074,6 +1133,95 @@ class DocumentQuerySet(MP_NodeQuerySet):
 
         return self.annotate(user_has_link_trace=models.Value(False))
 
+    def iter_purge_roots(self):
+        """
+        Yield each document past the purge cutoff, the top of each subtree only
+        as purging a document takes its subtree, with the ids of the documents
+        of its subtree that refuse its purge (`blocks_purge`), as an
+        `(id, blocker_ids)` pair.
+
+        Only the document deleted carries `deleted_at`, its descendants carry the
+        deletion in `ancestors_deleted_at`. A descendant deleted on its own before
+        its ancestor keeps its own, older, `deleted_at`: it is skipped when that
+        ancestor is past the cutoff too, unless the purge of that ancestor is
+        refused, as its own may not be. Ordered by path, a subtree is contiguous,
+        so comparing with the last root accepted is enough.
+        """
+        root_path = None
+        for document_id, path in (
+            self.filter(deleted_at__lt=get_purge_cutoff())
+            .order_by("path")
+            .values_list("id", "path")
+            .iterator()
+        ):
+            if root_path is not None and path.startswith(root_path):
+                continue
+            blocker_ids = list(
+                self.model.objects.filter(blocks_purge(), path__startswith=path)
+                .order_by("path")
+                .values_list("id", flat=True)
+            )
+            if not blocker_ids:
+                root_path = path
+            yield document_id, blocker_ids
+
+    def delete_subtrees(self):
+        """
+        Delete the rows of these documents and of their whole subtree, whatever
+        their deletion state. Run it in a transaction.
+
+        Return the ids of the documents deleted, and the keys that their
+        attachments list out of their own prefixes: nothing lists these keys
+        once the rows are gone. `erase_contents` takes both, to erase the
+        content and the objects of the documents.
+        """
+        # locked, so that a move does not give their paths to other documents
+        paths = list(
+            self.select_for_update(of=("self",))
+            .order_by("path")
+            .values_list("path", flat=True)
+        )
+        if not paths:
+            return [], []
+
+        rows = (
+            self.model.objects.filter(
+                reduce(
+                    operator.or_, (models.Q(path__startswith=path) for path in paths)
+                )
+            )
+            .select_for_update()
+            .order_by("path")
+            .values_list("id", "path", "deleted_at", "attachments")
+        )
+        document_ids, keys, root_path = [], set(), None
+        removed_children = Counter()
+        for row_id, path, deleted_at, attachments in rows:
+            document_ids.append(row_id)
+            keys.update(attachments or [])
+            # ordered by path, a subtree is contiguous
+            if root_path is not None and path.startswith(root_path):
+                continue
+            root_path = path
+            # `numchild` counts the children not deleted on their own
+            if deleted_at is None and len(path) > self.model.steplen:
+                removed_children[path[: -self.model.steplen]] += 1
+
+        for parent_path, count in removed_children.items():
+            # floored as treebeard does, a stale count failing no deletion
+            self.model.objects.filter(path=parent_path).update(
+                numchild=Greatest(models.F("numchild") - count, 0)
+            )
+        # Django's own delete, as treebeard's lowers the `numchild` of the parent
+        # of a document deleted on its own a second time
+        models.QuerySet.delete(self.model.objects.filter(pk__in=document_ids))
+
+        document_ids = [str(document_id) for document_id in document_ids]
+        erased = set(document_ids)
+        return document_ids, sorted(
+            key for key in keys if key.split("/", 1)[0] not in erased
+        )
+
 
 class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
     """
@@ -1086,7 +1234,7 @@ class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
         return self._queryset_class(self.model).order_by("path")
 
 
-# pylint: disable=too-many-public-methods
+# pylint: disable=too-many-public-methods,too-many-instance-attributes
 class Document(MP_Node, BaseModel):
     """Pad document, the content of which lives in the collaboration server."""
 
@@ -1189,6 +1337,22 @@ class Document(MP_Node, BaseModel):
         """
         return not self.has_deleted_children and self.numchild == 0
 
+    def forget_purged_children(self):
+        """
+        Treat as a leaf a document whose children are all gone, while its
+        counts say otherwise: treebeard trusts them to place a new child, and
+        the purge deletes deleted children without touching their parent's
+        `has_deleted_children`, maybe after this document was read.
+        """
+        if not self.is_leaf() and not self.get_children().exists():
+            self.numchild = 0
+            self.has_deleted_children = False
+
+    def add_child(self, **kwargs):
+        """Add a child, placed from the children left (`forget_purged_children`)."""
+        self.forget_purged_children()
+        return super().add_child(**kwargs)
+
     @property
     def key_base(self):
         """Key base of the location where the document is stored in object storage."""
@@ -1226,7 +1390,13 @@ class Document(MP_Node, BaseModel):
         ]
 
     def move(self, target, pos=None):
-        """Move the document, and report its subtree date to its new ancestors."""
+        """
+        Move the document, placed from the children left
+        (`forget_purged_children`), and report its subtree date to its new
+        ancestors.
+        """
+        if pos in ("first-child", "last-child", "sorted-child"):
+            target.forget_purged_children()
         super().move(target, pos=pos)
 
         # treebeard moves the rows in SQL: the instance still holds its old path
@@ -1727,7 +1897,7 @@ class Document(MP_Node, BaseModel):
 
         if self.deleted_at < get_trashbin_cutoff():
             raise RuntimeError(
-                "This document was permanently deleted and cannot be restored."
+                "This document has left the trashbin and cannot be restored."
             )
 
         # save the current deleted_at value to exclude it from the descendants update

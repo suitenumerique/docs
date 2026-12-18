@@ -470,6 +470,14 @@ backend:
   ## @param backend.cronjobs Cronjob name, schedule, command
   cronjobs: []
 
+  ## @param backend.purgeDeletedDocuments.enabled Schedule the purge for good of the documents deleted more than TRASHBIN_CUTOFF_DAYS + PURGE_GRACE_DAYS ago, their content and unused attachments included (irreversible, read UPGRADE.md first)
+  ## @param backend.purgeDeletedDocuments.schedule Cron schedule of the purge, in the time zone of the kube-controller-manager, usually UTC
+  ## @param backend.purgeDeletedDocuments.limit Documents queued for purge per run at most, 0 for no limit (a run queues one Celery task per document)
+  purgeDeletedDocuments:
+    enabled: false
+    schedule: "17 3 * * *"
+    limit: 1000
+
   ## @param backend.probes.liveness.path [nullable] Configure path for backend HTTP liveness probe
   ## @param backend.probes.liveness.targetPort [nullable] Configure port for backend HTTP liveness probe
   ## @param backend.probes.liveness.initialDelaySeconds [nullable] Configure initial delay for backend liveness probe

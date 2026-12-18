@@ -6,6 +6,16 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
+- ✨(helm) add an opt-in cronjob purging the deleted documents #3153
+
+### Fixed
+
+- 🐛(backend) erase the documents of a deleted user for good #3153
+- 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added

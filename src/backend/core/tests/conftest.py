@@ -84,12 +84,10 @@ def capture_service_resets_fixture(
     return _capture_service_resets
 
 
-@pytest.fixture(autouse=True, name="mock_delete_service_documents")
-def mock_delete_service_documents_fixture():
-    """Take the deletions of documents queued for the collaboration server, as above."""
-    with mock.patch(
-        "core.tasks.documents.delete_service_documents.delay"
-    ) as mock_delay:
+@pytest.fixture(autouse=True, name="mock_erase_documents")
+def mock_erase_documents_fixture():
+    """Take the erasures of deleted documents queued on commit, as above."""
+    with mock.patch("core.tasks.purge.erase_documents.delay") as mock_delay:
         yield mock_delay
 
 
@@ -117,6 +115,13 @@ def yhub_content_fixture():
         YHubService, "get_ydoc", return_value=factories.YDOC_HELLO_WORLD_UPDATE
     ) as mock_get_ydoc:
         yield mock_get_ydoc
+
+
+@pytest.fixture(name="purge_cutoffs")
+def purge_cutoffs_fixture(settings):
+    """Pin the trashbin and purge grace periods so that the tests read in days."""
+    settings.TRASHBIN_CUTOFF_DAYS = 30
+    settings.PURGE_GRACE_DAYS = 7
 
 
 @pytest.fixture(name="indexer_settings")

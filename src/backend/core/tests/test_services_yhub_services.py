@@ -9,6 +9,7 @@ from django.contrib.auth.models import AnonymousUser
 import jwt
 import pytest
 import requests
+import responses
 
 from core import models
 from core.factories import UserFactory
@@ -296,6 +297,23 @@ def test_reset_ydoc(mock_request):
     )
     # who erased the content, for the record yhub keeps of the deletion it does
     assert kwargs["headers"]["X-User-Id"] == str(user.pk)
+
+
+YDOC_URL = f"http://yhub:3002/collaboration/ydoc/v1/docs/{DOCUMENT.id!s}"
+
+
+def test_erase_ydoc():
+    """Should ask yhub for a hard deletion of the document, final for its room."""
+    with responses.RequestsMock() as yhub:
+        yhub.delete(
+            YDOC_URL,
+            match=[responses.matchers.query_param_matcher({"hard": "true"})],
+            json={"deletedAt": 1796803920040, "hard": True, "by": "system"},
+        )
+
+        YHubService().erase_ydoc(DOCUMENT.id)
+
+        assert len(yhub.calls) == 1
 
 
 @patch("requests.request")

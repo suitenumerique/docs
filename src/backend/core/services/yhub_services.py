@@ -307,8 +307,7 @@ class YHubService:
         disconnected, and the collaboration server answers 404 for it from then
         on. The deletion is a soft one, its content is left untouched and
         `restore_ydoc` brings the document back whole. Erasing the content for
-        good is a separate, irreversible operation that yhub deliberately does
-        not expose over its REST API.
+        good is `erase_ydoc`, kept apart: a hard deletion cannot be undone.
 
         Idempotent, and never refused: deleting a document twice keeps the date
         of the first deletion, and a document the collaboration server holds
@@ -349,6 +348,14 @@ class YHubService:
             self.build_url("reset-ydoc", document),
             headers=self.build_user_header(self.user_id),
         )
+
+    def erase_ydoc(self, document):
+        """
+        Erase a document on the collaboration server for good, its content and
+        history: irreversible, the room is never written again. Takes an id as
+        well, for a document gone from the database. Safe to repeat.
+        """
+        return self.request("delete", f"{self.build_url('ydoc', document)}?hard=true")
 
     def migrate(self, document, force=False):
         """
