@@ -14,6 +14,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(backend) erase the documents of a deleted user for good #3153
+- 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
 
 ## [v6.2.0] - 2026-12-17
 

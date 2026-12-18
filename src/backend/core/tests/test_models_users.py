@@ -808,8 +808,14 @@ def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(
         comments.append(factories.CommentFactory(thread=thread, user=user_to_delete))
         comments.append(factories.CommentFactory(thread=thread, user=other_user))
 
-    assert models.DocumentAccess.objects.filter(user=user_to_delete).count() == 11
-    assert models.Document.objects.all().count() == 30
+    # a sub-document owned through its tree, where only the access goes
+    tree = factories.DocumentFactory(users=[(other_user, "owner")])
+    sub_document = factories.DocumentFactory(
+        parent=tree, users=[(user_to_delete, "owner")]
+    )
+
+    assert models.DocumentAccess.objects.filter(user=user_to_delete).count() == 12
+    assert models.Document.objects.all().count() == 32
     assert models.LinkTrace.objects.all().count() == 9
     assert models.Thread.objects.all().count() == 4
     assert models.Comment.objects.all().count() == 8
@@ -828,8 +834,11 @@ def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(
     # the documents are back: nothing may erase them
     mock_erase_documents.assert_not_called()
 
-    assert models.DocumentAccess.objects.filter(user=user_to_delete).count() == 11
-    assert models.Document.objects.all().count() == 30
+    assert models.DocumentAccess.objects.filter(user=user_to_delete).count() == 12
+    assert models.DocumentAccess.objects.filter(
+        user=user_to_delete, document=sub_document
+    ).exists()
+    assert models.Document.objects.all().count() == 32
     assert models.LinkTrace.objects.all().count() == 9
     assert models.Thread.objects.all().count() == 4
     assert models.Comment.objects.all().count() == 8
@@ -888,12 +897,14 @@ def test_models_users_delete_erases_the_documents(
 @pytest.mark.django_db(transaction=True)
 def test_models_users_delete_keeps_the_parent_count():
     """
-    A document deleted with its owner under a document of someone else should
-    lower the `numchild` of that parent, unless it was deleted on its own
-    beforehand, which already did.
+    A document deleted with its owner under a document that no one else owns
+    should lower the `numchild` of that parent, unless it was deleted on its
+    own beforehand, which already did.
     """
     user = factories.UserFactory()
-    parent = factories.DocumentFactory(users=[(factories.UserFactory(), "owner")])
+    parent = factories.DocumentFactory(
+        users=[(factories.UserFactory(), "administrator")]
+    )
     factories.DocumentFactory(parent=parent, users=[(user, "owner")])
     deleted = factories.DocumentFactory(parent=parent, users=[(user, "owner")])
     deleted.soft_delete()
@@ -906,6 +917,81 @@ def test_models_users_delete_keeps_the_parent_count():
     assert list(parent.get_children()) == [kept]
     # placed after the child left, not on its path
     assert factories.DocumentFactory(parent=parent).path > kept.path
+
+
+@pytest.mark.parametrize("soft_deleted", [False, True])
+@pytest.mark.parametrize("other_owner", ["user", "team"])
+@pytest.mark.parametrize("depth", [2, 3])
+@pytest.mark.django_db(transaction=True)
+def test_models_users_delete_sub_document_owned_through_an_ancestor(
+    mock_erase_documents,
+    mock_reset_service_connections,
+    other_owner,
+    depth,
+    soft_deleted,
+):
+    """
+    A sub-document where the user is the only direct owner should stay when
+    another owner, user or team, owns one of its ancestors, in the trash or
+    not: only the access of the user goes, its connections re-checked and the
+    count of accesses of the document cleared.
+    """
+    user = factories.UserFactory()
+    ancestor = factories.DocumentFactory(
+        users=[(factories.UserFactory(), "owner")] if other_owner == "user" else [],
+        teams=[("team", "owner")] if other_owner == "team" else [],
+    )
+    parent = ancestor
+    for _ in range(depth - 2):
+        parent = factories.DocumentFactory(parent=parent)
+    document = factories.DocumentFactory(parent=parent, users=[(user, "owner")])
+    child = factories.DocumentFactory(parent=document)
+    if soft_deleted:
+        document.soft_delete()
+    # cached, with the access of the user
+    assert document.get_nb_accesses()[0] == 1
+    user_id = str(user.id)
+
+    user.delete()
+
+    assert models.Document.objects.filter(pk__in=[document.pk, child.pk]).count() == 2
+    assert not models.DocumentAccess.objects.filter(document=document).exists()
+    mock_erase_documents.assert_not_called()
+    assert mock.call(str(document.id), user_id) in (
+        mock_reset_service_connections.call_args_list
+    )
+    assert document.get_nb_accesses()[0] == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_models_users_delete_sub_document_owned_by_the_user_only(
+    mock_erase_documents,
+):
+    """
+    A sub-document should go with its owner when the only other owners of its
+    ancestors are the user too, or have a lower role.
+    """
+    user = factories.UserFactory()
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    document = factories.DocumentFactory(parent=root, users=[(user, "owner")])
+    other_root = factories.DocumentFactory(
+        users=[(factories.UserFactory(), "administrator")],
+        teams=[("team", "editor")],
+    )
+    other_document = factories.DocumentFactory(
+        parent=other_root, users=[(user, "owner")]
+    )
+
+    user.delete()
+
+    assert not models.Document.objects.filter(
+        pk__in=[root.pk, document.pk, other_document.pk]
+    ).exists()
+    assert models.Document.objects.filter(pk=other_root.pk).exists()
+    document_ids, _keys = mock_erase_documents.call_args.args
+    assert sorted(document_ids) == sorted(
+        str(pk) for pk in (root.pk, document.pk, other_document.pk)
+    )
 
 
 @pytest.mark.django_db(transaction=True)
