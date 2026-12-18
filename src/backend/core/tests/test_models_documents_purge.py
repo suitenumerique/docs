@@ -1,11 +1,14 @@
 """Unit tests for the purge of soft-deleted documents."""
 
 from datetime import timedelta
+from uuid import uuid4
+
+from django.db import transaction
 
 import pytest
 
 from core import factories, models
-from core.tests.utils.purge import days_ago, make_live
+from core.tests.utils.purge import days_ago, make_live, soft_delete
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("purge_cutoffs")]
 
@@ -75,3 +78,116 @@ def test_models_documents_iter_purge_roots_refused():
         (nested.id, []),
         (other.id, []),
     ]
+
+
+def test_models_documents_delete_subtrees():
+    """
+    The rows of the documents and of their whole subtree should be deleted,
+    whatever their deletion state, with their parent's `numchild` lowered for
+    those counted in it. The ids deleted and the keys listed out of their
+    prefixes should be returned, for `erase_contents` to erase them.
+    """
+    parent = factories.DocumentFactory()
+    kept = factories.DocumentFactory(parent=parent)
+    live_root = factories.DocumentFactory(parent=parent)
+    live_child = factories.DocumentFactory(parent=live_root)
+    deleted_root = factories.DocumentFactory(parent=parent)
+    deleted_child = factories.DocumentFactory(parent=deleted_root)
+    soft_delete(deleted_root, days=2)
+    top = factories.DocumentFactory()
+    top_child = factories.DocumentFactory(parent=top)
+    # deleted on its own, under a document deleted with the others
+    deleted_grand_child = factories.DocumentFactory(parent=top_child)
+    soft_delete(deleted_grand_child, days=50)
+
+    from_elsewhere = f"{uuid4()!s}/attachments/{uuid4()!s}.png"
+    models.Document.objects.filter(pk=live_child.pk).update(
+        attachments=[f"{live_child.id!s}/attachments/{uuid4()!s}.png", from_elsewhere]
+    )
+    copied_from_kept = f"{kept.id!s}/attachments/{uuid4()!s}.png"
+    models.Document.objects.filter(pk=deleted_child.pk).update(
+        attachments=[copied_from_kept]
+    )
+    parent.refresh_from_db()
+    assert parent.numchild == 2
+
+    with transaction.atomic():
+        document_ids, keys = models.Document.objects.filter(
+            pk__in=[live_root.pk, deleted_root.pk, top.pk, top_child.pk]
+        ).delete_subtrees()
+
+    erased = [
+        live_root,
+        live_child,
+        deleted_root,
+        deleted_child,
+        top,
+        top_child,
+        deleted_grand_child,
+    ]
+    assert sorted(document_ids) == sorted(str(document.id) for document in erased)
+    assert keys == sorted([from_elsewhere, copied_from_kept])
+    assert not models.Document.objects.filter(
+        pk__in=[document.pk for document in erased]
+    ).exists()
+    parent.refresh_from_db()
+    # the deleted root was taken out of the count when it was deleted
+    assert parent.numchild == 1
+    assert list(parent.get_children()) == [kept]
+
+
+def test_models_documents_delete_subtrees_siblings():
+    """Each live child deleted should be taken out of its parent's `numchild`."""
+    parent = factories.DocumentFactory()
+    first, second, third = factories.DocumentFactory.create_batch(3, parent=parent)
+
+    with transaction.atomic():
+        models.Document.objects.filter(pk__in=[first.pk, second.pk]).delete_subtrees()
+
+    parent.refresh_from_db()
+    assert parent.numchild == 1
+    assert list(parent.get_children()) == [third]
+
+
+def test_models_documents_delete_subtrees_under_deleted_parent():
+    """
+    A child deleted with its parent, not on its own, still counts in the
+    parent's `numchild`, and should be taken out of it.
+    """
+    parent = factories.DocumentFactory()
+    child, kept = factories.DocumentFactory.create_batch(2, parent=parent)
+    soft_delete(parent, days=2)
+
+    with transaction.atomic():
+        models.Document.objects.filter(pk=child.pk).delete_subtrees()
+
+    parent.refresh_from_db()
+    assert parent.numchild == 1
+    assert list(parent.get_children()) == [kept]
+
+
+def test_models_documents_delete_subtrees_stale_count():
+    """A `numchild` already 0 should stay 0, failing no deletion."""
+    parent = factories.DocumentFactory()
+    child = factories.DocumentFactory(parent=parent)
+    models.Document.objects.filter(pk=parent.pk).update(numchild=0)
+
+    with transaction.atomic():
+        document_ids, _keys = models.Document.objects.filter(
+            pk=child.pk
+        ).delete_subtrees()
+
+    assert document_ids == [str(child.id)]
+    parent.refresh_from_db()
+    assert parent.numchild == 0
+
+
+def test_models_documents_delete_subtrees_nothing():
+    """No document given, nothing to delete nor to erase."""
+    factories.DocumentFactory()
+
+    with transaction.atomic():
+        result = models.Document.objects.none().delete_subtrees()
+
+    assert result == ([], [])
+    assert models.Document.objects.count() == 1

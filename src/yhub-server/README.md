@@ -196,7 +196,8 @@ Six of those cells are decisions rather than transcriptions:
     it undid stays in the history and can be restored again from the same panel.
   - `prune`, which does erase, stays withheld from everyone.
 - **`delete: ['soft', 'hard']` for the admin.** `DELETE /ydoc?hard=true` is
-  how the backend purges a document deleted long ago (see "Deletion"). It adds
+  how the backend purges a document deleted long ago, and the documents of a
+  deleted user (see "Deletion"). It adds
   little to what the admin token could already do, as `reset-ydoc` erases
   content too; what it adds is making a room final. The backend sends it from
   `YHubService.erase_ydoc` alone, `delete_ydoc` stays a soft deletion.
@@ -789,8 +790,7 @@ connected with edit rights. Tombstoning the room here would make the document
 unreachable from the editor, which the trashbin and the restore feature need.
 
 The routes below remain what they are: `delete_ydoc` still reports the
-documents deleted for good from the database (`delete_service_documents`) and
-the duplicates of a failed duplication, and `restore_ydoc` is the safety net
+duplicates of a failed duplication, and `restore_ydoc` is the safety net
 the backend's restoration walk (`sync_service_restorations_in_cascade`) keeps
 running: nothing tombstones the room of a soft-deleted document anymore, and
 only this call lifts a tombstone laid out of band.
@@ -816,6 +816,8 @@ admin token alone is granted. It is not what deleting a document in Docs does: a
 soft-deleted one stops being restorable after `TRASHBIN_CUTOFF_DAYS`, and its
 content is kept until the backend purges it, `PURGE_GRACE_DAYS` later
 (`purge_deleted_documents` command), with this call (`YHubService.erase_ydoc`).
+Deleting a user erases the documents that the user owns alone with the same
+call, with no delay (`erase_documents` task).
 
 A hard deletion is final for that room: the content and its history are erased,
 the docid can never be written again, `restore-ydoc` answers 409 for it, and no
