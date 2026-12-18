@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) show in the tree the sub-docs whose link sharing differs #3194
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
