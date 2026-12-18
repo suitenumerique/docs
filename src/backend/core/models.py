@@ -295,6 +295,7 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         """Completely delete a user and its relations."""
         with transaction.atomic():
             self._delete_user_shared_documents_accesses()
+            self._delete_user_sub_documents_owner_accesses()
             self._delete_documents_single_owner()
             self._clear_user_created_documents()
 
@@ -319,6 +320,54 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
 
         logger.info(
             "user_delete: shared documents accesses for user %s have been deleted",
+            self.id,
+        )
+
+    def _delete_user_sub_documents_owner_accesses(self):
+        """
+        Delete the owner accesses of the user on the sub-documents that an owner,
+        user or team, owns through an ancestor: they stay in that tree.
+
+        An ancestor that the user owns alone goes with its subtree all the same.
+        Only versions before the rule giving accesses on roots only, an invitation
+        sent then, a transfer in the admin or a move inside a tree leave such an
+        access.
+        """
+        accesses = list(
+            DocumentAccess.objects.filter(
+                user=self, role=RoleChoices.OWNER, document__depth__gt=1
+            ).values_list("id", "document__path")
+        )
+        if not accesses:
+            return
+
+        steplen = Document.steplen
+        ancestors = {
+            access_id: [path[:pos] for pos in range(steplen, len(path), steplen)]
+            for access_id, path in accesses
+        }
+        owned_ancestors = set(
+            DocumentAccess.objects.filter(
+                role=RoleChoices.OWNER,
+                document__path__in={
+                    path for paths in ancestors.values() for path in paths
+                },
+            ).values_list("document__path", flat=True)
+        )
+        # one by one: `DocumentAccess.delete` clears the counts of the documents
+        # that stay
+        for access in DocumentAccess.objects.filter(
+            pk__in=[
+                access_id
+                for access_id, paths in ancestors.items()
+                if owned_ancestors.intersection(paths)
+            ]
+        ).select_related("document"):
+            access.delete()
+
+        logger.info(
+            "user_delete: owner accesses for user %s on sub-documents owned through "
+            "an ancestor have been deleted",
             self.id,
         )
 
