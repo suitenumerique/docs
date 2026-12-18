@@ -83,6 +83,7 @@ from core.tasks.mail import (
     send_invitation_mail,
     send_mention_notification_mail,
 )
+from core.tasks.purge import erase_documents
 from core.tasks.search import trigger_batch_document_indexer
 from core.utils.analytics import PosthogEventName, posthog_capture
 from core.utils.dicts import lowercase_keys
@@ -1626,11 +1627,13 @@ class DocumentViewSet(
         database only: no call to the collaboration server is made here, so
         the transaction wrapping the replication of a whole tree stays short.
 
-        A duplicate is created without its attachments: which ones its content
-        refers to is only known once the content is copied, what
-        `_duplicate_documents_content` does next. Return the duplicate along
-        with the (source, duplicate) pairs of the whole replication for it,
-        in creation order.
+        A duplicate is created with the attachments of its source: listed, the
+        objects stay when the owner of the source is deleted meanwhile
+        (`purge_objects`). Which ones its content refers to is only known once
+        the content is copied, and `_duplicate_documents_content` then narrows
+        the list. A request that dies before leaves a duplicate with the whole
+        list of its source. Return the duplicate along with the (source,
+        duplicate) pairs of the whole replication for it, in creation order.
 
         Optionally duplicates accesses if `with_accesses` is set to true
         in the payload.
@@ -1675,7 +1678,7 @@ class DocumentViewSet(
         if new_parent is not None:
             duplicated_document = new_parent.add_child(
                 title=title,
-                attachments=[],
+                attachments=document_to_duplicate.attachments,
                 duplicated_from=document_to_duplicate,
                 creator=user,
                 **link_kwargs,
@@ -1695,7 +1698,7 @@ class DocumentViewSet(
                 lambda: models.Document.add_root(
                     creator=user,
                     title=title,
-                    attachments=[],
+                    attachments=document_to_duplicate.attachments,
                     duplicated_from=document_to_duplicate,
                     **link_kwargs,
                 )
@@ -1724,7 +1727,7 @@ class DocumentViewSet(
                 lambda: document_to_duplicate.add_sibling(
                     "last-sibling",
                     title=title,
-                    attachments=[],
+                    attachments=document_to_duplicate.attachments,
                     duplicated_from=document_to_duplicate,
                     creator=user,
                     **link_kwargs,
@@ -1788,7 +1791,7 @@ class DocumentViewSet(
         side is left with an orphan.
         """
         service = YHubService(user=user)
-        seeded = []
+        seeded, unused = [], {}
         try:
             for source, duplicated in duplicates:
                 try:
@@ -1804,6 +1807,7 @@ class DocumentViewSet(
                     ) from err
 
                 if not update:
+                    unused[duplicated.pk] = source.attachments
                     continue
 
                 seeded.append(duplicated)
@@ -1828,19 +1832,34 @@ class DocumentViewSet(
                 # The attachments the content refers to are the ones the
                 # duplicate allows a cross-access to
                 extracted_attachments = set(extract_attachments_from_update(update))
-                duplicated.attachments = list(
-                    extracted_attachments & set(source.attachments)
-                )
+                unused[duplicated.pk] = [
+                    key
+                    for key in source.attachments
+                    if key not in extracted_attachments
+                ]
 
-            models.Document.objects.bulk_update(seeded, ["attachments"])
+            # removed rather than replaced: an attachment uploaded to a
+            # duplicate meanwhile stays
+            for duplicated_id, keys in unused.items():
+                if keys:
+                    models.Document.objects.filter(pk=duplicated_id).update(
+                        attachments=RawSQL(
+                            "ARRAY(SELECT key FROM unnest(attachments) AS key "
+                            "WHERE key <> ALL(%s))",
+                            (keys,),
+                            output_field=models.Document._meta.get_field(  # noqa: SLF001
+                                "attachments"
+                            ),
+                        )
+                    )
         except Exception:
             # a saga must compensate on any failure, expected or not: whatever
             # escapes the seeding of a subtree undoes the whole duplication
-            self._compensate_duplication(service, seeded, duplicates[0][1])
+            self._compensate_duplication(service, seeded, duplicates)
             raise
 
     @staticmethod
-    def _compensate_duplication(service, seeded, duplicated_root):
+    def _compensate_duplication(service, seeded, duplicates):
         """
         Undo a failed duplication.
 
@@ -1849,6 +1868,11 @@ class DocumentViewSet(
         so no editor can ever open a duplicate the database no longer holds.
         A deletion the collaboration server cannot honour is logged rather
         than raised, the duplicated documents must go down all the same.
+
+        The duplicates listed the attachments of their sources, which kept
+        their objects from the erasure of the documents of a deleted owner
+        meanwhile. For the sources gone since, `erase_documents` then erases
+        those that nothing lists anymore.
         """
         for document in seeded:
             try:
@@ -1860,7 +1884,32 @@ class DocumentViewSet(
                     document.id,
                 )
 
-        duplicated_root.delete()
+        duplicates[0][1].delete()
+
+        # the sources still there list their own keys: nothing to erase for them
+        kept = set(
+            models.Document.objects.filter(
+                models.blocks_purge(),
+                pk__in=[source.pk for source, _duplicated in duplicates],
+            ).values_list("pk", flat=True)
+        )
+        keys = sorted(
+            {
+                key
+                for source, _duplicated in duplicates
+                if source.pk not in kept
+                for key in source.attachments
+            }
+        )
+        if not keys:
+            return
+        try:
+            erase_documents.delay([], keys)
+        except Exception:  # pylint: disable=broad-exception-caught
+            # the failure of the duplication is the one to report
+            logger.exception(
+                "could not queue the erasure of objects %s", ", ".join(keys)
+            )
 
     # Every matching document is listed, sub-documents included: each one by its
     # own update date, like the search indexer does

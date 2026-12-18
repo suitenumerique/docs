@@ -748,7 +748,9 @@ def test_tasks_user_delete_only_owner_but_not_creator():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(monkeypatch):
+def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(
+    monkeypatch, mock_erase_documents
+):
     """Test transaction is correctly working by forcing an error during user deletion."""
 
     user_to_delete = factories.UserFactory()
@@ -823,6 +825,9 @@ def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(monkey
     with pytest.raises(DatabaseError):
         user_to_delete.delete()
 
+    # the documents are back: nothing may erase them
+    mock_erase_documents.assert_not_called()
+
     assert models.DocumentAccess.objects.filter(user=user_to_delete).count() == 11
     assert models.Document.objects.all().count() == 30
     assert models.LinkTrace.objects.all().count() == 9
@@ -834,13 +839,14 @@ def test_tasks_user_delete_error_during_deletion_should_rollback_deletion(monkey
 
 
 @pytest.mark.django_db(transaction=True)
-def test_models_users_delete_reports_to_the_collaboration_server(
-    mock_reset_service_connections, mock_delete_service_documents
+def test_models_users_delete_erases_the_documents(
+    mock_reset_service_connections, mock_erase_documents
 ):
     """
     Deleting a user removes their accesses, which are re-checked one by one,
-    and deletes the documents they solely own for good, descendants included:
-    the collaboration server is told by id.
+    and deletes the documents they solely own for good, descendants included,
+    deleted or not: once committed, their content and objects are erased by id,
+    with the keys their attachments list out of their prefixes.
     """
     user = factories.UserFactory()
     other_user = factories.UserFactory()
@@ -849,8 +855,14 @@ def test_models_users_delete_reports_to_the_collaboration_server(
     owned_grand_child = factories.DocumentFactory(
         parent=owned_child, users=[(other_user, "editor")]
     )
+    deleted_child = factories.DocumentFactory(parent=owned)
+    deleted_child.soft_delete()
     shared = factories.DocumentFactory(users=[(user, "owner"), (other_user, "owner")])
     member = factories.DocumentFactory(users=[(user, "editor")])
+    copied_from_shared = f"{shared.id!s}/attachments/image.png"
+    models.Document.objects.filter(pk=owned_child.pk).update(
+        attachments=[f"{owned_child.id!s}/attachments/image.png", copied_from_shared]
+    )
     user_id = str(user.id)
 
     user.delete()
@@ -863,18 +875,45 @@ def test_models_users_delete_reports_to_the_collaboration_server(
     assert mock.call(str(member.id), user_id) in (
         mock_reset_service_connections.call_args_list
     )
-    mock_delete_service_documents.assert_called_once()
-    assert sorted(mock_delete_service_documents.call_args.args[0]) == sorted(
-        [str(owned.id), str(owned_child.id), str(owned_grand_child.id)]
-    )
+    mock_erase_documents.assert_called_once()
+    document_ids, keys = mock_erase_documents.call_args.args
+    erased = [owned, owned_child, owned_grand_child, deleted_child]
+    assert sorted(document_ids) == sorted(str(document.id) for document in erased)
+    assert keys == [copied_from_shared]
+    assert not models.Document.objects.filter(
+        pk__in=[document.pk for document in erased]
+    ).exists()
 
 
 @pytest.mark.django_db(transaction=True)
-def test_models_users_delete_nothing_owned(mock_delete_service_documents):
-    """A user owning no document has nothing to delete on the collaboration server."""
+def test_models_users_delete_keeps_the_parent_count():
+    """
+    A document deleted with its owner under a document of someone else should
+    lower the `numchild` of that parent, unless it was deleted on its own
+    beforehand, which already did.
+    """
+    user = factories.UserFactory()
+    parent = factories.DocumentFactory(users=[(factories.UserFactory(), "owner")])
+    factories.DocumentFactory(parent=parent, users=[(user, "owner")])
+    deleted = factories.DocumentFactory(parent=parent, users=[(user, "owner")])
+    deleted.soft_delete()
+    kept = factories.DocumentFactory(parent=parent)
+
+    user.delete()
+
+    parent.refresh_from_db()
+    assert parent.numchild == 1
+    assert list(parent.get_children()) == [kept]
+    # placed after the child left, not on its path
+    assert factories.DocumentFactory(parent=parent).path > kept.path
+
+
+@pytest.mark.django_db(transaction=True)
+def test_models_users_delete_nothing_owned(mock_erase_documents):
+    """A user owning no document has nothing to erase."""
     user = factories.UserFactory()
     factories.DocumentFactory(users=[(user, "editor")])
 
     user.delete()
 
-    mock_delete_service_documents.assert_not_called()
+    mock_erase_documents.assert_not_called()

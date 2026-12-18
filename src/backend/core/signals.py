@@ -11,6 +11,7 @@ from django.dispatch import receiver
 
 from core import models
 from core.tasks.access import reset_service_connections_on_commit
+from core.tasks.purge import erase_documents
 from core.tasks.search import (
     trigger_batch_document_indexer,
     trigger_subtree_document_indexer,
@@ -118,3 +119,9 @@ def invalidate_bulk_changed_caches(user_ids, removed_document_ids):
         "id", "path"
     ):
         document.invalidate_nb_accesses_cache()
+
+
+@receiver(models.documents_deleted_for_good, sender=models.Document)
+def documents_deleted_for_good(sender, document_ids, keys, **kwargs):  # pylint: disable=unused-argument
+    """Erase the content and the objects of the documents once their rows are gone."""
+    transaction.on_commit(partial(erase_documents.delay, document_ids, keys))

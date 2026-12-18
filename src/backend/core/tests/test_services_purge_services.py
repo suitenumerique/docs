@@ -516,3 +516,42 @@ def test_services_purge_objects_delete_errors(caplog):
         purge_services.purge_objects({key}, [])
 
     assert f"Failed to delete object {key} (version v1): Access Denied" in caplog.text
+
+
+def test_services_erase_contents(erase_ydoc):
+    """
+    The documents should be erased on the collaboration server by id, then
+    the objects under their prefix and the keys given, unless a remaining
+    document lists them.
+    """
+    first_id, second_id = str(uuid4()), str(uuid4())
+    live = factories.DocumentFactory()
+    under_first = f"{first_id}/attachments/{uuid4()!s}.png"
+    legacy_content = f"{second_id}/file"
+    from_elsewhere = f"{uuid4()!s}/attachments/{uuid4()!s}.png"
+    listed_by_live = f"{first_id}/attachments/{uuid4()!s}.png"
+    not_given = attachment_key(live)
+    for key in (under_first, legacy_content, from_elsewhere, listed_by_live, not_given):
+        put_object(key, versions=2)
+    models.Document.objects.filter(pk=live.pk).update(attachments=[listed_by_live])
+
+    purge_services.erase_contents([first_id, second_id], [from_elsewhere])
+
+    assert erase_ydoc.call_args_list == [mock.call(first_id), mock.call(second_id)]
+    for key in (under_first, legacy_content, from_elsewhere):
+        assert object_versions(key) == [], key
+    for key in (listed_by_live, not_given):
+        assert len(object_versions(key)) == 2, key
+
+
+def test_services_erase_contents_collaboration_server_fails(erase_ydoc):
+    """A failure of the collaboration server should leave the objects alone."""
+    document_id = str(uuid4())
+    key = f"{document_id}/attachments/{uuid4()!s}.png"
+    put_object(key)
+    erase_ydoc.side_effect = APIError("yhub is down")
+
+    with pytest.raises(APIError):
+        purge_services.erase_contents([document_id], [])
+
+    assert len(object_versions(key)) == 1

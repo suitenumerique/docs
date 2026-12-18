@@ -86,11 +86,7 @@ def purge_document(document_id):
         log_blockers(document_id, blockers)
         return 0
 
-    service = YHubService()
-    for row_id in erased_ids:
-        service.erase_ydoc(row_id)
-
-    purge_objects(keys, prefixes=[f"{row_id!s}/" for row_id in erased_ids])
+    erase_contents(erased_ids, keys)
 
     with transaction.atomic():
         document = _get_due(Document.objects.select_for_update(), document_id)
@@ -117,6 +113,19 @@ def purge_document(document_id):
     deleted = deleted_by_model.get("core.Document", 0)
     logger.info("Purged document %s and its %d descendant(s)", document_id, deleted - 1)
     return deleted
+
+
+def erase_contents(document_ids, keys):
+    """
+    Erase for good the content of documents on the collaboration server, then
+    their objects: those under their prefix and the given keys
+    (`purge_objects`). Every step is safe to run twice.
+    """
+    service = YHubService()
+    for document_id in document_ids:
+        service.erase_ydoc(document_id)
+
+    purge_objects(keys, prefixes=[f"{document_id!s}/" for document_id in document_ids])
 
 
 def log_blockers(document_id, blockers):

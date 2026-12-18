@@ -19,6 +19,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) keep a user mention on one line and truncate long names #3124
+- 🐛(backend) erase the documents of a deleted user for good #3153
 
 ## [v6.2.0] - 2026-12-17
 

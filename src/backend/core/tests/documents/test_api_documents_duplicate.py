@@ -20,8 +20,10 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.factories import YDOC_HELLO_WORLD_UPDATE
+from core.services import purge_services
 from core.services.yhub_services import (
     APIError,
+    YHubService,
 )
 from core.services.yhub_services import (
     ServiceUnavailableError as YHubServiceUnavailableError,
@@ -927,6 +929,274 @@ def test_api_documents_duplicate_with_descendants_and_attachments(mock_yhub):
         mock.call(duplicated_root, root_update),
         mock.call(dup_child, child_update),
     ]
+
+
+def test_api_documents_duplicate_owner_deleted_meanwhile(
+    mock_yhub, mock_erase_documents, django_capture_on_commit_callbacks
+):
+    """
+    The duplicate should list the attachments of its source as soon as it is
+    created: when the owner of the source is deleted while the content is
+    copied, the erasure of their documents keeps the objects of the duplicate.
+    """
+    owner = factories.UserFactory()
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    source = factories.DocumentFactory(users=[(owner, "owner"), (user, "editor")])
+    image_key, image_url = get_image_refs(source.id)
+    unused_key, _unused_url = get_image_refs(source.id)
+    models.Document.objects.filter(pk=source.pk).update(
+        attachments=[image_key, unused_key]
+    )
+    ydoc = pycrdt.Doc()
+    ydoc["document-store"] = pycrdt.XmlFragment(
+        [pycrdt.XmlElement("img", {"src": image_url})]
+    )
+    mock_yhub.contents[source.id] = ydoc.get_update()
+
+    def delete_owner(*args, **kwargs):
+        with django_capture_on_commit_callbacks(execute=True):
+            owner.delete()
+        with mock.patch.object(YHubService, "erase_ydoc"):
+            purge_services.erase_contents(*mock_erase_documents.call_args.args)
+
+    mock_yhub.return_value.create_ydoc.side_effect = delete_owner
+
+    response = client.post(f"/api/v1.0/documents/{source.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    assert not models.Document.objects.filter(pk=source.pk).exists()
+    duplicated_document = models.Document.objects.get(id=response.json()["id"])
+    assert duplicated_document.attachments == [image_key]
+    for key in (image_key, unused_key):
+        response = default_storage.connection.meta.client.list_object_versions(
+            Bucket=default_storage.bucket_name, Prefix=key
+        )
+        assert len(response.get("Versions", [])) == 1, key
+
+
+@pytest.mark.parametrize("shape", ["root", "new root", "descendants"])
+def test_api_documents_duplicate_lists_source_attachments_until_seeded(
+    mock_yhub, shape
+):
+    """
+    Each duplicate, whichever way it is created, should list the attachments of
+    its source until its content is copied.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    if shape == "new root":
+        # no right to create in the parent: the copy lands as a new root
+        parent = factories.DocumentFactory(users=[(user, "reader")])
+        sources = [factories.DocumentFactory(parent=parent)]
+    else:
+        sources = [factories.DocumentFactory(users=[(user, "owner")])]
+        if shape == "descendants":
+            sources.append(factories.DocumentFactory(parent=sources[0]))
+    for source in sources:
+        models.Document.objects.filter(pk=source.pk).update(
+            attachments=[f"{source.id!s}/attachments/{uuid.uuid4()!s}.png"]
+        )
+    listed = {}
+
+    def record_attachments(duplicated, _update):
+        listed[duplicated.duplicated_from_id] = models.Document.objects.get(
+            pk=duplicated.pk
+        ).attachments
+
+    mock_yhub.return_value.create_ydoc.side_effect = record_attachments
+
+    response = client.post(
+        f"/api/v1.0/documents/{sources[0].id!s}/duplicate/",
+        {"with_descendants": shape == "descendants"},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert listed == {
+        source.id: models.Document.objects.get(pk=source.pk).attachments
+        for source in sources
+    }
+
+
+@pytest.mark.parametrize("has_content", [True, False])
+def test_api_documents_duplicate_keeps_attachments_uploaded_meanwhile(
+    mock_yhub, has_content
+):
+    """
+    The attachments of the source that the content of a duplicate does not
+    refer to should be removed from it, but not one uploaded to the duplicate
+    while the content is copied.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    source = factories.DocumentFactory(users=[(user, "owner")])
+    image_key, image_url = get_image_refs(source.id)
+    unused_key = f"{source.id!s}/attachments/{uuid.uuid4()!s}.png"
+    models.Document.objects.filter(pk=source.pk).update(
+        attachments=[image_key, unused_key]
+    )
+    ydoc = pycrdt.Doc()
+    ydoc["document-store"] = pycrdt.XmlFragment(
+        [pycrdt.XmlElement("img", {"src": image_url})]
+    )
+    update = ydoc.get_update()
+    uploaded = []
+
+    def upload_meanwhile(document):
+        duplicated = models.Document.objects.get(duplicated_from=document)
+        uploaded.append(f"{duplicated.id!s}/attachments/{uuid.uuid4()!s}.png")
+        duplicated.attachments.append(uploaded[0])
+        duplicated.save(update_fields=["attachments"])
+        return update if has_content else None
+
+    mock_yhub.return_value.get_ydoc.side_effect = upload_meanwhile
+
+    response = client.post(f"/api/v1.0/documents/{source.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    duplicated_document = models.Document.objects.get(id=response.json()["id"])
+    assert duplicated_document.attachments == (
+        [image_key, *uploaded] if has_content else uploaded
+    )
+
+
+def test_api_documents_duplicate_compensation_sources_kept(
+    mock_yhub, mock_erase_documents
+):
+    """
+    An undone duplication whose sources are all still there should queue no
+    erasure: they list their own attachments.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    source = factories.DocumentFactory(users=[(user, "owner")])
+    image_key, _image_url = get_image_refs(source.id)
+    models.Document.objects.filter(pk=source.pk).update(attachments=[image_key])
+    mock_yhub.return_value.get_ydoc.side_effect = YHubServiceUnavailableError(
+        "yhub is down"
+    )
+
+    response = client.post(f"/api/v1.0/documents/{source.id!s}/duplicate/")
+
+    assert response.status_code == 500
+    assert not models.Document.objects.filter(duplicated_from=source).exists()
+    mock_erase_documents.assert_not_called()
+
+
+def test_api_documents_duplicate_tree_owner_deleted_meanwhile(
+    mock_yhub, mock_erase_documents, django_capture_on_commit_callbacks
+):
+    """
+    When the owner of a tree is deleted while it is duplicated, the content of
+    the next document can no longer be read and the duplication is undone:
+    the objects of the tree should then be erased all the same.
+    """
+    owner = factories.UserFactory()
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    root = factories.DocumentFactory(users=[(owner, "owner"), (user, "editor")])
+    child = factories.DocumentFactory(parent=root)
+    keys = []
+    for document in (root, child):
+        key, _url = get_image_refs(document.id)
+        keys.append(key)
+        models.Document.objects.filter(pk=document.pk).update(attachments=[key])
+    erased = []
+
+    def read_until_erased(_document):
+        if erased:
+            raise APIError("Not found", status_code=404)
+        return YDOC_HELLO_WORLD_UPDATE
+
+    def delete_owner(*args, **kwargs):
+        with django_capture_on_commit_callbacks(execute=True):
+            owner.delete()
+        with mock.patch.object(YHubService, "erase_ydoc"):
+            purge_services.erase_contents(*mock_erase_documents.call_args.args)
+        erased.append(True)
+
+    mock_yhub.return_value.get_ydoc.side_effect = read_until_erased
+    mock_yhub.return_value.create_ydoc.side_effect = delete_owner
+
+    response = client.post(
+        f"/api/v1.0/documents/{root.id!s}/duplicate/",
+        {"with_descendants": True},
+        format="json",
+    )
+
+    assert response.status_code == 500
+    # the objects were kept while the duplicates listed them
+    for key in keys:
+        response = default_storage.connection.meta.client.list_object_versions(
+            Bucket=default_storage.bucket_name, Prefix=key
+        )
+        assert len(response.get("Versions", [])) == 1, key
+    assert mock_erase_documents.call_args.args == ([], sorted(keys))
+
+    purge_services.erase_contents(*mock_erase_documents.call_args.args)
+
+    for key in keys:
+        response = default_storage.connection.meta.client.list_object_versions(
+            Bucket=default_storage.bucket_name, Prefix=key
+        )
+        assert response.get("Versions", []) == [], key
+
+
+def test_api_documents_duplicate_compensation_broker_down(
+    mock_yhub, mock_erase_documents, caplog
+):
+    """
+    When the erasure cannot be queued, the failure of the duplication should
+    still be the one reported, and the keys logged for an operator.
+    """
+    owner = factories.UserFactory()
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    source = factories.DocumentFactory(users=[(owner, "owner"), (user, "editor")])
+    image_key, _image_url = get_image_refs(source.id)
+    models.Document.objects.filter(pk=source.pk).update(attachments=[image_key])
+
+    def source_gone(document):
+        models.Document.objects.filter(pk=document.pk).delete()
+        raise APIError("Not found", status_code=404)
+
+    mock_yhub.return_value.get_ydoc.side_effect = source_gone
+    mock_erase_documents.side_effect = OSError("broker is down")
+
+    response = client.post(f"/api/v1.0/documents/{source.id!s}/duplicate/")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Failed to fetch the document content"}
+    mock_erase_documents.assert_called_once_with([], [image_key])
+    assert f"could not queue the erasure of objects {image_key}" in caplog.text
+
+
+def test_api_documents_duplicate_no_content_no_attachments(mock_yhub):
+    """
+    A duplicate whose source has no content should list no attachment, though
+    it was created with those of its source.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    source = factories.DocumentFactory(users=[(user, "owner")])
+    image_key, _image_url = get_image_refs(source.id)
+    models.Document.objects.filter(pk=source.pk).update(attachments=[image_key])
+    mock_yhub.contents[source.id] = None
+
+    response = client.post(f"/api/v1.0/documents/{source.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    duplicated_document = models.Document.objects.get(id=response.json()["id"])
+    assert duplicated_document.attachments == []
+    mock_yhub.return_value.create_ydoc.assert_not_called()
 
 
 def test_api_documents_duplicate_with_descendants_and_accesses():

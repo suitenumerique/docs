@@ -7,8 +7,9 @@ Declare and configure the models for the impress core application
 import operator
 import string
 import uuid
+from collections import Counter
 from datetime import timedelta
-from functools import partial, reduce
+from functools import reduce
 from logging import getLogger
 
 from django.conf import settings
@@ -22,7 +23,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
-from django.db.models.functions import Left, Length, Now
+from django.db.models.functions import Greatest, Left, Length, Now
 from django.dispatch import Signal
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -51,6 +52,10 @@ logger = getLogger(__name__)
 # Sent once accesses were updated or deleted in bulk, without the signals and the
 # methods of DocumentAccess: core.signals refreshes what they keep up to date.
 document_accesses_bulk_changed = Signal()
+
+# Sent with the ids and keys `delete_subtrees` returns: core.signals erases their
+# content and objects once committed.
+documents_deleted_for_good = Signal()
 
 
 # ASCII only: PostgreSQL's UPPER() and Python's str.lower() also fold some
@@ -319,40 +324,24 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
 
     def _delete_documents_single_owner(self):
         """
-        Delete the documents where the user is the single owner.
-
-        Deleted for good, so the collaboration server, which holds their
-        content and serves them to whoever is editing them, is told by id
-        once the deletion is committed.
+        Delete for good the documents where the user is the single owner,
+        whoever their descendants are shared with: their rows now, their
+        content on the collaboration server and their objects once the
+        deletion is committed.
         """
-        from core.tasks.documents import (  # noqa: PLC0415 # pylint: disable=import-outside-toplevel
-            delete_service_documents,
-        )
-
-        documents = Document.objects.filter(
+        document_ids, keys = Document.objects.filter(
             accesses__user=self, accesses__role=RoleChoices.OWNER
-        )
-        # the descendants go with their ancestor, whoever they are shared with
-        paths = list(documents.values_list("path", flat=True))
-        document_ids = []
-        if paths:
-            subtrees = reduce(
-                operator.or_, (models.Q(path__startswith=path) for path in paths)
-            )
-            document_ids = [
-                str(document_id)
-                for document_id in Document.objects.filter(subtrees).values_list(
-                    "id", flat=True
-                )
-            ]
-        documents.delete()
+        ).delete_subtrees()
         logger.info(
             "user_delete: documents where the user %s is the sole owner deleted",
             self.id,
         )
 
         if document_ids:
-            transaction.on_commit(partial(delete_service_documents.delay, document_ids))
+            # core.signals queues `erase_documents`: a direct import is cyclic
+            documents_deleted_for_good.send(
+                sender=Document, document_ids=document_ids, keys=keys
+            )
 
     def _clear_user_created_documents(self):
         """Set creator to Null for documents where the user is the creator."""
@@ -1126,6 +1115,63 @@ class DocumentQuerySet(MP_NodeQuerySet):
             if not blocker_ids:
                 root_path = path
             yield document_id, blocker_ids
+
+    def delete_subtrees(self):
+        """
+        Delete the rows of these documents and of their whole subtree, whatever
+        their deletion state. Run it in a transaction.
+
+        Return the ids of the documents deleted, and the keys that their
+        attachments list out of their own prefixes: nothing lists these keys
+        once the rows are gone. `erase_contents` takes both, to erase the
+        content and the objects of the documents.
+        """
+        # locked, so that a move does not give their paths to other documents
+        paths = list(
+            self.select_for_update(of=("self",))
+            .order_by("path")
+            .values_list("path", flat=True)
+        )
+        if not paths:
+            return [], []
+
+        rows = (
+            self.model.objects.filter(
+                reduce(
+                    operator.or_, (models.Q(path__startswith=path) for path in paths)
+                )
+            )
+            .select_for_update()
+            .order_by("path")
+            .values_list("id", "path", "deleted_at", "attachments")
+        )
+        document_ids, keys, root_path = [], set(), None
+        removed_children = Counter()
+        for row_id, path, deleted_at, attachments in rows:
+            document_ids.append(row_id)
+            keys.update(attachments or [])
+            # ordered by path, a subtree is contiguous
+            if root_path is not None and path.startswith(root_path):
+                continue
+            root_path = path
+            # `numchild` counts the children not deleted on their own
+            if deleted_at is None and len(path) > self.model.steplen:
+                removed_children[path[: -self.model.steplen]] += 1
+
+        for parent_path, count in removed_children.items():
+            # floored as treebeard does, a stale count failing no deletion
+            self.model.objects.filter(path=parent_path).update(
+                numchild=Greatest(models.F("numchild") - count, 0)
+            )
+        # Django's own delete, as treebeard's lowers the `numchild` of the parent
+        # of a document deleted on its own a second time
+        models.QuerySet.delete(self.model.objects.filter(pk__in=document_ids))
+
+        document_ids = [str(document_id) for document_id in document_ids]
+        erased = set(document_ids)
+        return document_ids, sorted(
+            key for key in keys if key.split("/", 1)[0] not in erased
+        )
 
 
 class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
