@@ -6,7 +6,12 @@ import {
 
 import { APIError, errorCauses, fetchAPI } from '@/api';
 import { Doc, LinkReach, LinkRole } from '@/docs/doc-management';
-import { syncDocInTree, useTreeContextOrNull } from '@/docs/doc-tree/utils';
+import { KEY_DOC_TREE } from '@/docs/doc-tree/api/useDocTree';
+import {
+  isDocNode,
+  syncDocInTree,
+  useTreeContextOrNull,
+} from '@/docs/doc-tree/utils';
 
 export type UpdateDocLinkParams = Pick<Doc, 'id' | 'link_reach'> &
   Partial<Pick<Doc, 'link_role'>>;
@@ -66,6 +71,18 @@ export function useUpdateDocLink(options?: UseUpdateDocLinkOptions) {
         computed_link_reach: data.link_reach,
         computed_link_role: data.link_role,
       });
+
+      /**
+       * The sub-docs the tree holds inherit the new link: reload them so what
+       * they show (e.g. the icon of the ones whose link differs) follows.
+       */
+      const node =
+        treeContext?.root?.id === variables.id
+          ? treeContext.root
+          : treeContext?.treeData.getNode(variables.id);
+      if (node && isDocNode(node) && node.numchild > 0) {
+        void queryClient.invalidateQueries({ queryKey: [KEY_DOC_TREE] });
+      }
 
       options?.onSuccess?.(data, variables, onMutateResult, context);
     },
