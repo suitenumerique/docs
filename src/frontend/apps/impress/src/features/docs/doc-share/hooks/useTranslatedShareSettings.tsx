@@ -9,7 +9,7 @@ export const useTranslatedShareSettings = () => {
     [LinkReach.RESTRICTED]: t('Private', {
       description: 'Link sharing level: only invited people',
     }),
-    [LinkReach.AUTHENTICATED]: t('Connected', {
+    [LinkReach.AUTHENTICATED]: t('Internal', {
       description: 'Link sharing level: any logged-in user',
     }),
     [LinkReach.PUBLIC]: t('Public', {
