@@ -4,6 +4,8 @@ Tests for Documents API endpoint in impress's core app: update
 # pylint: disable=too-many-lines
 
 import random
+from datetime import datetime
+from datetime import timezone as tz
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
@@ -660,6 +662,36 @@ def test_api_documents_patch_empty_body():
     new_document_values = serializers.DocumentSerializer(instance=document).data
     assert new_document_values == old_document_values
     assert document_updated_at == document.updated_at
+
+
+def test_api_documents_patch_root_updates_both_dates():
+    """
+    Patching a root document should raise its update date and its subtree date,
+    which orders the list view.
+    """
+    user = factories.UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    document = factories.DocumentFactory(users=[(user, "owner")])
+    # Age the dates with a queryset update rather than freeze_time, see
+    # test_models_documents_subtree_updated_at.py
+    past = datetime(2026, 8, 1, 12, 0, 0, tzinfo=tz.utc)
+    models.Document.objects.filter(pk=document.pk).update(
+        updated_at=past, subtree_updated_at=past
+    )
+
+    response = client.patch(
+        f"/api/v1.0/documents/{document.id!s}/",
+        {"title": "new title"},
+        format="json",
+    )
+    assert response.status_code == 200
+
+    document.refresh_from_db(fields=["updated_at", "subtree_updated_at"])
+    assert document.updated_at > past
+    assert document.subtree_updated_at == document.updated_at
 
 
 @pytest.mark.parametrize("via", VIA)

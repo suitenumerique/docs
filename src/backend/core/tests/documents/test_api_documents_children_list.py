@@ -53,6 +53,9 @@ def test_api_documents_children_list_anonymous_public_standalone(
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -76,6 +79,9 @@ def test_api_documents_children_list_anonymous_public_standalone(
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -129,6 +135,9 @@ def test_api_documents_children_list_anonymous_public_parent(django_assert_num_q
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -152,6 +161,9 @@ def test_api_documents_children_list_anonymous_public_parent(django_assert_num_q
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -224,6 +236,9 @@ def test_api_documents_children_list_authenticated_unrelated_public_or_authentic
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -247,6 +262,9 @@ def test_api_documents_children_list_authenticated_unrelated_public_or_authentic
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -305,6 +323,9 @@ def test_api_documents_children_list_authenticated_public_or_authenticated_paren
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -328,6 +349,9 @@ def test_api_documents_children_list_authenticated_public_or_authenticated_paren
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -413,6 +437,9 @@ def test_api_documents_children_list_authenticated_related_direct(
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -436,6 +463,9 @@ def test_api_documents_children_list_authenticated_related_direct(
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -497,6 +527,9 @@ def test_api_documents_children_list_authenticated_related_parent(
                 "nb_accesses_direct": 1,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": grand_parent_access.role,
             },
@@ -520,6 +553,9 @@ def test_api_documents_children_list_authenticated_related_parent(
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": grand_parent_access.role,
             },
@@ -633,6 +669,9 @@ def test_api_documents_children_list_authenticated_related_team_members(
                 "nb_accesses_direct": 0,
                 "path": child1.path,
                 "title": child1.title,
+                "subtree_updated_at": child1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -656,6 +695,9 @@ def test_api_documents_children_list_authenticated_related_team_members(
                 "nb_accesses_direct": 0,
                 "path": child2.path,
                 "title": child2.title,
+                "subtree_updated_at": child2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": child2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },

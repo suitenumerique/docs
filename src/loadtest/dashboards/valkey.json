@@ -1332,7 +1332,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min(redis_sentinel_master_ok_sentinels) by (job, master_name)",
+          "expr": "min(redis_sentinel_master_ok_sentinels{}) by (job, master_name)",
           "legendFormat": "{{job}} {{master_name}} sentinels ok",
           "refId": "A"
         },
@@ -1341,7 +1341,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min(redis_sentinel_master_ok_slaves) by (job, master_name)",
+          "expr": "min(redis_sentinel_master_ok_slaves{}) by (job, master_name)",
           "legendFormat": "{{job}} {{master_name}} replicas ok",
           "refId": "B"
         },
@@ -1350,7 +1350,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min(redis_sentinel_master_ckquorum_status) by (job, master_name)",
+          "expr": "min(redis_sentinel_master_ckquorum_status{}) by (job, master_name)",
           "legendFormat": "{{job}} {{master_name}} quorum",
           "refId": "C"
         }
@@ -1395,7 +1395,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(redis_sentinel_master_status) by (job, master_name, master_status)",
+          "expr": "max(redis_sentinel_master_status{}) by (job, master_name, master_status)",
           "legendFormat": "{{job}} {{master_name}} {{master_status}}",
           "refId": "A"
         }

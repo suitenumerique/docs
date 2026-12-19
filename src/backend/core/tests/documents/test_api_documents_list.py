@@ -80,6 +80,9 @@ def test_api_documents_list_format():
         "numchild": 0,
         "path": document.path,
         "title": document.title,
+        "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": access.role,
     }

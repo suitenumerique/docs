@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: lasuite-docs\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 13:38+0000\n"
-"PO-Revision-Date: 2026-11-24 13:46\n"
+"POT-Creation-Date: 2026-12-16 17:41+0000\n"
+"PO-Revision-Date: 2026-12-17 14:34\n"
 "Last-Translator: \n"
 "Language-Team: Turkish\n"
 "Language: tr_TR\n"
@@ -33,75 +33,75 @@ msgstr ""
 msgid "Personal info"
 msgstr ""
 
-#: core/admin.py:94 core/admin.py:387
+#: core/admin.py:95 core/admin.py:390
 msgid "Permissions"
 msgstr ""
 
-#: core/admin.py:107
+#: core/admin.py:108
 msgid "Important dates"
 msgstr ""
 
-#: core/admin.py:184
+#: core/admin.py:187
 msgid "Permanently delete selected users"
 msgstr ""
 
-#: core/admin.py:191
+#: core/admin.py:194
 msgid "Merge into another user"
 msgstr ""
 
-#: core/admin.py:201
+#: core/admin.py:204
 msgid "Merge users"
 msgstr ""
 
-#: core/admin.py:212
+#: core/admin.py:215
 msgid "Users without email cannot be merged."
 msgstr ""
 
-#: core/admin.py:231
+#: core/admin.py:234
 msgid "Deactivate the least recently used duplicates"
 msgstr ""
 
-#: core/admin.py:262
+#: core/admin.py:265
 msgid "Import job created and queued."
 msgstr ""
 
-#: core/admin.py:266
+#: core/admin.py:269
 msgid "Process selected user reconciliations"
 msgstr ""
 
-#: core/admin.py:309
+#: core/admin.py:312
 msgid "The user to deactivate must be another user."
 msgstr ""
 
-#: core/admin.py:343
+#: core/admin.py:346
 msgid "from"
 msgstr ""
 
-#: core/admin.py:351
+#: core/admin.py:354
 msgid "to"
 msgstr ""
 
-#: core/admin.py:359
+#: core/admin.py:362
 msgid "keep the accesses of the source user"
 msgstr ""
 
-#: core/admin.py:368
+#: core/admin.py:371
 msgid "The source and target users must differ."
 msgstr ""
 
-#: core/admin.py:397
+#: core/admin.py:400
 msgid "Tree structure"
 msgstr ""
 
-#: core/admin.py:451
+#: core/admin.py:454
 msgid "Transfer to another user"
 msgstr ""
 
-#: core/admin.py:461
+#: core/admin.py:464
 msgid "Transfer documents"
 msgstr ""
 
-#: core/admin.py:471
+#: core/admin.py:474
 msgid "No document left to transfer."
 msgstr ""
 
@@ -121,37 +121,69 @@ msgstr ""
 msgid "Favorite"
 msgstr ""
 
-#: core/api/serializers.py:552
-msgid "A new document was created on your behalf!"
+#: core/api/permissions.py:106
+msgid "Invitations can only be sent for a root document."
 msgstr ""
 
-#: core/api/serializers.py:556
-msgid "You have been granted ownership of a new document:"
+#: core/api/permissions.py:176
+msgid "Accesses can only be given on a root document."
 msgstr ""
 
-#: core/api/serializers.py:592
+#: core/api/serializers.py:588
 msgid "This field is required."
 msgstr ""
 
-#: core/api/serializers.py:603
+#: core/api/serializers.py:599
 #, python-format
 msgid "Link reach '%(link_reach)s' is not allowed based on parent document configuration."
 msgstr ""
 
-#: core/api/serializers.py:796
+#: core/api/serializers.py:779
+msgid "The role of an invitation to a sub-document can only be lowered."
+msgstr ""
+
+#: core/api/serializers.py:803
 msgid "The email of an invitation cannot be changed."
 msgstr ""
 
-#: core/api/viewsets.py:1496 core/api/viewsets.py:1504
+#: core/api/viewsets.py:1077
+msgid "Only an owner can move a document out of its tree."
+msgstr ""
+
+#: core/api/viewsets.py:1102
+msgid "You do not have permission to move this document out of its branch."
+msgstr ""
+
+#: core/api/viewsets.py:1114
+msgid "Only an owner can move a document under a document they own."
+msgstr ""
+
+#: core/api/viewsets.py:1153
+msgid "Target parent document does not exist."
+msgstr ""
+
+#: core/api/viewsets.py:1180
+msgid "You do not have permission to move documents as a child to this target document."
+msgstr ""
+
+#: core/api/viewsets.py:1185
+msgid "You do not have permission to move documents as a sibling of this target document."
+msgstr ""
+
+#: core/api/viewsets.py:1197 core/api/viewsets.py:1222
+msgid "Cannot move a document to its own descendant."
+msgstr ""
+
+#: core/api/viewsets.py:1588 core/api/viewsets.py:1596
 #, python-brace-format
 msgid "{title} (copy)"
 msgstr ""
 
-#: core/api/viewsets.py:1573
+#: core/api/viewsets.py:1666
 msgid "Untitled document (copy)"
 msgstr ""
 
-#: core/api/viewsets.py:3485
+#: core/api/viewsets.py:3610
 #, python-format
 msgid "A comment can have a maximum of %(max)d distinct reactions."
 msgstr ""
@@ -216,202 +248,210 @@ msgstr ""
 msgid "Right"
 msgstr ""
 
-#: core/models.py:105
+#: core/models.py:104
 msgid "id"
 msgstr ""
 
-#: core/models.py:106
+#: core/models.py:105
 msgid "primary key for the record as UUID"
 msgstr ""
 
-#: core/models.py:112
+#: core/models.py:111
 msgid "created on"
 msgstr ""
 
-#: core/models.py:113
+#: core/models.py:112
 msgid "date and time at which a record was created"
 msgstr ""
 
-#: core/models.py:118 core/models.py:2555
+#: core/models.py:117 core/models.py:2676
 msgid "updated on"
 msgstr ""
 
-#: core/models.py:119
+#: core/models.py:118
 msgid "date and time at which a record was last updated"
 msgstr ""
 
-#: core/models.py:154
+#: core/models.py:153
 msgid "Several active users are associated with this email."
 msgstr ""
 
-#: core/models.py:163
+#: core/models.py:162
 msgid "We couldn't find a user with this sub but the email is already associated with a registered user."
 msgstr ""
 
-#: core/models.py:174
+#: core/models.py:173
 msgid "sub"
 msgstr ""
 
-#: core/models.py:175
+#: core/models.py:174
 msgid "Required. 255 characters or fewer. ASCII characters only."
 msgstr ""
 
 #: core/models.py:183
+msgid "issuer"
+msgstr ""
+
+#: core/models.py:184
+msgid "The OIDC provider which issued the sub."
+msgstr ""
+
+#: core/models.py:190
 msgid "full name"
 msgstr ""
 
-#: core/models.py:185
+#: core/models.py:192
 msgid "short name"
 msgstr ""
 
-#: core/models.py:188
+#: core/models.py:195
 msgid "identity email address"
 msgstr ""
 
-#: core/models.py:193
+#: core/models.py:200
 msgid "admin email address"
 msgstr ""
 
-#: core/models.py:200
+#: core/models.py:207
 msgid "language"
 msgstr ""
 
-#: core/models.py:201
+#: core/models.py:208
 msgid "The language in which the user wants to see the interface."
 msgstr ""
 
-#: core/models.py:209
+#: core/models.py:216
 msgid "The timezone in which the user wants to see times."
 msgstr ""
 
-#: core/models.py:212
+#: core/models.py:219
 msgid "device"
 msgstr ""
 
-#: core/models.py:214
+#: core/models.py:221
 msgid "Whether the user is a device or a real user."
 msgstr ""
 
-#: core/models.py:217
+#: core/models.py:224
 msgid "staff status"
 msgstr ""
 
-#: core/models.py:219
+#: core/models.py:226
 msgid "Whether the user can log into this admin site."
 msgstr ""
 
-#: core/models.py:222
+#: core/models.py:229
 msgid "active"
 msgstr ""
 
-#: core/models.py:225
+#: core/models.py:232
 msgid "Whether this user should be treated as active. Unselect this instead of deleting accounts."
 msgstr ""
 
-#: core/models.py:230
+#: core/models.py:237
 msgid "first connection status"
 msgstr ""
 
-#: core/models.py:232
+#: core/models.py:239
 msgid "Whether the user has completed the first connection process."
 msgstr ""
 
-#: core/models.py:242
+#: core/models.py:249
 msgid "user"
 msgstr ""
 
-#: core/models.py:243
+#: core/models.py:250
 msgid "users"
 msgstr ""
 
-#: core/models.py:505
+#: core/models.py:514
 msgid "Active email address"
 msgstr ""
 
-#: core/models.py:506
+#: core/models.py:515
 msgid "Email address to deactivate"
 msgstr ""
 
-#: core/models.py:535
+#: core/models.py:544
 msgid "Unique ID in the source file"
 msgstr ""
 
-#: core/models.py:541 core/models.py:883
+#: core/models.py:550 core/models.py:894
 msgid "Pending"
 msgstr ""
 
-#: core/models.py:542
+#: core/models.py:551
 msgid "Ready"
 msgstr ""
 
-#: core/models.py:543 core/models.py:885
+#: core/models.py:552 core/models.py:896
 msgid "Done"
 msgstr ""
 
-#: core/models.py:544 core/models.py:886
+#: core/models.py:553 core/models.py:897
 msgid "Error"
 msgstr ""
 
-#: core/models.py:552
+#: core/models.py:561
 msgid "user reconciliation"
 msgstr ""
 
-#: core/models.py:553
+#: core/models.py:562
 msgid "user reconciliations"
 msgstr ""
 
-#: core/models.py:835
+#: core/models.py:846
 msgid "You have requested a reconciliation of your user accounts on Docs.\n"
 "            To confirm that you are the one who initiated the request\n"
 "            and that this email belongs to you:"
 msgstr ""
 
-#: core/models.py:841
+#: core/models.py:852
 msgid "Confirm by clicking the link to start the reconciliation"
 msgstr ""
 
-#: core/models.py:846 core/models.py:952
+#: core/models.py:857 core/models.py:965
 msgid "Click here"
 msgstr ""
 
-#: core/models.py:847
+#: core/models.py:858
 msgid "Confirm"
 msgstr ""
 
-#: core/models.py:858
+#: core/models.py:869
 msgid "Your reconciliation request has been processed.\n"
 "            New documents are likely associated with your account:"
 msgstr ""
 
-#: core/models.py:863
+#: core/models.py:874
 msgid "Your accounts have been merged"
 msgstr ""
 
-#: core/models.py:868
+#: core/models.py:879
 msgid "Click here to see"
 msgstr ""
 
-#: core/models.py:869
+#: core/models.py:880
 msgid "See my documents"
 msgstr ""
 
-#: core/models.py:879
+#: core/models.py:890
 msgid "CSV file"
 msgstr ""
 
-#: core/models.py:884
+#: core/models.py:895
 msgid "Running"
 msgstr ""
 
-#: core/models.py:894
+#: core/models.py:905
 msgid "user reconciliation CSV import"
 msgstr ""
 
-#: core/models.py:895
+#: core/models.py:906
 msgid "user reconciliation CSV imports"
 msgstr ""
 
-#: core/models.py:939
+#: core/models.py:952
 #, python-brace-format
 msgid "Your request for reconciliation was unsuccessful.\n"
 "            Reconciliation failed for the following email addresses:\n"
@@ -420,278 +460,294 @@ msgid "Your request for reconciliation was unsuccessful.\n"
 "            You can submit another request with the valid email addresses."
 msgstr ""
 
-#: core/models.py:947
+#: core/models.py:960
 msgid "Reconciliation of your Docs accounts not completed"
 msgstr ""
 
-#: core/models.py:953
+#: core/models.py:966
 msgid "Make a new request"
 msgstr ""
 
-#: core/models.py:1068
+#: core/models.py:1093
 msgid "title"
 msgstr ""
 
-#: core/models.py:1069
+#: core/models.py:1094
 msgid "excerpt"
 msgstr ""
 
-#: core/models.py:1116
+#: core/models.py:1129
+msgid "subtree updated on"
+msgstr ""
+
+#: core/models.py:1131
+msgid "date and time at which the document or one of its descendants was last updated"
+msgstr ""
+
+#: core/models.py:1152
 msgid "Document"
 msgstr ""
 
-#: core/models.py:1117
+#: core/models.py:1153
 msgid "Documents"
 msgstr ""
 
-#: core/models.py:1134 core/models.py:1529 core/models.py:2369
+#: core/models.py:1170 core/models.py:1629 core/models.py:2481
 msgid "Untitled Document"
 msgstr ""
 
-#: core/models.py:1530
+#: core/models.py:1630
 msgid "Open"
 msgstr ""
 
-#: core/models.py:1565
+#: core/models.py:1667
 #, python-brace-format
 msgid "{name} shared a document with you!"
 msgstr ""
 
-#: core/models.py:1569
+#: core/models.py:1671
 #, python-brace-format
 msgid "{name} invited you with the role \"{role}\" on the following document:"
 msgstr ""
 
-#: core/models.py:1575
+#: core/models.py:1677
 #, python-brace-format
 msgid "{name} shared a document with you: {title}"
 msgstr ""
 
-#: core/models.py:1675
+#: core/models.py:1778
 msgid "Document/user link trace"
 msgstr ""
 
-#: core/models.py:1676
+#: core/models.py:1779
 msgid "Document/user link traces"
 msgstr ""
 
-#: core/models.py:1682
+#: core/models.py:1785
 msgid "A link trace already exists for this document/user."
 msgstr ""
 
-#: core/models.py:1705
+#: core/models.py:1808
 msgid "Document favorite"
 msgstr ""
 
-#: core/models.py:1706
+#: core/models.py:1809
 msgid "Document favorites"
 msgstr ""
 
-#: core/models.py:1712
+#: core/models.py:1815
 msgid "This document is already targeted by a favorite relation instance for the same user."
 msgstr ""
 
-#: core/models.py:1734
+#: core/models.py:1837
 msgid "Document/user relation"
 msgstr ""
 
-#: core/models.py:1735
+#: core/models.py:1838
 msgid "Document/user relations"
 msgstr ""
 
-#: core/models.py:1741
+#: core/models.py:1844
 msgid "This user is already in this document."
 msgstr ""
 
-#: core/models.py:1747
+#: core/models.py:1850
 msgid "This team is already in this document."
 msgstr ""
 
-#: core/models.py:1753
+#: core/models.py:1856
 msgid "Either user or team must be set, not both."
 msgstr ""
 
-#: core/models.py:1913
+#: core/models.py:2025
 msgid "Document ask for access"
 msgstr ""
 
-#: core/models.py:1914
+#: core/models.py:2026
 msgid "Document ask for accesses"
 msgstr ""
 
-#: core/models.py:1920
+#: core/models.py:2032
 msgid "This user has already asked for access to this document."
 msgstr ""
 
-#: core/models.py:2043
+#: core/models.py:2155
 msgid "This user already has this role or a higher one on this document."
 msgstr ""
 
-#: core/models.py:2069
+#: core/models.py:2181
 #, python-brace-format
 msgid "{name} would like access to a document!"
 msgstr ""
 
-#: core/models.py:2073
+#: core/models.py:2185
 #, python-brace-format
 msgid "{name} would like access to the following document:"
 msgstr ""
 
-#: core/models.py:2079
+#: core/models.py:2191
 #, python-brace-format
 msgid "{name} is asking for access to the document: {title}"
 msgstr ""
 
-#: core/models.py:2121
+#: core/models.py:2233
 msgid "Thread"
 msgstr ""
 
-#: core/models.py:2122
+#: core/models.py:2234
 msgid "Threads"
 msgstr ""
 
-#: core/models.py:2125 core/models.py:2177
+#: core/models.py:2237 core/models.py:2289
 msgid "Anonymous"
 msgstr ""
 
-#: core/models.py:2172
+#: core/models.py:2284
 msgid "Comment"
 msgstr ""
 
-#: core/models.py:2173
+#: core/models.py:2285
 msgid "Comments"
 msgstr ""
 
-#: core/models.py:2222
+#: core/models.py:2334
 msgid "This emoji has already been reacted to this comment."
 msgstr ""
 
-#: core/models.py:2226
+#: core/models.py:2338
 msgid "Reaction"
 msgstr ""
 
-#: core/models.py:2227
+#: core/models.py:2339
 msgid "Reactions"
 msgstr ""
 
-#: core/models.py:2278
+#: core/models.py:2390
 msgid "Mention"
 msgstr ""
 
-#: core/models.py:2279
+#: core/models.py:2391
 msgid "Mentions"
 msgstr ""
 
-#: core/models.py:2292
+#: core/models.py:2404
 msgid "a deleted user"
 msgstr ""
 
-#: core/models.py:2302
+#: core/models.py:2414
 msgid "The thread does not belong to this document."
 msgstr ""
 
-#: core/models.py:2371
+#: core/models.py:2483
 #, python-brace-format
 msgid "{name} mentioned you in a comment in \"{title}\""
 msgstr ""
 
-#: core/models.py:2375
+#: core/models.py:2487
 #, python-brace-format
 msgid "{name} mentioned you in a comment in the following document:"
 msgstr ""
 
-#: core/models.py:2378
+#: core/models.py:2490
 #, python-brace-format
 msgid "{name} mentioned you in \"{title}\""
 msgstr ""
 
-#: core/models.py:2381
+#: core/models.py:2493
 #, python-brace-format
 msgid "{name} mentioned you in the following document:"
 msgstr ""
 
-#: core/models.py:2407
+#: core/models.py:2519
 msgid "email address"
 msgstr ""
 
-#: core/models.py:2426
+#: core/models.py:2538
 msgid "Document invitation"
 msgstr ""
 
-#: core/models.py:2427
+#: core/models.py:2539
 msgid "Document invitations"
 msgstr ""
 
-#: core/models.py:2452
+#: core/models.py:2564
 msgid "This email is already associated to a registered user."
 msgstr ""
 
-#: core/models.py:2507
+#: core/models.py:2628
 msgid "Migrated"
 msgstr ""
 
-#: core/models.py:2508
+#: core/models.py:2629
 msgid "Already migrated"
 msgstr ""
 
-#: core/models.py:2509
+#: core/models.py:2630
 msgid "Nothing in the object storage"
 msgstr ""
 
-#: core/models.py:2510
+#: core/models.py:2631
 msgid "No readable version"
 msgstr ""
 
-#: core/models.py:2511
+#: core/models.py:2632
 msgid "Failed"
 msgstr ""
 
-#: core/models.py:2535
+#: core/models.py:2656
 msgid "status"
 msgstr ""
 
-#: core/models.py:2537
+#: core/models.py:2658
 msgid "versions"
 msgstr ""
 
-#: core/models.py:2540
+#: core/models.py:2661
 msgid "applied"
 msgstr ""
 
-#: core/models.py:2541
+#: core/models.py:2662
 msgid "versions that added content, one activity entry each"
 msgstr ""
 
-#: core/models.py:2545
+#: core/models.py:2666
 msgid "skipped"
 msgstr ""
 
-#: core/models.py:2546
+#: core/models.py:2667
 msgid "versions that could not be read"
 msgstr ""
 
-#: core/models.py:2550
+#: core/models.py:2671
 msgid "dropped"
 msgstr ""
 
-#: core/models.py:2551
+#: core/models.py:2672
 msgid "versions older than the ones the server replays"
 msgstr ""
 
-#: core/models.py:2553
+#: core/models.py:2674
 msgid "duration"
 msgstr ""
 
-#: core/models.py:2554
+#: core/models.py:2675
 msgid "error"
 msgstr ""
 
-#: core/models.py:2559
+#: core/models.py:2680
 msgid "Document migration"
 msgstr ""
 
-#: core/models.py:2560
+#: core/models.py:2681
 msgid "Document migrations"
+msgstr ""
+
+#: core/tasks/mail.py:104
+msgid "A new document was created on your behalf!"
+msgstr ""
+
+#: core/tasks/mail.py:106
+msgid "You have been granted ownership of a new document:"
 msgstr ""
 
 #: core/templates/core/admin/merge_users.html:5
@@ -724,9 +780,5 @@ msgstr ""
 #: core/templates/mail/text/template.txt:17
 #, python-format
 msgid " Brought to you by %(brandname)s "
-msgstr ""
-
-#: impress/settings.py:1038
-msgid "Docs AI"
 msgstr ""
 

@@ -62,6 +62,61 @@ describe('DocsGridItemDate', () => {
     });
   });
 
+  it('should render the subtree_updated_at field when the list gives it', async () => {
+    const user = userEvent.setup();
+    const subtreeUpdatedAt = DateTime.now().minus({ minutes: 1 });
+
+    render(
+      <DocsGridItemDate
+        doc={
+          {
+            subtree_updated_at: subtreeUpdatedAt.toISO(),
+            updated_at: DateTime.now().minus({ days: 5 }).toISO(),
+          } as Doc
+        }
+        isInTrashbin={false}
+      />,
+      { wrapper: AppWrapper },
+    );
+
+    expect(screen.queryByText('5 days ago')).not.toBeInTheDocument();
+    const relativeDate = screen.getByText('1 minute ago');
+    expect(relativeDate).toHaveAttribute('datetime', subtreeUpdatedAt.toISO());
+
+    fireEvent.pointerMove(relativeDate, { pointerType: 'mouse' });
+    await user.hover(relativeDate);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      subtreeUpdatedAt.setLocale('en').toLocaleString({
+        month: '2-digit',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
+  });
+
+  it('should render the date given by the caller', () => {
+    const updatedAt = DateTime.now().minus({ days: 5 }).toISO();
+
+    render(
+      <DocsGridItemDate
+        doc={
+          {
+            subtree_updated_at: DateTime.now().minus({ minutes: 1 }).toISO(),
+            updated_at: updatedAt,
+          } as Doc
+        }
+        isInTrashbin={false}
+        updatedAt={updatedAt}
+      />,
+      { wrapper: AppWrapper },
+    );
+
+    expect(screen.getByText('5 days ago')).toBeInTheDocument();
+    expect(screen.queryByText('1 minute ago')).not.toBeInTheDocument();
+  });
+
   it(`should render rendered the updated_at field in the correct language`, async () => {
     await act(async () => {
       await i18next.changeLanguage('fr');

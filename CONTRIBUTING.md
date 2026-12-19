@@ -160,7 +160,7 @@ One commit = one concern = one story, told completely.
 
 The changelog entry should include a brief summary of the changes, this helps in tracking changes effectively and keeping everyone informed.
 
-We usually include the title of the pull request, followed by the pull request ID. The changelog line **should be less than 80 characters**.
+We usually include the title of the pull request, followed by the pull request ID (not the issue number). The changelog line **should be less than 80 characters**.
 
 Example Changelog Message:
 

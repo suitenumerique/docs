@@ -37,7 +37,11 @@ export const DocsGridItem = ({
 
   const { t } = useTranslation();
   const { isSmallMobile, isLargeScreen } = useResponsiveStore();
-  const { dateToDisplay } = useDateToDisplay(doc, isInTrashbin);
+  const { dateToDisplay } = useDateToDisplay(
+    doc,
+    isInTrashbin,
+    getLastUpdate(doc),
+  );
   const { openPanel } = useLeftPanelStore();
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -164,10 +168,13 @@ export const DocsGridItemTitle = ({
   doc,
   withTooltip,
   breadcrumb,
+  updatedAt,
 }: {
   doc: Doc;
   withTooltip: boolean;
   breadcrumb?: string;
+  // The date to show, the latest update of the subtree by default
+  updatedAt?: string;
 }) => {
   const { t } = useTranslation();
   const { isDesktop, isSmallMobile } = useResponsiveStore();
@@ -188,6 +195,7 @@ export const DocsGridItemTitle = ({
       <SimpleDocItem
         doc={doc}
         showDate={isSmallMobile}
+        updatedAt={updatedAt ?? getLastUpdate(doc)}
         breadcrumb={breadcrumb}
       />
       <Box $direction="row" $align="center" $gap="3xs">
@@ -264,12 +272,21 @@ const IconPublic = ({ isPublic }: { isPublic: boolean }) => {
   );
 };
 
-const useDateToDisplay = (doc: Doc, isInTrashbin: boolean) => {
+// The list is ordered by the latest update of the subtree, show that date.
+// It falls back on the own date of the document for a response cached offline
+// before the field existed.
+const getLastUpdate = (doc: Doc) => doc.subtree_updated_at ?? doc.updated_at;
+
+const useDateToDisplay = (
+  doc: Doc,
+  isInTrashbin: boolean,
+  lastUpdate: string,
+) => {
   const { data: config } = useConfig();
   const { t } = useTranslation();
   const { relativeDate, calculateDaysLeft } = useDate();
 
-  let dateToDisplay = relativeDate(doc.updated_at);
+  let dateToDisplay = relativeDate(lastUpdate);
   let isRelativeDate = true;
 
   if (isInTrashbin && config?.TRASHBIN_CUTOFF_DAYS && doc.deleted_at) {
@@ -288,11 +305,19 @@ const useDateToDisplay = (doc: Doc, isInTrashbin: boolean) => {
 export const DocsGridItemDate = ({
   doc,
   isInTrashbin,
+  updatedAt,
 }: {
   doc: Doc;
   isInTrashbin: boolean;
+  // The date to show, the latest update of the subtree by default
+  updatedAt?: string;
 }) => {
-  const { dateToDisplay, isRelativeDate } = useDateToDisplay(doc, isInTrashbin);
+  const lastUpdate = updatedAt ?? getLastUpdate(doc);
+  const { dateToDisplay, isRelativeDate } = useDateToDisplay(
+    doc,
+    isInTrashbin,
+    lastUpdate,
+  );
   const { formatDate } = useDate();
 
   return (
@@ -304,8 +329,8 @@ export const DocsGridItemDate = ({
       $shrink="0"
     >
       {isRelativeDate ? (
-        <Tooltip content={formatDate(doc.updated_at)} placement="top">
-          <time dateTime={doc.updated_at}>{dateToDisplay}</time>
+        <Tooltip content={formatDate(lastUpdate)} placement="top">
+          <time dateTime={lastUpdate}>{dateToDisplay}</time>
         </Tooltip>
       ) : (
         dateToDisplay
