@@ -16,6 +16,8 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-17
+
 - The Helm chart can run several celery workers, with the new list
   `backend.celeryWorkers`. Each entry gives one worker Deployment, named
   `<fullname>-celery-worker-<name>`. A worker with `-Q <queue>` in its `args`

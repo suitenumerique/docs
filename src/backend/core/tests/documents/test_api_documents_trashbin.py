@@ -135,6 +135,9 @@ def test_api_documents_trashbin_format():
                 "numchild": 0,
                 "path": other_document_to_delete.path,
                 "title": other_document_to_delete.title,
+                "subtree_updated_at": (
+                    other_document_to_delete.subtree_updated_at.isoformat()
+                ).replace("+00:00", "Z"),
                 "updated_at": other_document_to_delete.updated_at.isoformat().replace(
                     "+00:00", "Z"
                 ),
@@ -199,6 +202,9 @@ def test_api_documents_trashbin_format():
                 "numchild": 0,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": "owner",
             },

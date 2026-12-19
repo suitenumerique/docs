@@ -793,7 +793,7 @@
     {
       "type": "timeseries",
       "title": "Celery queue length",
-      "description": "One queue for the whole deployment, reported by every replica: max, not sum. The delete, restore and access cascades land on it.",
+      "description": "One sample per queue: the default one and each queue of CELERY_TASK_ROUTES. Every replica reports the same numbers: max, not sum. The delete, restore and access cascades land on the default queue unless a route sends them elsewhere.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -804,7 +804,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(docs_celery_queue_length) by (queue)",
+          "expr": "max(docs_celery_queue_length{}) by (queue)",
           "legendFormat": "{{queue}}",
           "refId": "A"
         }
@@ -907,7 +907,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(k6_http_reqs_total[$__rate_interval])) by (name)",
+          "expr": "sum(rate(k6_http_reqs_total{}[$__rate_interval])) by (name)",
           "legendFormat": "{{name}}",
           "refId": "A"
         }
@@ -1001,7 +1001,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(k6_http_req_failed_rate)",
+          "expr": "max(k6_http_req_failed_rate{})",
           "legendFormat": "requests failed",
           "refId": "A"
         },
@@ -1010,7 +1010,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "1 - max(k6_checks_rate)",
+          "expr": "1 - max(k6_checks_rate{})",
           "legendFormat": "checks failed",
           "refId": "B"
         }
@@ -1057,7 +1057,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(k6_vus)",
+          "expr": "max(k6_vus{})",
           "legendFormat": "VUs",
           "refId": "A"
         },
@@ -1066,7 +1066,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(k6_dropped_iterations_total[$__rate_interval]))",
+          "expr": "sum(rate(k6_dropped_iterations_total{}[$__rate_interval]))",
           "legendFormat": "dropped/s",
           "refId": "B"
         }

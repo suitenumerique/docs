@@ -197,6 +197,10 @@ def test_api_documents_list_ordering_default_sub_document_updated():
         "+00:00", "Z"
     )
     assert oldest.updated_at < grandchild.updated_at
+    # the list shows the date it is sorted by
+    assert results[0][
+        "subtree_updated_at"
+    ] == grandchild.updated_at.isoformat().replace("+00:00", "Z")
 
 
 def test_api_documents_list_ordering_default_highest_accessible_document():

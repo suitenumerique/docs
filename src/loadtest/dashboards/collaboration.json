@@ -526,7 +526,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(yhub_worker_pending_tasks)",
+          "expr": "max(yhub_worker_pending_tasks{})",
           "legendFormat": "pending",
           "refId": "A"
         }
@@ -889,7 +889,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(swarm_clients) by (state)",
+          "expr": "sum(swarm_clients{}) by (state)",
           "legendFormat": "{{state}}",
           "refId": "A"
         }
@@ -1055,7 +1055,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(swarm_reconnects_total[$__rate_interval]))",
+          "expr": "sum(rate(swarm_reconnects_total{}[$__rate_interval]))",
           "legendFormat": "reconnects",
           "refId": "A"
         },
@@ -1064,7 +1064,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(swarm_upgrade_failures_total[$__rate_interval])) by (status)",
+          "expr": "sum(rate(swarm_upgrade_failures_total{}[$__rate_interval])) by (status)",
           "legendFormat": "refused {{status}}",
           "refId": "B"
         }
@@ -1109,7 +1109,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(swarm_ws_closes_total[$__rate_interval])) by (code)",
+          "expr": "sum(rate(swarm_ws_closes_total{}[$__rate_interval])) by (code)",
           "legendFormat": "{{code}}",
           "refId": "A"
         }
@@ -1154,7 +1154,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(swarm_ws_bytes_total[$__rate_interval])) by (direction)",
+          "expr": "sum(rate(swarm_ws_bytes_total{}[$__rate_interval])) by (direction)",
           "legendFormat": "{{direction}}",
           "refId": "A"
         }
