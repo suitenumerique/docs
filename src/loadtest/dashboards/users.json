@@ -222,7 +222,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(canary_iterations_total[$__rate_interval])) by (result)",
+          "expr": "sum(rate(canary_iterations_total{}[$__rate_interval])) by (result)",
           "legendFormat": "{{result}}",
           "refId": "A"
         }
@@ -271,7 +271,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(canary_failures_total[$__rate_interval])) by (step)",
+          "expr": "sum(increase(canary_failures_total{}[$__rate_interval])) by (step)",
           "legendFormat": "{{step}}",
           "refId": "A"
         }
@@ -316,7 +316,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(canary_console_errors_total[$__rate_interval]))",
+          "expr": "sum(rate(canary_console_errors_total{}[$__rate_interval]))",
           "legendFormat": "errors/s",
           "refId": "A"
         }
@@ -361,7 +361,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(canary_pairs)",
+          "expr": "sum(canary_pairs{})",
           "legendFormat": "pairs",
           "refId": "A"
         }
@@ -579,7 +579,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(k6_http_req_failed_rate)",
+          "expr": "max(k6_http_req_failed_rate{})",
           "legendFormat": "failed",
           "refId": "A"
         },
@@ -588,7 +588,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "1 - max(k6_checks_rate)",
+          "expr": "1 - max(k6_checks_rate{})",
           "legendFormat": "checks failed",
           "refId": "B"
         }

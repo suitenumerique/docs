@@ -323,6 +323,9 @@ def test_api_documents_all_format():
     access = factories.UserDocumentAccessFactory(document=document, user=user)
     child = factories.DocumentFactory(parent=document)
 
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+
     response = client.get("/api/v1.0/documents/all/")
 
     assert response.status_code == 200
@@ -358,6 +361,9 @@ def test_api_documents_all_format():
         "numchild": 1,
         "path": document.path,
         "title": document.title,
+        "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": access.role,
     }

@@ -26,6 +26,10 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
     with django_assert_num_queries(14):
         APIClient().get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     with django_assert_num_queries(4):
         response = APIClient().get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
@@ -61,6 +65,9 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
                         "nb_accesses_direct": 0,
                         "path": child.path,
                         "title": child.title,
+                        "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": child.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -85,6 +92,9 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
                 "nb_accesses_direct": 0,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -109,6 +119,9 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
                 "nb_accesses_direct": 0,
                 "path": sibling1.path,
                 "title": sibling1.title,
+                "subtree_updated_at": sibling1.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": sibling1.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -133,6 +146,9 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
                 "nb_accesses_direct": 0,
                 "path": sibling2.path,
                 "title": sibling2.title,
+                "subtree_updated_at": sibling2.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": sibling2.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -153,6 +169,9 @@ def test_api_documents_tree_list_anonymous_public_standalone(django_assert_num_q
         "nb_accesses_direct": 0,
         "path": parent.path,
         "title": parent.title,
+        "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": None,
     }
@@ -184,6 +203,11 @@ def test_api_documents_tree_list_anonymous_public_parent():
     )
     document_sibling = factories.DocumentFactory(parent=parent)
     child = factories.DocumentFactory(link_reach="public", parent=document)
+
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+    grand_parent.refresh_from_db(fields=["subtree_updated_at"])
 
     response = APIClient().get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
@@ -226,6 +250,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
                                 "nb_accesses_direct": 0,
                                 "path": child.path,
                                 "title": child.title,
+                                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                                    "+00:00", "Z"
+                                ),
                                 "updated_at": child.updated_at.isoformat().replace(
                                     "+00:00", "Z"
                                 ),
@@ -250,6 +277,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
                         "nb_accesses_direct": 0,
                         "path": document.path,
                         "title": document.title,
+                        "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": document.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -278,6 +308,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
                         "nb_accesses_direct": 0,
                         "path": document_sibling.path,
                         "title": document_sibling.title,
+                        "subtree_updated_at": (
+                            document_sibling.subtree_updated_at.isoformat()
+                        ).replace("+00:00", "Z"),
                         "updated_at": document_sibling.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -300,6 +333,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
                 "nb_accesses_direct": 0,
                 "path": parent.path,
                 "title": parent.title,
+                "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -326,6 +362,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
                 "nb_accesses_direct": 0,
                 "path": parent_sibling.path,
                 "title": parent_sibling.title,
+                "subtree_updated_at": parent_sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent_sibling.updated_at.isoformat().replace(
                     "+00:00", "Z"
                 ),
@@ -348,6 +387,9 @@ def test_api_documents_tree_list_anonymous_public_parent():
         "nb_accesses_direct": 0,
         "path": grand_parent.path,
         "title": grand_parent.title,
+        "subtree_updated_at": grand_parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": grand_parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": None,
     }
@@ -391,6 +433,10 @@ def test_api_documents_tree_list_authenticated_unrelated_public_or_authenticated
     with django_assert_num_queries(13):
         client.get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     with django_assert_num_queries(5):
         response = client.get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
@@ -428,6 +474,9 @@ def test_api_documents_tree_list_authenticated_unrelated_public_or_authenticated
                         "nb_accesses_direct": 0,
                         "path": child.path,
                         "title": child.title,
+                        "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": child.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -450,6 +499,9 @@ def test_api_documents_tree_list_authenticated_unrelated_public_or_authenticated
                 "nb_accesses_direct": 0,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -474,6 +526,9 @@ def test_api_documents_tree_list_authenticated_unrelated_public_or_authenticated
                 "nb_accesses_direct": 0,
                 "path": sibling.path,
                 "title": sibling.title,
+                "subtree_updated_at": sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": sibling.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -494,6 +549,9 @@ def test_api_documents_tree_list_authenticated_unrelated_public_or_authenticated
         "nb_accesses_direct": 0,
         "path": parent.path,
         "title": parent.title,
+        "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": None,
     }
@@ -530,6 +588,11 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
     child = factories.DocumentFactory(
         link_reach=random.choice(["public", "authenticated"]), parent=document
     )
+
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+    grand_parent.refresh_from_db(fields=["subtree_updated_at"])
 
     response = client.get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
@@ -572,6 +635,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
                                 "nb_accesses_direct": 0,
                                 "path": child.path,
                                 "title": child.title,
+                                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                                    "+00:00", "Z"
+                                ),
                                 "updated_at": child.updated_at.isoformat().replace(
                                     "+00:00", "Z"
                                 ),
@@ -596,6 +662,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
                         "nb_accesses_direct": 0,
                         "path": document.path,
                         "title": document.title,
+                        "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": document.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -624,6 +693,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
                         "nb_accesses_direct": 0,
                         "path": document_sibling.path,
                         "title": document_sibling.title,
+                        "subtree_updated_at": (
+                            document_sibling.subtree_updated_at.isoformat()
+                        ).replace("+00:00", "Z"),
                         "updated_at": document_sibling.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -646,6 +718,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
                 "nb_accesses_direct": 0,
                 "path": parent.path,
                 "title": parent.title,
+                "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": None,
             },
@@ -672,6 +747,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
                 "nb_accesses_direct": 0,
                 "path": parent_sibling.path,
                 "title": parent_sibling.title,
+                "subtree_updated_at": parent_sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent_sibling.updated_at.isoformat().replace(
                     "+00:00", "Z"
                 ),
@@ -694,6 +772,9 @@ def test_api_documents_tree_list_authenticated_public_or_authenticated_parent(
         "nb_accesses_direct": 0,
         "path": grand_parent.path,
         "title": grand_parent.title,
+        "subtree_updated_at": grand_parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": grand_parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": None,
     }
@@ -739,6 +820,10 @@ def test_api_documents_tree_list_authenticated_related_direct():
     document, sibling = factories.DocumentFactory.create_batch(2, parent=parent)
     child = factories.DocumentFactory(link_reach="public", parent=document)
 
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     response = client.get(
         f"/api/v1.0/documents/{document.id!s}/tree/",
     )
@@ -776,6 +861,9 @@ def test_api_documents_tree_list_authenticated_related_direct():
                         "nb_accesses_direct": 0,
                         "path": child.path,
                         "title": child.title,
+                        "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": child.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -798,6 +886,9 @@ def test_api_documents_tree_list_authenticated_related_direct():
                 "nb_accesses_direct": 0,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -822,6 +913,9 @@ def test_api_documents_tree_list_authenticated_related_direct():
                 "nb_accesses_direct": 0,
                 "path": sibling.path,
                 "title": sibling.title,
+                "subtree_updated_at": sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": sibling.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -842,6 +936,9 @@ def test_api_documents_tree_list_authenticated_related_direct():
         "nb_accesses_direct": 2,
         "path": parent.path,
         "title": parent.title,
+        "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": access.role,
     }
@@ -882,6 +979,11 @@ def test_api_documents_tree_list_authenticated_related_parent():
     child = factories.DocumentFactory(
         link_reach="restricted", link_role="reader", parent=document
     )
+
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+    grand_parent.refresh_from_db(fields=["subtree_updated_at"])
 
     response = client.get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
@@ -924,6 +1026,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
                                 "nb_accesses_direct": 0,
                                 "path": child.path,
                                 "title": child.title,
+                                "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                                    "+00:00", "Z"
+                                ),
                                 "updated_at": child.updated_at.isoformat().replace(
                                     "+00:00", "Z"
                                 ),
@@ -948,6 +1053,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
                         "nb_accesses_direct": 0,
                         "path": document.path,
                         "title": document.title,
+                        "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": document.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -976,6 +1084,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
                         "nb_accesses_direct": 0,
                         "path": document_sibling.path,
                         "title": document_sibling.title,
+                        "subtree_updated_at": (
+                            document_sibling.subtree_updated_at.isoformat()
+                        ).replace("+00:00", "Z"),
                         "updated_at": document_sibling.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -998,6 +1109,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
                 "nb_accesses_direct": 0,
                 "path": parent.path,
                 "title": parent.title,
+                "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -1024,6 +1138,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
                 "nb_accesses_direct": 0,
                 "path": parent_sibling.path,
                 "title": parent_sibling.title,
+                "subtree_updated_at": parent_sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": parent_sibling.updated_at.isoformat().replace(
                     "+00:00", "Z"
                 ),
@@ -1046,6 +1163,9 @@ def test_api_documents_tree_list_authenticated_related_parent():
         "nb_accesses_direct": 2,
         "path": grand_parent.path,
         "title": grand_parent.title,
+        "subtree_updated_at": grand_parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": grand_parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": access.role,
     }
@@ -1099,6 +1219,10 @@ def test_api_documents_tree_list_authenticated_related_team_members(
     access = factories.TeamDocumentAccessFactory(document=parent, team="myteam")
     factories.TeamDocumentAccessFactory(document=parent, team="another-team")
 
+    # creating a descendant raised the subtree date in database
+    document.refresh_from_db(fields=["subtree_updated_at"])
+    parent.refresh_from_db(fields=["subtree_updated_at"])
+
     response = client.get(f"/api/v1.0/documents/{document.id!s}/tree/")
 
     # pylint: disable=R0801
@@ -1136,6 +1260,9 @@ def test_api_documents_tree_list_authenticated_related_team_members(
                         "nb_accesses_direct": 0,
                         "path": child.path,
                         "title": child.title,
+                        "subtree_updated_at": child.subtree_updated_at.isoformat().replace(
+                            "+00:00", "Z"
+                        ),
                         "updated_at": child.updated_at.isoformat().replace(
                             "+00:00", "Z"
                         ),
@@ -1158,6 +1285,9 @@ def test_api_documents_tree_list_authenticated_related_team_members(
                 "nb_accesses_direct": 0,
                 "path": document.path,
                 "title": document.title,
+                "subtree_updated_at": document.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": document.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -1182,6 +1312,9 @@ def test_api_documents_tree_list_authenticated_related_team_members(
                 "nb_accesses_direct": 0,
                 "path": sibling.path,
                 "title": sibling.title,
+                "subtree_updated_at": sibling.subtree_updated_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
                 "updated_at": sibling.updated_at.isoformat().replace("+00:00", "Z"),
                 "user_role": access.role,
             },
@@ -1202,6 +1335,9 @@ def test_api_documents_tree_list_authenticated_related_team_members(
         "nb_accesses_direct": 2,
         "path": parent.path,
         "title": parent.title,
+        "subtree_updated_at": parent.subtree_updated_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
         "updated_at": parent.updated_at.isoformat().replace("+00:00", "Z"),
         "user_role": access.role,
     }

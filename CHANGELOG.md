@@ -6,9 +6,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v6.2.0] - 2026-12-17
+
 ### Added
 
-- ✨(frontend) let an instance turn the posthog pageviews off
+- ✨(frontend) let an instance turn the posthog pageviews off #3104
 - ✨(backend) allow OIDC back-channel logout configuration #2953
 - 🔒️(frontend) add a configurable Content-Security-Policy to the pages #3100
 - ✨(frontend) mark the current user in mention suggestions #3032
@@ -16,22 +18,24 @@ and this project adheres to
 - ✨(frontend) allow sorting the starred documents list #3076
 - ✨(backend) merge the duplicates when migrating the users to accounts #3105
 - ✨(frontend) remove the local copy of a doc when access to it is lost #3118
-- ✨(backend) add posthog_alias_emails to merge the PostHog persons by 
+- ✨(backend) add posthog_alias_emails to merge the PostHog persons by
   email #3114
-- ✨(backend) add the EMAIL_TIMEOUT setting to limit the wait for the 
+- ✨(backend) add the EMAIL_TIMEOUT setting to limit the wait for the
   SMTP server #3173
 - ✨(backend) route the celery tasks to dedicated queues #3175
 - ✨(helm) configure several celery workers, each with its own queues #3175
+- ✨(backend) measure each routed celery queue in docs_celery_queue_length
+  #3179
 
 ### Changed
 
-- 💄(frontend) use the theme font in the editor #3020
-- ⚡️(ci) skip the checks that a change does not concern
-- ♻️(frontend) replace toast but the new ui-kit one
+- 💄(frontend) use the theme font in the editor #3023
+- ⚡️(ci) skip the checks that a change does not concern #3050
+- ♻️(frontend) replace toast by the new ui-kit one #2991
 - ✨(frontend) explain that Ctrl/Cmd+S saves automatically #3110
-- ✨(backend) order the documents by the latest update of their subtree #1157
-- ✨(frontend) move a doc up the list when one of its sub-docs changes #1157
-- ⚡️(backend) send the invitation and create-for-owner emails from 
+- ✨(backend) order the documents by the latest update of their subtree #3109
+- ✨(frontend) move a doc up the list when one of its sub-docs changes #3109
+- ⚡️(backend) send the invitation and create-for-owner emails from
   a worker #3173
 - ♻️(backend) queue every email task without failing the request #3173
 
@@ -41,33 +45,45 @@ and this project adheres to
 
 ### Fixed
 
-- 🐛(frontend) identify posthog users before reading feature flags
+- 🐛(loadtest) add a selector to each metric of the load-test dashboards #3179
+- 🐛(frontend) identify posthog users before reading feature flags #3104
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads
-- 🐛(frontend) keep the skeleton until a big doc is rendered #2858
-- 🐛(frontend) stop  back from creating a doc when going to /docs/new #3051
-- 🐛(frontend) hide the block menu separator on blocks without colors #3021
-- 🐛(backend) read waffle flags by their name so the cache is flushed #2975
+  #3091
+- 🐛(frontend) keep the skeleton until a big doc is rendered #3075
+- 🐛(frontend) stop back from creating a doc when going to /docs/new #3051
+- 🐛(frontend) hide the block menu separator on blocks without colors #3027
+- 🐛(backend) read waffle flags by their name so the cache is flushed #3062
 - 🐛(backend) send the AI bot name untranslated in the config #3082
 - 🐛(backend) honour NUM_PROXIES in the AI user rate limit #3083
 - 🐛(helm) label the pods of the backend cronjobs #3084
-- 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3001
+- 🐛(frontend) share a favorited sub-page like a sub-page, not a root #3058
 - 🐛(frontend) keep the doc header and history when the editor fails #3080
 - 🐛(frontend) show the keyboard selection of the sub-docs block #3086
-- 🐛(frontend) show an error when requesting access to a doc fails #2999
-- 🐛(frontend) move the caret to the checklist item above on ArrowUp #2955
-- 🐛(frontend) let columns be resized again by dragging their border #3094
+- 🐛(frontend) show an error when requesting access to a doc fails #3065
+- 🐛(frontend) move the caret to the checklist item above on ArrowUp #3138
+- 🐛(frontend) let columns be resized again by dragging their border #3137
 - 🔒️(backend) refuse the attachments of a deleted doc to non-owners #3123
 - 🐛(frontend) serve the header animation wasm from our own origin #3117
 - 🐛(backend) send PostHog events under the user id like the frontend #3114
 - 🐛(frontend) resize the page when the keyboard opens on Android #3085
 - 🔒️(backend) give accesses and invitations on a root document only #3144
 - 🔒️(backend) stop copying the accesses of sub-docs on duplication #3144
-- 🔒️(backend) check what a document move gives the mover and takes 
+- 🔒️(backend) check what a document move gives the mover and takes
   from others #3144
 - 🐛(frontend) offer to share a doc only where the backend accepts it #3144
 - 🌐(backend) translate the reasons a document move is refused #3144
 - 🐛(frontend) apply the move rules to the tree and show why a move fails #3144
+- 🐛(backend) expose subtree_updated_at in the document lists #3187
+- 🐛(frontend) show in the docs list the date it is sorted by #3187
+
+### Security
+
+- ⬆️(backend) upgrade joserfc, python and uv to fix security issues
+- ⬆️(frontend) upgrade semver to fix a security vulnerability
+- ⬆️(mail) upgrade lodash and semver to fix security vulnerabilities
+- ⬆️(yhub) upgrade semver to fix a security vulnerability
+- ⬆️(loadtest) upgrade semver to fix a security vulnerability
 
 ## [v6.1.1] - 2026-11-24
 
@@ -1912,7 +1928,8 @@ and this project adheres to
 - ✨(frontend) Coming Soon page (#67)
 - 🚀 Impress, project to manage your documents easily and collaboratively.
 
-[unreleased]: https://github.com/suitenumerique/docs/compare/v6.1.1...main
+[unreleased]: https://github.com/suitenumerique/docs/compare/v6.2.0...main
+[v6.2.0]: https://github.com/suitenumerique/docs/releases/v6.2.0
 [v6.1.1]: https://github.com/suitenumerique/docs/releases/v6.1.1
 [v6.1.0]: https://github.com/suitenumerique/docs/releases/v6.1.0
 [v6.0.4]: https://github.com/suitenumerique/docs/releases/v6.0.4

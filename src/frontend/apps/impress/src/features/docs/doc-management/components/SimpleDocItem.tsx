@@ -27,11 +27,14 @@ type SimpleDocItemProps = {
   doc: Doc;
   breadcrumb?: string;
   showDate?: boolean;
+  // The date to show, the own update date of the document by default
+  updatedAt?: string;
 };
 
 export const SimpleDocItem = ({
   doc,
   showDate = false,
+  updatedAt,
   breadcrumb,
 }: SimpleDocItemProps) => {
   const { t } = useTranslation();
@@ -41,13 +44,14 @@ export const SimpleDocItem = ({
   const { relativeDate, formatDate } = useDate();
   const { emoji, titleWithoutEmoji } = getEmojiAndTitle(doc.title || '');
   const docTitle = titleWithoutEmoji || untitledDocument;
-  const docRelativeUpdate = relativeDate(doc.updated_at);
+  const lastUpdate = updatedAt ?? doc.updated_at;
+  const docRelativeUpdate = relativeDate(lastUpdate);
   const itemAriaLabel = `${t('Open document {{title}}', { description: 'Accessible name of a document link, an action to open it', title: docTitle })}. ${t(
     'Last update: {{update}}',
     {
       description:
         'Screen reader text giving the last modification date of a document',
-      update: formatDate(doc.updated_at),
+      update: formatDate(lastUpdate),
     },
   )}`;
 

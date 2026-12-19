@@ -110,6 +110,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "nb_accesses_direct",
             "numchild",
             "path",
+            "subtree_updated_at",
             "title",
             "updated_at",
             "user_role",
@@ -133,6 +134,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "nb_accesses_direct",
             "numchild",
             "path",
+            "subtree_updated_at",
             "updated_at",
             "user_role",
         ]

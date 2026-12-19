@@ -68,6 +68,8 @@ export interface Doc {
   ancestors_link_reach: LinkReach;
   ancestors_link_role?: LinkRole;
   numchild: number;
+  // Only in the lists: the latest update of the document or of a descendant
+  subtree_updated_at?: string;
   updated_at: string;
   user_role: Role;
   abilities: {

@@ -119,7 +119,8 @@ committed.
 Report these as **Minor** unless they break something:
 
 - `CHANGELOG.md`: an entry under `[Unreleased]`,
-  `- <gitmoji>(type) description`, 80 characters per line at most.
+  `- <gitmoji>(type) description #<PR number>`, 80 characters per line at
+  most. The number is the number of the pull request, not of the issue.
 - Commits: `<gitmoji>(type) lowercase title` with a body explaining why.
 - `translations.json` is generated from Crowdin: never edited by hand. User
   strings go through `_()` (backend) or `t()` (frontend).

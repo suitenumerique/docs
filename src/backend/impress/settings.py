@@ -1410,8 +1410,9 @@ class Base(Configuration):
     PROMETHEUS_DB_METRICS_ENABLED = values.BooleanValue(
         True, environ_name="PROMETHEUS_DB_METRICS_ENABLED", environ_prefix=None
     )
-    # Report the length of the Celery queue on /metrics. It is asked to the
-    # broker at every scrape, by whichever replica answers it.
+    # Report the length of the default Celery queue and of each queue of
+    # CELERY_TASK_ROUTES on /metrics. They are asked to the broker at every
+    # scrape, by whichever replica answers it.
     PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED = values.BooleanValue(
         True,
         environ_name="PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED",

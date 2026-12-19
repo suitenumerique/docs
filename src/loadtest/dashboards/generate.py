@@ -1,12 +1,28 @@
 """Generate the docs-loadtest-* dashboards: python3 generate.py <output directory>."""
-import json, sys
+import json, re, sys
 
 # Every panel and query goes through the `datasource` variable, never a fixed
 # uid: the boards are imported in Grafanas whose Prometheus is named anything
 DS = {"type": "prometheus", "uid": "${datasource}"}
 OUT = sys.argv[1]
 
+# PromQL words that are not metric names
+KEYWORDS = {"by", "without", "on", "ignoring", "group_left", "group_right", "and", "or", "unless", "bool", "offset", "inf", "nan"}
+
+def bare_metrics(expr):
+    """The metric names of expr that have no {...} selector after them."""
+    expr = re.sub(r'"(?:[^"\\]|\\.)*"', '""', expr)  # strings
+    expr = re.sub(r"\{[^}]*\}", "{}", expr)  # selectors
+    expr = re.sub(r"\[[^]]*\]", "", expr)  # ranges, which are no selector
+    expr = re.sub(r"\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)", "", expr)  # label lists
+    return [m.group(0) for m in re.finditer(r"(?<![\w.$])[a-zA-Z_:][\w:]*(?![\w:]|\s*[({])", expr)
+            if m.group(0).lower() not in KEYWORDS]
+
 def target(expr, legend="", ref="A"):
+    # A label-enforcing proxy in front of Prometheus adds its label to the
+    # selectors of a query: a metric with no {...} then fails to parse.
+    if bare := bare_metrics(expr):
+        raise ValueError(f"no {{...}} selector after {', '.join(bare)}: {expr}")
     return {"datasource": DS, "expr": expr, "legendFormat": legend, "refId": ref}
 
 def panel(title, targets, unit="short", kind="timeseries", w=12, h=8, desc="", opts=None, stack=False, mn=None, mx=None):
@@ -75,18 +91,18 @@ users = dashboard("docs-loadtest-users", "Docs load test — users",
               desc="From the navigation to the editor accepting input: the collaboration provider synced. The number to compare against the 2 s target of the plan."),
         panel("Keystroke to the other screen", [target(q(0.5, "canary_propagation_seconds"), "p50"), target(q(0.95, "canary_propagation_seconds"), "p95")], "s",
               desc="From a keystroke in one browser to the text showing in another browser on the same document. Target of the plan: p95 under 500 ms."),
-        panel("Iterations", [target("sum(rate(canary_iterations_total[$__rate_interval])) by (result)", "{{result}}")], "ops", stack=True),
-        panel("Failures by step", [target("sum(increase(canary_failures_total[$__rate_interval])) by (step)", "{{step}}")], "short",
+        panel("Iterations", [target("sum(rate(canary_iterations_total{}[$__rate_interval])) by (result)", "{{result}}")], "ops", stack=True),
+        panel("Failures by step", [target("sum(increase(canary_failures_total{}[$__rate_interval])) by (step)", "{{step}}")], "short",
               desc="page-open: the page never showed. editor-ready: the provider never synced. propagation: the text never reached the other browser."),
-        panel("Console errors", [target("sum(rate(canary_console_errors_total[$__rate_interval]))", "errors/s")], "ops", w=6),
-        panel("Pairs running", [target("sum(canary_pairs)", "pairs")], "short", kind="stat", w=6),
+        panel("Console errors", [target("sum(rate(canary_console_errors_total{}[$__rate_interval]))", "errors/s")], "ops", w=6),
+        panel("Pairs running", [target("sum(canary_pairs{})", "pairs")], "short", kind="stat", w=6),
         row("Swarm and k6, as a user would feel them"),
         panel("Swarm: time to connect and to first sync", [target(q(0.95, "swarm_connect_duration_seconds"), "connect p95"), target(q(0.95, "swarm_sync_duration_seconds"), "sync p95")], "s",
               desc="What a client of the swarm waits before the document is usable."),
         panel("Swarm: edit propagation", [target(q(0.5, "swarm_propagation_latency_seconds"), "p50"), target(q(0.95, "swarm_propagation_latency_seconds"), "p95"), target(q(0.99, "swarm_propagation_latency_seconds"), "p99")], "s"),
         panel("k6: page-open requests, p99 by endpoint", [target('max(k6_http_req_duration_p99{name!=""}) by (name)', "{{name}}")], "ms",
               desc="k6 exports its trends as gauges over the remote-write interval, p99 by default (K6_PROMETHEUS_RW_TREND_STATS adds p95)."),
-        panel("k6: failed requests", [target("max(k6_http_req_failed_rate)", "failed"), target("1 - max(k6_checks_rate)", "checks failed")], "percentunit", mn=0, mx=1),
+        panel("k6: failed requests", [target("max(k6_http_req_failed_rate{})", "failed"), target("1 - max(k6_checks_rate{})", "checks failed")], "percentunit", mn=0, mx=1),
     ])
 
 # --------------------------------------------------------- collaboration
@@ -109,7 +125,7 @@ collab = dashboard("docs-loadtest-collaboration", "Docs load test — collaborat
               desc="What piles up when the backend slows down: backendFetch has no timeout."),
         panel("Backend calls not answered 2xx", [target(f'sum(rate(yhub_backend_request_duration_seconds_count{{{H}, status!~"2.."}}[$__rate_interval])) by (route, status)', "{{route}} {{status}}")], "ops"),
         row("Persistence (worker)"),
-        panel("Compaction backlog", [target("max(yhub_worker_pending_tasks)", "pending")], "short",
+        panel("Compaction backlog", [target("max(yhub_worker_pending_tasks{})", "pending")], "short",
               desc="One queue for the whole deployment, reported by every worker: max, not sum."),
         panel("Compactions", [target(f"sum(rate(yhub_worker_task_duration_seconds_count{{{H}}}[$__rate_interval])) by (result)", "{{result}}"), target(f"sum(rate(yhub_doc_updates_total{{{H}}}[$__rate_interval]))", "with new content")], "ops"),
         panel("Compaction duration p95", [target(q(0.95, "yhub_worker_task_duration_seconds", sel=H), "p95")], "s"),
@@ -120,12 +136,12 @@ collab = dashboard("docs-loadtest-collaboration", "Docs load test — collaborat
         panel("Seed duration p95", [target(q(0.95, "yhub_seed_duration_seconds", "result", sel=H), "{{result}}")], "s"),
         panel("Seeds in flight", [target(f"sum(yhub_seeds_inflight{{{H}}}) by (hostname)", "{{hostname}}")], "short", desc="Refused with a 503 past 20 per replica."),
         row("Swarm — what the clients see"),
-        panel("Swarm clients", [target("sum(swarm_clients) by (state)", "{{state}}")], "short", stack=True),
+        panel("Swarm clients", [target("sum(swarm_clients{}) by (state)", "{{state}}")], "short", stack=True),
         panel("Connect and sync p95", [target(q(0.95, "swarm_connect_duration_seconds"), "connect"), target(q(0.95, "swarm_sync_duration_seconds"), "sync")], "s"),
         panel("Propagation", [target(q(0.5, "swarm_propagation_latency_seconds"), "p50"), target(q(0.95, "swarm_propagation_latency_seconds"), "p95"), target(q(0.99, "swarm_propagation_latency_seconds"), "p99")], "s"),
-        panel("Reconnects and refused upgrades", [target("sum(rate(swarm_reconnects_total[$__rate_interval]))", "reconnects"), target("sum(rate(swarm_upgrade_failures_total[$__rate_interval])) by (status)", "refused {{status}}")], "ops"),
-        panel("Socket closes by code", [target("sum(rate(swarm_ws_closes_total[$__rate_interval])) by (code)", "{{code}}")], "ops"),
-        panel("Websocket traffic", [target("sum(rate(swarm_ws_bytes_total[$__rate_interval])) by (direction)", "{{direction}}")], "Bps"),
+        panel("Reconnects and refused upgrades", [target("sum(rate(swarm_reconnects_total{}[$__rate_interval]))", "reconnects"), target("sum(rate(swarm_upgrade_failures_total{}[$__rate_interval])) by (status)", "refused {{status}}")], "ops"),
+        panel("Socket closes by code", [target("sum(rate(swarm_ws_closes_total{}[$__rate_interval])) by (code)", "{{code}}")], "ops"),
+        panel("Websocket traffic", [target("sum(rate(swarm_ws_bytes_total{}[$__rate_interval])) by (direction)", "{{direction}}")], "Bps"),
         panel("Swarm event loop lag p99", [target('max(nodejs_eventloop_lag_p99_seconds{job=~"swarm.*"})', "lag")], "s",
               desc="Past a point the load generator saturates before the server: its numbers stop meaning anything."),
     ], variables=[("hostname", "yhub replica", "label_values(yhub_ws_connections, hostname)")])
@@ -154,15 +170,15 @@ backend = dashboard("docs-loadtest-backend", "Docs load test — backend",
         row("Queries and Celery"),
         panel("Query duration p95", [target(q(0.95, "django_db_query_duration_seconds", sel=H), "p95")], "s"),
         panel("Queries", [target(f"sum(rate(django_db_execute_total{{{H}}}[$__rate_interval]))", "queries/s"), target(f"sum(rate(django_db_errors_total{{{H}}}[$__rate_interval]))", "errors/s")], "ops"),
-        panel("Celery queue length", [target("max(docs_celery_queue_length) by (queue)", "{{queue}}")], "short",
-              desc="One queue for the whole deployment, reported by every replica: max, not sum. The delete, restore and access cascades land on it."),
+        panel("Celery queue length", [target("max(docs_celery_queue_length{}) by (queue)", "{{queue}}")], "short",
+              desc="One sample per queue: the default one and each queue of CELERY_TASK_ROUTES. Every replica reports the same numbers: max, not sum. The delete, restore and access cascades land on the default queue unless a route sends them elsewhere."),
         panel("Uvicorn workers alive", [target(f'count(count(django_http_requests_total_by_view_transport_method_total{{{H}}}) by (hostname))', "replicas")], "short",
               desc="Replicas answering scrapes. The memory and CPU of the pods come from the cluster (cAdvisor), not from the application: prometheus_client exports no process metrics in multiprocess mode."),
         row("k6 — what the clients see"),
-        panel("k6 requests by endpoint", [target('sum(rate(k6_http_reqs_total[$__rate_interval])) by (name)', "{{name}}")], "reqps", stack=True),
+        panel("k6 requests by endpoint", [target('sum(rate(k6_http_reqs_total{}[$__rate_interval])) by (name)', "{{name}}")], "reqps", stack=True),
         panel("k6 latency p99 by endpoint", [target('max(k6_http_req_duration_p99{name!=""}) by (name)', "{{name}}")], "ms"),
-        panel("k6 failures", [target("max(k6_http_req_failed_rate)", "requests failed"), target("1 - max(k6_checks_rate)", "checks failed")], "percentunit", mn=0, mx=1),
-        panel("k6 virtual users and dropped iterations", [target("max(k6_vus)", "VUs"), target("sum(rate(k6_dropped_iterations_total[$__rate_interval]))", "dropped/s")], "short",
+        panel("k6 failures", [target("max(k6_http_req_failed_rate{})", "requests failed"), target("1 - max(k6_checks_rate{})", "checks failed")], "percentunit", mn=0, mx=1),
+        panel("k6 virtual users and dropped iterations", [target("max(k6_vus{})", "VUs"), target("sum(rate(k6_dropped_iterations_total{}[$__rate_interval]))", "dropped/s")], "short",
               desc="Dropped iterations: the arrival rate asked for could not be served with the VUs allocated, the API was too slow."),
     ], variables=[("hostname", "backend replica", "label_values(django_http_requests_total_by_view_transport_method_total, hostname)")])
 
@@ -217,9 +233,9 @@ valkey = dashboard("docs-loadtest-valkey", "Docs load test — valkey",
         panel("Replication offset", [target(f"max(redis_master_repl_offset{{{J}}}) by (job, instance)", "{{job}} {{instance}} master"), target(f"max(redis_slave_repl_offset{{{J}}}) by (job, instance)", "{{job}} {{instance}} replica")], "bytes",
               desc="A replica falling behind its master is what turns a failover into data loss."),
         panel("Replica link", [target(f"min(redis_master_link_up{{{J}}}) by (job, instance)", "{{job}} {{instance}} link up"), target(f"max(redis_master_last_io_seconds_ago{{{J}}}) by (job, instance)", "{{job}} {{instance}} last io (s)")], "short"),
-        panel("Sentinel: quorum", [target('min(redis_sentinel_master_ok_sentinels) by (job, master_name)', "{{job}} {{master_name}} sentinels ok"), target('min(redis_sentinel_master_ok_slaves) by (job, master_name)', "{{job}} {{master_name}} replicas ok"), target('min(redis_sentinel_master_ckquorum_status) by (job, master_name)', "{{job}} {{master_name}} quorum")], "short",
+        panel("Sentinel: quorum", [target('min(redis_sentinel_master_ok_sentinels{}) by (job, master_name)', "{{job}} {{master_name}} sentinels ok"), target('min(redis_sentinel_master_ok_slaves{}) by (job, master_name)', "{{job}} {{master_name}} replicas ok"), target('min(redis_sentinel_master_ckquorum_status{}) by (job, master_name)', "{{job}} {{master_name}} quorum")], "short",
               desc="From the sentinel pods, when they are scraped too. Sentinels ok below the quorum, or quorum status 0, means no failover is possible."),
-        panel("Sentinel: master status", [target('max(redis_sentinel_master_status) by (job, master_name, master_status)', "{{job}} {{master_name}} {{master_status}}")], "short",
+        panel("Sentinel: master status", [target('max(redis_sentinel_master_status{}) by (job, master_name, master_status)', "{{job}} {{master_name}} {{master_status}}")], "short",
               desc="ok, or s_down / o_down when the sentinels have lost the master: a failover, seen from their side."),
         row("Persistence"),
         panel("Changes since last save", [target(f"max(redis_rdb_changes_since_last_save{{{J}}}) by (job, instance)", "{{job}} {{instance}}")], "short"),
