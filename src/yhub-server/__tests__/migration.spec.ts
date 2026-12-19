@@ -133,7 +133,6 @@ beforeEach(() => {
 });
 
 describe('module load', () => {
-
   it('refuses to boot when SOFT_MIGRATION is set without credentials', async () => {
     vi.stubEnv('LEGACY_S3_ACCESS_KEY_ID', '');
     vi.resetModules();
@@ -189,9 +188,9 @@ describe('module load', () => {
 describe('isPermanentFailure', () => {
   it('is true only for an error marked permanent', async () => {
     const { isPermanentFailure } = await load();
-    expect(isPermanentFailure(Object.assign(new Error(), { permanent: true }))).toBe(
-      true,
-    );
+    expect(
+      isPermanentFailure(Object.assign(new Error(), { permanent: true })),
+    ).toBe(true);
     expect(isPermanentFailure(new Error('network'))).toBe(false);
     expect(isPermanentFailure(undefined)).toBe(false);
   });
@@ -372,7 +371,11 @@ describe('maybeMigrate — the lazy seed', () => {
   it.each(['NoSuchKey', 'NoSuchVersion', 'NotFound'])(
     'treats a %s from S3 as an empty room, not an error',
     async (name) => {
-      routeS3({ get: () => { throw s3NotFound(name); } });
+      routeS3({
+        get: () => {
+          throw s3NotFound(name);
+        },
+      });
       const { maybeMigrate } = await load();
       const yhub = makeYhub();
 
@@ -382,7 +385,9 @@ describe('maybeMigrate — the lazy seed', () => {
   );
 
   it('rejects, permanently, a legacy object that is not a valid Yjs update', async () => {
-    routeS3({ get: () => ({ Body: s3Body(new Uint8Array([1, 2, 3, 4, 5, 6])) }) });
+    routeS3({
+      get: () => ({ Body: s3Body(new Uint8Array([1, 2, 3, 4, 5, 6])) }),
+    });
     const { maybeMigrate, isPermanentFailure } = await load();
     const yhub = makeYhub();
 
@@ -392,7 +397,9 @@ describe('maybeMigrate — the lazy seed', () => {
   });
 
   it('caches a permanent failure: a second access does not re-fetch S3', async () => {
-    routeS3({ get: () => ({ Body: s3Body(new Uint8Array([9, 9, 9, 9, 9, 9])) }) });
+    routeS3({
+      get: () => ({ Body: s3Body(new Uint8Array([9, 9, 9, 9, 9, 9])) }),
+    });
     const { maybeMigrate } = await load();
     const yhub = makeYhub();
 
@@ -403,7 +410,11 @@ describe('maybeMigrate — the lazy seed', () => {
   });
 
   it('caches the empty verdict: a second access does not re-fetch S3', async () => {
-    routeS3({ get: () => { throw s3NotFound('NoSuchKey'); } });
+    routeS3({
+      get: () => {
+        throw s3NotFound('NoSuchKey');
+      },
+    });
     const { maybeMigrate } = await load();
     const yhub = makeYhub();
 
@@ -414,7 +425,11 @@ describe('maybeMigrate — the lazy seed', () => {
   });
 
   it('reports a network error as retryable, not permanent', async () => {
-    routeS3({ get: () => { throw new Error('ECONNRESET'); } });
+    routeS3({
+      get: () => {
+        throw new Error('ECONNRESET');
+      },
+    });
     const { maybeMigrate, isPermanentFailure } = await load();
     const yhub = makeYhub();
 
@@ -672,7 +687,11 @@ describe('fullMigrate — the version-history backfill', () => {
     const pages = [
       {
         Versions: [
-          { Key: 'doc-1/file', VersionId: 'ver-3', LastModified: new Date(3000) },
+          {
+            Key: 'doc-1/file',
+            VersionId: 'ver-3',
+            LastModified: new Date(3000),
+          },
         ],
         IsTruncated: true,
         NextKeyMarker: 'key-marker',
@@ -680,8 +699,16 @@ describe('fullMigrate — the version-history backfill', () => {
       },
       {
         Versions: [
-          { Key: 'doc-1/file', VersionId: 'ver-2', LastModified: new Date(2000) },
-          { Key: 'doc-1/file', VersionId: 'ver-1', LastModified: new Date(1000) },
+          {
+            Key: 'doc-1/file',
+            VersionId: 'ver-2',
+            LastModified: new Date(2000),
+          },
+          {
+            Key: 'doc-1/file',
+            VersionId: 'ver-1',
+            LastModified: new Date(1000),
+          },
         ],
         IsTruncated: false,
       },
@@ -732,7 +759,11 @@ describe('fullMigrate — the version-history backfill', () => {
   });
 
   it('rejects when the version listing itself fails', async () => {
-    routeS3({ list: () => { throw new Error('S3 is down'); } });
+    routeS3({
+      list: () => {
+        throw new Error('S3 is down');
+      },
+    });
     const { fullMigrate } = await load();
     const yhub = makeYhub();
 
