@@ -79,6 +79,25 @@ class UserLightSerializer(UserSerializer):
         read_only_fields = ["id", "full_name", "short_name"]
 
 
+class LabelUpdateSerializer(serializers.Serializer):
+    """Validate the generic label write body."""
+
+    values = serializers.JSONField(allow_null=True)
+    justification = serializers.CharField(
+        required=False, allow_blank=True, max_length=2000
+    )
+
+    def validate_values(self, value):
+        """Accept a mapping of dimension values or an explicit clear."""
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise serializers.ValidationError(
+                "A label is a mapping of dimension values."
+            )
+        return value
+
+
 class ListDocumentSerializer(serializers.ModelSerializer):
     """Serialize documents with limited fields for display in lists."""
 
