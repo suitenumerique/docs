@@ -5,6 +5,8 @@ import {
   DropdownMenuItem,
   DropdownMenuOption,
   MenuItemSeparator,
+  VariantType,
+  useToastProvider,
 } from '@gouvfr-lasuite/ui-components';
 import { Present } from '@gouvfr-lasuite/ui-components/icons';
 import { announce } from '@react-aria/live-announcer';
@@ -27,6 +29,7 @@ import {
   deleteDocFromTreeAfterNavigate,
   useTreeContextOrNull,
 } from '@/docs/doc-tree/utils';
+import { useCreateDocAccessRequest } from '@/docs/doc-share/api/useDocAccessRequest';
 import { useAuth } from '@/features/auth';
 import ContentCopyIcon from '@/icons/copy.svg';
 import DocMoveInIcon from '@/icons/doc-move-in.svg';
@@ -53,7 +56,7 @@ import {
   useDeleteFavoriteDoc,
 } from '../api';
 import { useCopyDocLink, useTrans } from '../hooks';
-import { Doc } from '../types';
+import { Doc, Role } from '../types';
 
 const DUPLICATE_WITH_CHILDREN_FEATURE_FLAG = 'duplicate_with_children';
 
@@ -204,6 +207,31 @@ const DocToolBoxComponent = ({
   const addLastFocus = useFocusStore((state) => state.addLastFocus);
   const isMobile = useResponsiveStore((state) => state.isMobile);
   const copyDocLink = useCopyDocLink(doc.id);
+  const { toast } = useToastProvider();
+  const { mutate: createAccessRequest } = useCreateDocAccessRequest({
+    onSuccess: () => {
+      toast(
+        t('Access request sent successfully.', {
+          description: 'Toast shown after requesting access',
+        }),
+        VariantType.SUCCESS,
+        { duration: 3000 },
+      );
+    },
+    onError: () => {
+      toast(
+        t('Error while requesting access.', {
+          description: 'Toast shown when requesting access failed',
+        }),
+        VariantType.ERROR,
+        { duration: 4000 },
+      );
+    },
+  });
+  // Non-members cannot see the members: no Share entry for them, only a
+  // deliberate "Request to join" instead of a reflex access request.
+  const isNonMember =
+    authenticated && !doc.abilities.accesses_view && !doc.deleted_at;
   const openPresenter = usePresenterStore((state) => state.open);
   const { mutate: duplicateDoc } = useDuplicatedDoc({
     doc,
@@ -237,7 +265,19 @@ const DocToolBoxComponent = ({
       callback: () => {
         setIsModalShareOpen(true);
       },
-      isHidden: !authenticated || Boolean(doc.deleted_at),
+      isHidden: !authenticated || Boolean(doc.deleted_at) || isNonMember,
+      showSeparator: isCurrentDoc,
+    },
+    {
+      label: t('Request to join', {
+        description: 'Dropdown menu item to request to join the document',
+      }),
+      icon: <SharedIcon width={18} height={18} aria-hidden="true" />,
+      callback: () => {
+        createAccessRequest({ docId: doc.id, role: Role.EDITOR });
+        restoreFocus();
+      },
+      isHidden: !isNonMember,
       showSeparator: isCurrentDoc,
     },
     {

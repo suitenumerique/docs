@@ -12,6 +12,8 @@ import { Doc } from '@/docs/doc-management/types';
 import { useAuth } from '@/features/auth';
 import { useFocusStore } from '@/stores/useFocusStore';
 
+import { useCopyDocLink } from '@/docs/doc-management/hooks/useCopyDocLink';
+
 import { KEY_LIST_DOC_ACCESSES, useDocAccesses } from '../api';
 
 const DocShareModal = dynamic(
@@ -47,11 +49,38 @@ export const DocShareButton = ({
     },
   );
   const { authenticated } = useAuth();
+  const copyDocLink = useCopyDocLink(doc.id);
+  // Non-members reach the doc through its link: they cannot see the
+  // members, so Share would only lead them to request access.
+  const isNonMember =
+    authenticated && !doc.abilities.accesses_view && !doc.deleted_at;
 
   const hasAccesses = !!accesses && accesses.length > 1; // more than the current user
 
   if (isHidden || !authenticated) {
     return null;
+  }
+
+  if (isNonMember) {
+    return (
+      <CardFloatingBar className="--docs--card--share">
+        <Button
+          color="neutral"
+          size="small"
+          variant="tertiary"
+          onClick={copyDocLink}
+          disabled={isDisabled}
+          aria-label={t('Copy link', {
+            description: 'Dropdown menu item to copy the document link',
+          })}
+          data-test="copy-link-button"
+        >
+          {t('Copy link', {
+            description: 'Dropdown menu item to copy the document link',
+          })}
+        </Button>
+      </CardFloatingBar>
+    );
   }
 
   return (
