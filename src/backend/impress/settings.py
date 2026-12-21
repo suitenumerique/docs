@@ -413,6 +413,7 @@ class Base(Configuration):
         "lasuite.oidc_login",
         "lasuite.malware_detection",
         "lasuite.marketing",
+        "lasuite.labels",
         "csp",
     ]
 

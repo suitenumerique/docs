@@ -9,6 +9,9 @@ from django.db import transaction
 
 import pytest
 import responses
+from lasuite.labels import compile as labels_compile
+from lasuite.labels.label import Label
+from lasuite.labels.models import LabelDimension, LabelProfile, LabelProfileState
 
 from core import factories
 from core.services.yhub_services import YHubService
@@ -24,6 +27,87 @@ VIA = [USER, TEAM]
 def clear_cache():
     """Fixture to clear the cache before each test."""
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_compiled_label_profile():
+    """Clear the compiled profile before and after each test."""
+    labels_compile.clear()
+    yield
+    labels_compile.clear()
+
+
+@pytest.fixture
+def dcs_profile(db):
+    """Create a generic active label profile with a chain and two subsets."""
+    profile = LabelProfile.objects.create(code="generic-test", name="Generic test")
+    LabelDimension.objects.create(
+        profile=profile,
+        code="level",
+        join="max",
+        is_primary=True,
+        label_key="test.level",
+        values=[
+            {"code": "L0", "rank": 0, "label_key": "test.level.l0"},
+            {"code": "L1", "rank": 1, "label_key": "test.level.l1"},
+            {"code": "L2", "rank": 2, "label_key": "test.level.l2"},
+        ],
+    )
+    LabelDimension.objects.create(
+        profile=profile,
+        code="regions",
+        join="intersection",
+        label_key="test.regions",
+        values=[
+            {"code": "north", "label_key": "test.regions.north"},
+            {"code": "south", "label_key": "test.regions.south"},
+        ],
+    )
+    LabelDimension.objects.create(
+        profile=profile,
+        code="topics",
+        join="union",
+        label_key="test.topics",
+        values=[
+            {"code": "alpha", "label_key": "test.topics.alpha"},
+            {"code": "beta", "label_key": "test.topics.beta"},
+        ],
+    )
+    profile.state = LabelProfileState.ACTIVE
+    profile.save()
+    labels_compile.clear()
+    return profile
+
+
+@pytest.fixture
+def update_dcs_profile(dcs_profile):
+    """Edit a draft copy of the active profile, then reactivate it."""
+
+    def _update(**changes):
+        dcs_profile.state = LabelProfileState.DRAFT
+        dcs_profile.save()
+        for field, value in changes.items():
+            setattr(dcs_profile, field, value)
+        dcs_profile.save()
+        dcs_profile.state = LabelProfileState.ACTIVE
+        dcs_profile.save()
+        labels_compile.clear()
+        return dcs_profile
+
+    return _update
+
+
+@pytest.fixture
+def dcs_label(dcs_profile):
+    """Return a label of the generic active profile."""
+    return Label(
+        dcs_profile.to_lattice(),
+        {
+            "level": "L1",
+            "regions": frozenset({"north"}),
+            "topics": frozenset({"alpha"}),
+        },
+    )
 
 
 @pytest.fixture(autouse=True)
