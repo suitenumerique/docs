@@ -14,7 +14,7 @@ import emoji
 import magic
 from rest_framework import serializers
 
-from core import choices, enums, models, validators
+from core import choices, dcs, enums, labels, models, validators
 from core.services import mime_types
 from core.services.ai_services.legacy import AI_ACTIONS
 from core.services.converter_services import (
@@ -88,6 +88,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
     user_role = serializers.SerializerMethodField(read_only=True)
     abilities = serializers.SerializerMethodField(read_only=True)
     deleted_at = serializers.SerializerMethodField(read_only=True)
+    label = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = models.Document
@@ -104,6 +105,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "depth",
             "excerpt",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -128,6 +130,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "depth",
             "excerpt",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -138,6 +141,13 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "updated_at",
             "user_role",
         ]
+
+    def get_fields(self):
+        """Hide the label payload when DCS is disabled."""
+        fields = super().get_fields()
+        if not dcs.dcs_enabled():
+            fields.pop("label", None)
+        return fields
 
     def to_representation(self, instance):
         """Precompute once per instance"""
@@ -170,6 +180,10 @@ class ListDocumentSerializer(serializers.ModelSerializer):
     def get_deleted_at(self, instance):
         """Return the deleted_at of the current document."""
         return instance.ancestors_deleted_at
+
+    def get_label(self, instance):
+        """Return the label payload of the document."""
+        return labels.label_payload(instance)
 
 
 class DocumentLightSerializer(serializers.ModelSerializer):
@@ -223,6 +237,7 @@ class DocumentSerializer(ListDocumentSerializer):
             "excerpt",
             "file",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -245,6 +260,7 @@ class DocumentSerializer(ListDocumentSerializer):
             "deleted_at",
             "depth",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
