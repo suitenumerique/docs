@@ -33,6 +33,11 @@ vi.mock('@/core/config/api', () => ({
   useConfig: () => useConfigMock(),
 }));
 
+const createAccessRequestMock = vi.fn();
+vi.mock('@/docs/doc-share/api/useDocAccessRequest', () => ({
+  useCreateDocAccessRequest: () => ({ mutate: createAccessRequestMock }),
+}));
+
 const duplicateDocMock = vi.fn();
 vi.mock('@/docs/doc-management/components/ConfirmationDuplicateModal', () => ({
   useDuplicatedDoc: () => ({
@@ -257,6 +262,7 @@ describe('<DocToolBox /> - deleted doc', () => {
       isFeatureFlagActivatedMock.mockReturnValue(false);
       useConfigMock.mockReturnValue({ data: {} });
       const doc = createDoc({ deleted_at: deletedAt });
+      doc.abilities.accesses_view = true;
 
       render(
         <AppWrapper>
@@ -283,4 +289,41 @@ describe('<DocToolBox /> - deleted doc', () => {
       }
     },
   );
+});
+
+describe('<DocToolBox /> - non-member', () => {
+  const openMenu = async (accessesView: boolean) => {
+    isFeatureFlagActivatedMock.mockReturnValue(false);
+    useConfigMock.mockReturnValue({ data: {} });
+    const doc = createDoc();
+    doc.abilities.accesses_view = accessesView;
+    render(<DocToolBox doc={doc} isCurrentDoc />, { wrapper: AppWrapper });
+    await userEvent.click(
+      screen.getByRole('button', { name: /Open the document options/i }),
+    );
+    await screen.findByRole('menuitem', { name: 'Copy link' });
+    return doc;
+  };
+
+  test('hides Share and offers Request to join', async () => {
+    const doc = await openMenu(false);
+    expect(
+      screen.queryByRole('menuitem', { name: 'Share' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Request to join' }),
+    );
+    expect(createAccessRequestMock).toHaveBeenCalledWith({
+      docId: doc.id,
+      role: Role.EDITOR,
+    });
+  });
+
+  test('keeps Share and no Request to join for members', async () => {
+    await openMenu(true);
+    expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Request to join' }),
+    ).not.toBeInTheDocument();
+  });
 });

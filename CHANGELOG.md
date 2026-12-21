@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ✨(frontend) show Copy link instead of Share to non-members
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
