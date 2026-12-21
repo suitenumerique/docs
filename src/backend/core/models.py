@@ -31,10 +31,12 @@ from django.utils.text import capfirst
 from django.utils.translation import get_language, override
 from django.utils.translation import gettext_lazy as _
 
+from lasuite.labels.mixins import LabeledMixin, LabeledQuerySetMixin, LabelState
 from rest_framework.exceptions import ValidationError
 from timezone_field import TimeZoneField
 from treebeard.mp_tree import MP_Node, MP_NodeManager, MP_NodeQuerySet
 
+from core import dcs
 from core.choices import (
     PRIVILEGED_ROLES,
     LinkReachChoices,
@@ -987,7 +989,7 @@ class BaseAccess(BaseModel):
         abstract = True
 
 
-class DocumentQuerySet(MP_NodeQuerySet):
+class DocumentQuerySet(LabeledQuerySetMixin, MP_NodeQuerySet):
     """
     Custom queryset for the Document model, providing additional methods
     to filter documents based on user permissions.
@@ -1087,7 +1089,7 @@ class DocumentManager(MP_NodeManager.from_queryset(DocumentQuerySet)):
 
 
 # pylint: disable=too-many-public-methods
-class Document(MP_Node, BaseModel):
+class Document(LabeledMixin, MP_Node, BaseModel):
     """Pad document, the content of which lives in the collaboration server."""
 
     title = models.CharField(_("title"), max_length=255, null=True, blank=True)
@@ -1155,6 +1157,11 @@ class Document(MP_Node, BaseModel):
             # Used by media-auth to find the document(s) holding an attachment
             # key without scanning the table (attachments @> [key]).
             GinIndex(fields=["attachments"], name="document_attachments_gin"),
+            models.Index(
+                fields=["label_state"],
+                name="impress_doc_provisional",
+                condition=models.Q(label_state=LabelState.PROVISIONAL),
+            ),
         ]
         constraints = [
             models.CheckConstraint(
@@ -1595,6 +1602,12 @@ class Document(MP_Node, BaseModel):
             "favorite": can_get and user.is_authenticated,
             "link_configuration": is_owner_or_admin,
             "invite_owner": is_owner and not is_deleted,
+            "label_update": bool(is_owner_or_admin and dcs.dcs_enabled()),
+            "label_clear": bool(
+                is_owner_or_admin
+                and dcs.dcs_enabled()
+                and dcs.dcs_policy_for(user) == "optional"
+            ),
             "leave": can_leave,
             "mention": has_access_role and can_comment,
             "move": is_owner_or_admin and not is_deleted,
