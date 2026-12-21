@@ -17,6 +17,6 @@ class CoreConfig(AppConfig):
         by Django's own signals (a no-op unless the metrics are enabled).
         """
         # pylint: disable=import-outside-toplevel, unused-import
-        from . import instrumentation, signals  # noqa: PLC0415
+        from . import checks, instrumentation, signals  # noqa: PLC0415
 
         instrumentation.connect_signals()

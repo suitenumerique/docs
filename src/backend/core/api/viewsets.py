@@ -865,6 +865,7 @@ class DocumentViewSet(
                 user=self.request.user,
                 role=models.RoleChoices.OWNER,
             )
+            labels.apply_mandatory_dcs(obj, self.request.user)
 
             if update is not None:
                 self._create_collaboration_document(obj, update)

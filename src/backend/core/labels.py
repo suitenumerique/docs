@@ -5,8 +5,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from django.db import transaction
+
+from lasuite.labels import audit
 from lasuite.labels.compile import active_profile
+from lasuite.labels.exceptions import LabelError
+from lasuite.labels.label import Label
 from lasuite.labels.models import LabelDimension
+
+from core import dcs
+from core.choices import LinkReachChoices
 
 PROFILE_VALUE_KEYS = (
     "code",
@@ -78,3 +86,22 @@ def profile_payload() -> dict[str, Any]:
         "dimensions": dimensions,
         "bottom": json_values(compiled.lattice.bottom()),
     }
+
+
+def apply_mandatory_dcs(document, user) -> bool:
+    """Apply the profile bottom label and restrict links for a mandatory user."""
+    if dcs.dcs_policy_for(user) != "mandatory":
+        return False
+    try:
+        compiled = active_profile()
+    except LabelError:
+        return False
+
+    with transaction.atomic():
+        document.set_label(
+            Label.bottom(compiled.lattice), trace=audit.Trace(actor=user)
+        )
+        if document.link_reach != LinkReachChoices.RESTRICTED:
+            document.link_reach = LinkReachChoices.RESTRICTED
+            document.save(update_fields=["link_reach"])
+    return True
