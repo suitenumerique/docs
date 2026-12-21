@@ -36,16 +36,17 @@ import waffle
 from botocore.exceptions import ClientError
 from csp.constants import NONE
 from csp.decorators import csp_update
+from lasuite.labels.exceptions import LabelError
 from lasuite.malware_detection import malware_detection
 from lasuite.tools.email import get_domain_from_email
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import filters, status, viewsets
 from rest_framework import response as drf_response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from treebeard.exceptions import InvalidMoveToDescendant
 
-from core import authentication, choices, dcs, enums, models
+from core import authentication, choices, dcs, enums, labels, models
 from core.api.filters import remove_accents
 from core.services import mime_types
 from core.services.ai_services.blocknote import AIService
@@ -3336,6 +3337,25 @@ class DcsConfigView(drf.views.APIView):
     def get(self, request):
         """Return the effective DCS policy and where it comes from."""
         return drf_response.Response(dcs.dcs_config_for(request.user))
+
+
+class LabelProfileView(drf.views.APIView):
+    """Expose the active label profile to authenticated clients."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "document"
+
+    def get(self, request):
+        """Return the active profile, or hide it when DCS is disabled."""
+        if not dcs.dcs_enabled():
+            raise Http404
+        try:
+            return drf_response.Response(labels.profile_payload())
+        except LabelError:
+            return drf_response.Response(
+                {"detail": "DCS is not available on this instance."},
+                status=drf.status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
 
 class ConfigView(drf.views.APIView):
