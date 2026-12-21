@@ -49,4 +49,17 @@ describe('utils', () => {
     );
     expect(setItemSpy).toHaveBeenCalledWith(SILENT_LOGIN_RETRY, 'true');
   });
+
+  it('does not try the silent login when localStorage is blocked', () => {
+    const getter = vi
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      });
+
+    gotoSilentLogin();
+
+    expect(mockReplace).not.toHaveBeenCalled();
+    getter.mockRestore();
+  });
 });

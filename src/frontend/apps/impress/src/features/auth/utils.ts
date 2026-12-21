@@ -58,7 +58,12 @@ export const gotoSilentLogin = () => {
 };
 
 export const hasTrySilent = () => {
-  return !!safeLocalStorage.getItem(SILENT_LOGIN_RETRY);
+  // Without storage, the attempt is not remembered and the page we come back
+  // to would try again, endlessly: count it as made
+  return (
+    !!safeLocalStorage.getItem(SILENT_LOGIN_RETRY) ||
+    !safeLocalStorage.isAvailable()
+  );
 };
 
 export const resetSilent = () => {
