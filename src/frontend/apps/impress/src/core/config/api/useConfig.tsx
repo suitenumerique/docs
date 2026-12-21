@@ -9,6 +9,7 @@ import type { Theme } from '@/cunningham/';
 import type { FooterType } from '@/features/footer';
 import { HeaderType } from '@/features/left-panel/types';
 import type { PostHogConf } from '@/services/Posthog/PosthogAnalytic';
+import { safeLocalStorage } from '@/utils/storages';
 
 type Imagetype = React.ComponentProps<typeof Image>;
 
@@ -91,7 +92,7 @@ function getCachedTranslation() {
 }
 
 function setCachedTranslation(translations: ConfigResponse) {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(translations));
+  safeLocalStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(translations));
 }
 
 export const getConfig = async (): Promise<ConfigResponse> => {

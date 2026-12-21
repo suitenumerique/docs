@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) keep the app working when the browser blocks its storage #3204
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
