@@ -68,6 +68,8 @@ SCRUBS = [
             "short_name": "CASE WHEN short_name IS NULL THEN NULL ELSE 'User' END",
             # Reset every password hash to an unusable placeholder.
             "password": "'!'",
+            # The OIDC claims listed in OIDC_STORE_CLAIMS, such as a siret.
+            "claims": "'{}'::jsonb",
         },
     ),
     (
