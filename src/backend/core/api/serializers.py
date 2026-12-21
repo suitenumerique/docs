@@ -98,6 +98,12 @@ class LabelUpdateSerializer(serializers.Serializer):
         return value
 
 
+class AccessRestrictionsSerializer(serializers.Serializer):
+    """Validate the access restriction activation body."""
+
+    active = serializers.BooleanField()
+
+
 class ListDocumentSerializer(serializers.ModelSerializer):
     """Serialize documents with limited fields for display in lists."""
 

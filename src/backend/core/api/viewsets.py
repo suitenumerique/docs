@@ -2113,6 +2113,47 @@ class DocumentViewSet(
             lambda paths: {parent.path: parent},
         )
 
+    @drf.decorators.action(detail=True, methods=["put"], url_path="access-restrictions")
+    def access_restrictions(self, request, *args, **kwargs):
+        """Activate or remove DCS access restrictions on a document."""
+        if not dcs.dcs_enabled():
+            raise Http404
+        document = self.get_object()
+        update = serializers.AccessRestrictionsSerializer(data=request.data)
+        update.is_valid(raise_exception=True)
+        active = update.validated_data["active"]
+        trace = audit.Trace(
+            actor=request.user,
+            request_id=request.headers.get("X-Request-ID", ""),
+            reason_code="labels.act.activated" if active else "labels.act.removed",
+        )
+
+        if active:
+            try:
+                compiled = active_profile()
+            except LabelError:
+                return drf_response.Response(
+                    {"detail": "DCS is not available on this instance."},
+                    status=drf.status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            with transaction.atomic():
+                if document.label is None:
+                    document.set_label(Label.bottom(compiled.lattice), trace=trace)
+                if document.link_reach != choices.LinkReachChoices.RESTRICTED:
+                    document.link_reach = choices.LinkReachChoices.RESTRICTED
+                    document.save(update_fields=["link_reach"])
+        else:
+            if not document.get_abilities(request.user).get("label_clear"):
+                return drf_response.Response(
+                    {"detail": "Clearing access restrictions is not allowed."},
+                    status=drf.status.HTTP_403_FORBIDDEN,
+                )
+            if document.label is not None:
+                document.set_label(None, trace=trace)
+
+        document.refresh_from_db()
+        return drf_response.Response(labels.label_payload(document))
+
     @drf.decorators.action(detail=True, methods=["put"], url_path="label")
     def label(self, request, *args, **kwargs):
         """Set or clear the document label from generic dimension values."""

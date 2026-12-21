@@ -13,6 +13,7 @@ ACTION_FOR_METHOD_TO_PERMISSION = {
     "abilities": {"GET": "retrieve"},
     "children": {"GET": "children_list", "POST": "children_create"},
     "label": {"PUT": "label_update"},
+    "access_restrictions": {"PUT": "label_update"},
 }
 
 
