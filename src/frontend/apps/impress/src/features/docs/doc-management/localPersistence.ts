@@ -16,7 +16,7 @@ export class LocalPersistence {
   private loading: Promise<void>;
 
   constructor(
-    private name: string,
+    readonly name: string,
     private doc: Y.Doc,
     private onSynced: () => void,
   ) {
