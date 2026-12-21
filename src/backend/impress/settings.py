@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.1/ref/settings/
 """
 
+import json
 import os
 import stat
 import tempfile
@@ -36,6 +37,18 @@ DATA_DIR = os.getenv("DATA_DIR", os.path.join("/", "data"))
 KB = 1024
 MB = KB * KB
 GB = MB * KB
+
+
+def _dcs_group_policies_from_env():
+    """Parse group DCS policies from the environment."""
+    raw = os.environ.get("DCS_GROUP_POLICIES", "")
+    if not raw:
+        return {}
+    try:
+        policies = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return policies if isinstance(policies, dict) else {}
 
 
 def get_release():
@@ -416,6 +429,15 @@ class Base(Configuration):
         "lasuite.labels",
         "csp",
     ]
+
+    # DCS
+    DCS_ENABLED = values.BooleanValue(
+        default=False, environ_name="DCS_ENABLED", environ_prefix=None
+    )
+    DCS_DEFAULT_POLICY = values.Value(
+        default="optional", environ_name="DCS_DEFAULT_POLICY", environ_prefix=None
+    )
+    DCS_GROUP_POLICIES = _dcs_group_policies_from_env()
 
     # Cache
     CACHES = {

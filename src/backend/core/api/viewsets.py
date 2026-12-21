@@ -45,7 +45,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 from treebeard.exceptions import InvalidMoveToDescendant
 
-from core import authentication, choices, enums, models
+from core import authentication, choices, dcs, enums, models
 from core.api.filters import remove_accents
 from core.services import mime_types
 from core.services.ai_services.blocknote import AIService
@@ -3326,6 +3326,16 @@ class DocumentAskForAccessViewSet(
 
         document_ask_for_access.accept(role=target_role)
         return drf.response.Response(status=drf.status.HTTP_204_NO_CONTENT)
+
+
+class DcsConfigView(drf.views.APIView):
+    """Return the DCS policy that applies to the current visitor."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        """Return the effective DCS policy and where it comes from."""
+        return drf_response.Response(dcs.dcs_config_for(request.user))
 
 
 class ConfigView(drf.views.APIView):
