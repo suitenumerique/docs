@@ -69,6 +69,25 @@ def test_handoff_session_opens_a_first_party_session(settings):
     assert client.post(SESSION_URL, {"code": code}, format="json").status_code == 400
 
 
+def test_handoff_replaces_existing_session_for_same_user():
+    """An empty hand-off payload must not keep the existing session's data."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    session = client.session
+    embedding.embed_session(session, ["https://example.com"])
+    session["old_context"] = True
+    session.save()
+    code = embedding.create_handoff(user, {})
+
+    response = client.post(SESSION_URL, {"code": code}, format="json")
+
+    assert response.status_code == 200
+    assert client.session["_auth_user_id"] == str(user.pk)
+    assert embedding.EMBEDDED_SESSION_KEY not in client.session
+    assert "old_context" not in client.session
+
+
 def test_handoff_session_refuses_an_inactive_user():
     """A user deactivated since the code was issued gets no session."""
     user = factories.UserFactory(is_active=False)

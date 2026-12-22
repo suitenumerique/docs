@@ -52,7 +52,7 @@ spec:
           env:
             {{- $envVars | indent 12 }}
             - name: FRAME_ANCESTORS_URL
-              value: "http://{{ include "impress.backend.fullname" . }}:{{ .Values.backend.service.port }}/api/v1.0/embedded/frame-ancestors/"
+              value: "http://{{ include "impress.backend.fullname" . }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:{{ .Values.backend.service.port }}/api/v1.0/embedded/frame-ancestors/"
           {{- if .Values.frontend.envFrom }}
           envFrom:
             {{- toYaml .Values.frontend.envFrom | nindent 12 }}

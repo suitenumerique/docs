@@ -20,7 +20,7 @@ origins allowed to frame its pages. Docs then:
 import secrets
 
 from django.conf import settings
-from django.core.cache import cache
+from django.core.cache import caches
 from django.utils.module_loading import import_string
 
 EMBEDDED_SESSION_KEY = "embedded"
@@ -89,7 +89,7 @@ def create_handoff(user, session_data):
     out of server and proxy logs.
     """
     code = secrets.token_urlsafe(_HANDOFF_ENTROPY_BYTES)
-    cache.set(
+    caches[settings.EMBEDDING_HANDOFF_CACHE_ALIAS].set(
         f"{HANDOFF_CACHE_PREFIX}{code}",
         {"user_id": str(user.pk), "session_data": session_data},
         HANDOFF_TTL,
@@ -104,6 +104,7 @@ def exchange_handoff(code):
     Single-use: the entry is deleted on read. An expired and a never-issued
     code are indistinguishable.
     """
+    cache = caches[settings.EMBEDDING_HANDOFF_CACHE_ALIAS]
     key = f"{HANDOFF_CACHE_PREFIX}{code}"
     payload = cache.get(key)
     if payload is None:

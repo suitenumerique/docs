@@ -49,10 +49,11 @@ To write a plugin, follow the guide of the
 
 An application is a Python package built into the backend image of Docs
 with `DOCS_BACKEND_PLUGINS`, a build argument of the root `Dockerfile`: a
-space- or comma-separated list of pip requirement specifiers, empty by
-default, such as a version (`<name>==1.0.0`) or a URL to an unpublished
-build. Docs installs them with `uv pip install` after `uv sync`, leaving its
-lock file untouched.
+list of pip requirement specifiers, one per line and empty by default.
+A single pinned version (`<name>==1.0.0`) needs no separator, and commas
+within a requirement (`<name>[extra1,extra2]>=1,<2`) are preserved. Docs
+installs them with `uv pip install` after `uv sync`, leaving its lock file
+untouched.
 
 A package that is not published can be given as a file: pass the folder that
 holds it as the build context `plugins` (`docker build --build-context
@@ -76,8 +77,12 @@ value (`[project.entry-points."docs.third_party_apps"]` in its
   application as namespace. The API prefix is the only one the ingress
   routes to the backend, so an application needs no route of its own.
 
-The build configuration (`DJANGO_CONFIGURATION=Build`, used for
-`compilemessages` and `collectstatic`) installs no third-party application.
+The image runs `collectstatic` with `DJANGO_CONFIGURATION=CollectStatic`,
+which adds apps advertised by installed packages to `INSTALLED_APPS` so
+Django can find their static assets. It does not call plugin `conf.configure()`
+hooks. App imports and `AppConfig.ready()` must work without runtime
+configuration. The `Build` configuration used for `compilemessages` omits
+third-party apps.
 
 For development only, when the application is mounted on the `PYTHONPATH`
 instead of being installed as a package, the `THIRD_PARTY_APPS` environment
@@ -89,7 +94,7 @@ variable (comma-separated) overrides the list of applications to install.
 | --- | --- |
 | the name of the application | Docs adds it to the `FEATURES` setting and returns it in its config endpoint (`/api/v1.0/config/`), so that the frontend knows the application is installed. Nothing to declare: the name is the value of its entry point. |
 | `api_permission_classes` attribute of the `AppConfig` | Dotted paths to DRF permission classes the API viewsets check on top of their own. They can only refuse a request: an application confines some sessions with them. |
-| `User.grant_access(document, role)` | Grants the user of a request a role on a document and its descendants, for that request only, without a document access: roles, abilities, readable documents and the document tree honour it, and `/api/v1.0/users/me/` returns it (`granted_access`). The frontend then knows the session is confined to that document and shows it without the navigation of Docs, framed or not (in a new tab), since the abilities of the document do not tell a confined editor from any other. |
+| `User.grant_access(document, role)` | Grants the user of a request a role on a document and its descendants, for that request only, without a document access: roles, abilities, readable documents and the document tree honour it. Version history still requires a stored access. The `/api/v1.0/users/me/` endpoint returns the grant (`granted_access`). The frontend then knows the session is confined to that document and shows it without the navigation of Docs, framed or not (in a new tab), since the abilities of the document do not tell a confined editor from any other. |
 | `frame_ancestors_providers` attribute of the `AppConfig` | Dotted paths to functions returning the origins that may frame a page without an embedded session (see below). |
 
 ## Embedding Docs in another application
@@ -207,4 +212,5 @@ A plugin ships its translations as JSON files in a `locales/` folder of its
 package, one per language: `locales/<language>.json`, whose keys are its
 English strings and whose codes are those of Docs. Docs discovers the folders
 at build time and loads only the file of the user's language, falling back to
-the English keys when a language has no file.
+the English keys when a language has no file. The plugin page's React
+translation hooks use its own translation instance.

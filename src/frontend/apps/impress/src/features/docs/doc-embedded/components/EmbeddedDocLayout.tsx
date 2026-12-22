@@ -39,6 +39,8 @@ import { DocEditorSkeleton, useSkeletonStore } from '@/features/skeletons';
 import { useFrameResize } from '../hooks/useFrameResize';
 import { isFramed } from '../utils/frame';
 
+const narrowViewport = '(max-width: 767px)';
+
 /**
  * The editor is loaded client-side only (blocknote/collaboration need browser
  * APIs), mirroring the regular ``/docs/[id]`` page.
@@ -96,6 +98,11 @@ export const EmbeddedDocLayout = ({ documentId }: EmbeddedDocLayoutProps) => {
         $direction="row"
         $height={framed ? undefined : '100dvh'}
         $width="100%"
+        $css={css`
+          @media ${narrowViewport} {
+            flex-direction: column;
+          }
+        `}
       >
         <EmbeddedDocTree documentId={documentId} framed={framed} />
         <EmbeddedDocMain documentId={documentId} framed={framed} />
@@ -121,6 +128,14 @@ const EmbeddedDocTree = ({ documentId, framed }: EmbeddedDocLayoutProps) => {
         overflow-x: ${framed ? 'visible' : 'hidden'};
         background-color: var(--c--contextuals--background--surface--primary);
         border-right: 1px solid var(--c--contextuals--border--surface--primary);
+        @media ${narrowViewport} {
+          width: 100%;
+          max-height: 30dvh;
+          overflow: auto;
+          border-right: 0;
+          border-bottom: 1px solid
+            var(--c--contextuals--border--surface--primary);
+        }
       `}
     >
       <Box
@@ -132,6 +147,11 @@ const EmbeddedDocTree = ({ documentId, framed }: EmbeddedDocLayoutProps) => {
                 max-height: 100dvh;
                 overflow-y: auto;
                 overflow-x: hidden;
+                @media ${narrowViewport} {
+                  position: static;
+                  max-height: none;
+                  overflow: visible;
+                }
               `
             : undefined
         }
@@ -281,6 +301,8 @@ const EmbeddedDocMain = ({ documentId, framed }: EmbeddedDocLayoutProps) => {
         $css={css`
           overflow-y: ${framed ? 'visible' : 'auto'};
           overflow-x: clip;
+          min-width: 0;
+          min-height: 0;
         `}
       >
         <DocEditor doc={doc} />

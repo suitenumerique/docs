@@ -1,6 +1,7 @@
+import { type i18n as I18n, createInstance } from 'i18next';
 import { useRouter } from 'next/router';
 import { ComponentType, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import { Box, Loading } from '@/components';
 import { useConfig } from '@/core';
@@ -23,11 +24,10 @@ const Page = () => {
   const app = typeof query.app === 'string' ? query.app : '';
   const page = typeof query.page === 'string' ? query.page : '';
   // undefined while loading, null when there is nothing to show
-  const [Component, setComponent] = useState<ComponentType | null>();
-  // The language the translations of the plugin were last loaded for: a page
-  // already shown is remounted when it changes, as adding a bundle does not
-  // re-render it.
-  const [localeLanguage, setLocaleLanguage] = useState<string>();
+  const [loaded, setLoaded] = useState<{
+    Component: ComponentType;
+    i18n: I18n;
+  } | null>();
 
   useEffect(() => {
     const load = Object.hasOwn(PLUGINS, app) ? PLUGINS[app] : undefined;
@@ -35,7 +35,7 @@ const Page = () => {
       return;
     }
     if (!load) {
-      setComponent(null);
+      setLoaded(null);
       return;
     }
     let cancelled = false;
@@ -48,7 +48,7 @@ const Page = () => {
           !config.FEATURES?.includes(app) ||
           !Object.hasOwn(plugin.pages, page)
         ) {
-          setComponent(null);
+          setLoaded(null);
           return;
         }
         // The translations of the plugin for the language shown, or for its
@@ -56,33 +56,31 @@ const Page = () => {
         const locales = PLUGIN_LOCALES[app];
         const loadLocale =
           locales?.[language] ?? locales?.[language.split('-')[0]];
-        if (loadLocale) {
-          const resources = await loadLocale();
-          if (cancelled) {
-            return;
-          }
-          i18n.addResourceBundle(
-            language,
-            'translation',
-            resources.default,
-            true,
-            true,
-          );
+        const resources = await loadLocale?.();
+        const pluginI18n = createInstance();
+        await pluginI18n.init({
+          lng: language,
+          fallbackLng: false,
+          resources: { [language]: { translation: resources?.default ?? {} } },
+          keySeparator: false,
+          nsSeparator: false,
+          interpolation: { escapeValue: false },
+        });
+        if (!cancelled) {
+          setLoaded({ Component: plugin.pages[page], i18n: pluginI18n });
         }
-        setComponent(() => plugin.pages[page]);
-        setLocaleLanguage(language);
       })
       .catch(() => {
         if (!cancelled) {
-          setComponent(null);
+          setLoaded(null);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [app, page, config, i18n, language]);
+  }, [app, page, config, language]);
 
-  if (Component === undefined) {
+  if (loaded === undefined) {
     return (
       <Box $height="100vh" $width="100vw" $align="center" $justify="center">
         <Loading />
@@ -90,11 +88,16 @@ const Page = () => {
     );
   }
 
-  if (Component === null) {
+  if (loaded === null) {
     return <Page404 />;
   }
 
-  return <Component key={localeLanguage} />;
+  const { Component, i18n: pluginI18n } = loaded;
+  return (
+    <I18nextProvider i18n={pluginI18n}>
+      <Component key={pluginI18n.language} />
+    </I18nextProvider>
+  );
 };
 
 export default Page;

@@ -90,6 +90,10 @@ def test_abilities_follow_the_granted_role():
     assert abilities["retrieve"] is True
     assert abilities["update"] is False
     assert abilities["media_auth"] is True
+    assert abilities["versions_list"] is False
+
+    factories.UserDocumentAccessFactory(document=document, user=user, role="reader")
+    assert document.get_abilities(user)["versions_list"] is True
 
 
 def test_readable_per_se_includes_the_granted_branch():

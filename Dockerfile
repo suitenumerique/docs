@@ -45,10 +45,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # notice (see documentation/third-party-apps.md).
 ARG DOCS_BACKEND_PLUGINS
 ENV DOCS_BACKEND_PLUGINS=${DOCS_BACKEND_PLUGINS}
+# DOCS_BACKEND_PLUGINS contains one pip requirement per line.
 # Install the third-party backend packages after `uv sync` prunes the venv.
 RUN --mount=type=bind,from=plugins,target=/plugins \
-    PLUGINS="$(echo "$DOCS_BACKEND_PLUGINS" | tr ',' ' ')" && \
-    if [ -n "$PLUGINS" ]; then uv pip install $PLUGINS; fi
+    --mount=type=bind,source=docker/install_backend_plugins.py,target=/tmp/install_backend_plugins.py \
+    python /tmp/install_backend_plugins.py
 
 
 # ---- mails ----
@@ -79,7 +80,7 @@ WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH"
 
 # collectstatic
-RUN DJANGO_CONFIGURATION=Build \
+RUN DJANGO_CONFIGURATION=CollectStatic \
   python manage.py collectstatic --noinput
 
 # Replace duplicated file by a symlink to decrease the overall size of the
@@ -156,8 +157,8 @@ ENV DOCS_BACKEND_PLUGINS=${DOCS_BACKEND_PLUGINS}
 # `uv sync` above, so it must be remounted for the install to run.
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=bind,from=plugins,target=/plugins \
-    PLUGINS="$(echo "$DOCS_BACKEND_PLUGINS" | tr ',' ' ')" && \
-    if [ -n "$PLUGINS" ]; then uv pip install $PLUGINS; fi
+    --mount=type=bind,source=docker/install_backend_plugins.py,target=/tmp/install_backend_plugins.py \
+    python /tmp/install_backend_plugins.py
 
 # Restore the un-privileged user running the application
 ARG DOCKER_USER

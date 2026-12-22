@@ -1339,8 +1339,8 @@ class Document(MP_Node, BaseModel):
             cache_key = document.get_nb_accesses_cache_key()
             cache.delete(cache_key)
 
-    def get_role(self, user):
-        """Return the roles a user has on a document."""
+    def _get_stored_role(self, user):
+        """Return the highest role from stored user and team accesses."""
         if not user.is_authenticated:
             return None
 
@@ -1351,11 +1351,18 @@ class Document(MP_Node, BaseModel):
                 models.Q(user=user) | models.Q(team__in=user.teams),
                 document__path__in=self.get_self_and_ancestors_paths(),
             ).values_list("role", flat=True)
-
-        granted = user.get_granted_access()
-        if granted is not None and granted.applies_to(self):
-            roles = [*roles, granted.role]
         return RoleChoices.max(*roles)
+
+    def _with_granted_role(self, user, role):
+        """Include the request grant, when it applies to this document."""
+        granted = user.get_granted_access() if user.is_authenticated else None
+        if granted is not None and granted.applies_to(self):
+            return RoleChoices.max(role, granted.role) if role else granted.role
+        return role
+
+    def get_role(self, user):
+        """Return the highest role a user has on a document."""
+        return self._with_granted_role(user, self._get_stored_role(user))
 
     def has_link_trace(self, user):
         """Return if the user has a link trace on this document."""
@@ -1450,26 +1457,19 @@ class Document(MP_Node, BaseModel):
         """
         Compute and return abilities for a given user on the document.
         """
-        # First get the role based on specific access
-        role = self.get_role(user)
+        stored_role = self._get_stored_role(user)
+        role = self._with_granted_role(user, stored_role)
 
         # Characteristics that are based only on specific access
         is_owner = role == RoleChoices.OWNER
         is_deleted = self.ancestors_deleted_at
         is_owner_or_admin = (is_owner or role == RoleChoices.ADMIN) and not is_deleted
 
-        # Compute access roles before adding link roles because we don't
-        # want anonymous users to access versions (we wouldn't know from
-        # which date to allow them anyway)
-        # Anonymous users should also not see document accesses
-        #
-        # This is what `versions_list` reports. The history itself lives in the
-        # collaboration server, which reads the ability to decide whether to ask
-        # this backend for the caller's access — the `created_at` it answers with
-        # bounds what it serves. So the ability and `accesses/me/` have to agree,
-        # and a test holds them to it
-        # (test_api_document_accesses_me_agrees_with_the_versions_list_ability).
+        # Link roles are not specific accesses and do not expose access data.
         has_access_role = bool(role) and not is_deleted
+        # History needs a stored access: its created_at from accesses/me/
+        # bounds the versions the collaboration server can serve.
+        has_history_access = bool(stored_role) and not is_deleted
         can_update_from_access = (
             is_owner_or_admin or role == RoleChoices.EDITOR
         ) and not is_deleted
@@ -1572,7 +1572,7 @@ class Document(MP_Node, BaseModel):
             "link_select_options": link_select_options,
             "tree": retrieve,
             "update": can_update,
-            "versions_list": has_access_role,
+            "versions_list": has_history_access,
             "search": can_get,
         }
 

@@ -21,6 +21,7 @@
     "stylelint": "stylelint \"**/*.css\"",
     "pretest": "node scripts/plugins.mjs",
     "test": "vitest",
+    "pretest:watch": "node scripts/plugins.mjs",
     "test:watch": "vitest --watch"
   },
   "dependencies": {

@@ -36,7 +36,8 @@ for (const specifier of parseSpecifiers()) {
     );
   }
   pluginEntries.push(
-    `  ${JSON.stringify(docsPlugin.name)}: () => import(${JSON.stringify(name)}),`,
+    `  // @ts-ignore -- Built plugin packages may ship JavaScript without declarations.
+  ${JSON.stringify(docsPlugin.name)}: () => import(${JSON.stringify(name)}),`,
   );
 
   const localesDir = path.join(packageDir, 'locales');

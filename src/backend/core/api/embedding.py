@@ -126,6 +126,7 @@ class HandoffSessionView(APIView):
             )
             return Response({"error": "invalid_code"}, status=400)
 
+        request.session.flush()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session.update(payload["session_data"])
         # The CSRF cookie lets the page send its next API calls.

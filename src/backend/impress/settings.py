@@ -354,6 +354,7 @@ class Base(Configuration):
     # application declares its own in the ``frame_ancestors_providers``
     # attribute of its AppConfig, added to these at startup (see core.apps).
     EMBEDDING_FRAME_ANCESTORS_PROVIDERS: list[str] = []
+    EMBEDDING_HANDOFF_CACHE_ALIAS = "default"
     # Draft: the plugin system is experimental, its API can change or
     # disappear without notice (see documentation/third-party-apps.md).
     # Third-party applications to install, e.g. ``my_app``: the default is the
@@ -1725,8 +1726,7 @@ class Build(Base):
     """
 
     SECRET_KEY = values.Value("DummyKey")
-    # The build (compilemessages, collectstatic) does not need the third-party
-    # applications and must not need the environment they validate at startup.
+    # compilemessages does not need to load third-party applications.
     THIRD_PARTY_APPS = []
     STORAGES = {
         "default": {
@@ -1739,6 +1739,18 @@ class Build(Base):
             ),
         },
     }
+
+
+class CollectStatic(Build):
+    """Load installed plugin apps so Django can discover their static files."""
+
+    @classmethod
+    def setup(cls):
+        """Register apps without invoking their runtime configure hooks."""
+        super().setup()
+        cls.INSTALLED_APPS = list(
+            dict.fromkeys([*cls.INSTALLED_APPS, *entry_point_third_party_apps()])
+        )
 
 
 class Development(Base):
@@ -1981,6 +1993,13 @@ class Production(Base):
                 ),
             },
         },
+    }
+
+    # A hand-off code must never be returned after a suppressed write error.
+    EMBEDDING_HANDOFF_CACHE_ALIAS = "handoff"
+    CACHES["handoff"] = {
+        **CACHES["default"],
+        "OPTIONS": {**CACHES["default"]["OPTIONS"], "IGNORE_EXCEPTIONS": False},
     }
 
 

@@ -78,6 +78,26 @@ describe('the page of a frontend plugin', () => {
     });
   });
 
+  it('keeps a plugin translation from replacing the host translation', async () => {
+    await act(async () => {
+      await i18next.changeLanguage('fr');
+    });
+    const key = 'hello from the plugin';
+    const hostTranslation = i18next.t(key);
+    mockQuery.mockReturnValue({ app: 'someapp', page: 'hello' });
+
+    try {
+      render(<Page />, { wrapper: AppWrapper });
+
+      expect(await screen.findByText('bonjour du plugin')).toBeInTheDocument();
+      expect(i18next.t(key)).toBe(hostTranslation);
+    } finally {
+      await act(async () => {
+        await i18next.changeLanguage('en');
+      });
+    }
+  });
+
   it('shows the locale of the plugin when the language changes after the page loaded', async () => {
     mockQuery.mockReturnValue({ app: 'someapp', page: 'hello' });
 

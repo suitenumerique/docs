@@ -21,6 +21,9 @@ image:
 nameOverride: ""
 fullnameOverride: ""
 
+## @param clusterDomain DNS suffix of Kubernetes Services
+clusterDomain: cluster.local
+
 ## @skip commonEnvVars
 commonEnvVars: &commonEnvVars
   <<: []
