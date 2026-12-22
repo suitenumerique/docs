@@ -1378,6 +1378,10 @@ class DocumentViewSet(
         except models.Document.DoesNotExist as excpt:
             raise drf.exceptions.NotFound() from excpt
 
+        granted = user.get_granted_access() if user.is_authenticated else None
+        if granted is not None and not granted.applies_to(current_document):
+            raise drf.exceptions.PermissionDenied()
+
         is_deleted = current_document.ancestors_deleted_at is not None
 
         if is_deleted:
@@ -1398,15 +1402,15 @@ class DocumentViewSet(
                 .filter(ancestors_deleted_at__isnull=True)
                 .order_by("path")
             )
-            granted = user.get_granted_access() if user.is_authenticated else None
+            # Limit the visible tree to the granted branch, but retain the full
+            # ancestor chain for inherited link metadata.
+            readable_ancestors = ancestors
             if granted is not None:
-                # The request is about the document it grants an access to:
-                # the tree starts there and shows nothing above it, nor
-                # anything outside of it.
-                ancestors = ancestors.filter(path__startswith=granted.document.path)
-            # Get the highest readable ancestor
+                readable_ancestors = ancestors.filter(
+                    path__startswith=granted.document.path
+                )
             highest_readable = (
-                ancestors.select_related(None)
+                readable_ancestors.select_related(None)
                 .readable_per_se(request.user)
                 .only("depth", "path")
                 .first()
@@ -2872,6 +2876,7 @@ class DocumentAccessViewSet(
         "document__id",
         "document__path",
         "document__depth",
+        "document__ancestors_deleted_at",
     )
     resource_field_name = "document"
     throttle_classes = [DocumentAccessThrottle]

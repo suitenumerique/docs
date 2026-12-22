@@ -44,7 +44,7 @@ for app in settings.THIRD_PARTY_APPS:
         urlpatterns += [
             path(
                 f"api/{settings.API_VERSION}/{app}/",
-                include(f"{app}.urls", namespace=app),
+                include((f"{app}.urls", app), namespace=app),
             )
         ]
 

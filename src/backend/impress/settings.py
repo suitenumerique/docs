@@ -1590,6 +1590,7 @@ class Base(Configuration):
         super().setup()
         for app in cls.THIRD_PARTY_APPS:
             install_third_party_app(cls, app)
+        super().setup()  # Resolve values declared by the application hooks.
 
     @classmethod
     def post_setup(cls):

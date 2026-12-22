@@ -9,7 +9,7 @@ from importlib import reload
 from types import ModuleType
 from unittest import mock
 
-from django.urls import clear_url_caches, path
+from django.urls import clear_url_caches, path, reverse
 
 import pytest
 from configurations import values
@@ -17,6 +17,7 @@ from rest_framework.test import APIClient
 
 from impress import urls
 from impress.settings import (
+    Base,
     Build,
     entry_point_third_party_apps,
     install_third_party_app,
@@ -56,6 +57,32 @@ def test_install_third_party_app_adds_it_and_lets_it_configure_itself():
     configure.assert_called_with(configuration)
 
 
+def test_third_party_app_settings_are_resolved(monkeypatch):
+    """Resolve a plugin's environment-backed setting after its setup hook."""
+
+    class PluginConfiguration(Base):
+        """Isolated configuration for this test."""
+
+        INSTALLED_APPS = ["core"]
+        FEATURES = []
+        THIRD_PARTY_APPS = ["configured"]
+
+    def configure(configuration):
+        configuration.PLUGIN_ENABLED = values.BooleanValue(
+            True, environ_name="PLUGIN_ENABLED", environ_prefix=None
+        )
+
+    monkeypatch.setenv("PLUGIN_ENABLED", "false")
+    modules = {
+        "configured": _module("configured"),
+        "configured.conf": _module("configured.conf", configure=configure),
+    }
+    with mock.patch.dict(sys.modules, modules):
+        PluginConfiguration.setup()
+
+    assert vars(PluginConfiguration)["PLUGIN_ENABLED"] is False
+
+
 @pytest.fixture(name="reload_urls")
 def reload_urls_fixture(settings):
     """Rebuild the routes of the project, and restore them afterwards."""
@@ -70,7 +97,10 @@ def reload_urls_fixture(settings):
     _reload()
 
 
-def test_third_party_app_routes_are_mounted_under_the_api(settings, reload_urls):
+@pytest.mark.parametrize("app_attributes", [{}, {"app_name": "custom"}])
+def test_third_party_app_routes_are_mounted_under_the_api(
+    settings, reload_urls, app_attributes
+):
     """
     The ``urls`` module of a third-party application is mounted at
     /api/v1.0/<app>/, for example /api/v1.0/my_app/.
@@ -79,8 +109,8 @@ def test_third_party_app_routes_are_mounted_under_the_api(settings, reload_urls)
         "someapp": _module("someapp"),
         "someapp.urls": _module(
             "someapp.urls",
-            app_name="someapp",
             urlpatterns=[path("ping/", lambda request: _no_content(), name="ping")],
+            **app_attributes,
         ),
     }
     settings.THIRD_PARTY_APPS = ["someapp"]
@@ -90,7 +120,9 @@ def test_third_party_app_routes_are_mounted_under_the_api(settings, reload_urls)
             "importlib.util.find_spec", side_effect=lambda name: name in modules
         ):
             reload_urls()
-        response = APIClient().get("/api/v1.0/someapp/ping/")
+        url = reverse("someapp:ping")
+        assert url == "/api/v1.0/someapp/ping/"
+        response = APIClient().get(url)
 
     assert response.status_code == 204
 

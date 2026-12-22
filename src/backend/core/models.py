@@ -1340,9 +1340,13 @@ class Document(MP_Node, BaseModel):
             cache.delete(cache_key)
 
     def get_role(self, user):
-        """Return the roles a user has on a document."""
+        """Return the highest stored or granted role a user has on a document."""
+        return self._get_roles(user)[1]
+
+    def _get_roles(self, user):
+        """Return the highest stored role and the highest effective role."""
         if not user.is_authenticated:
-            return None
+            return None, None
 
         try:
             roles = self.user_roles or []
@@ -1352,10 +1356,11 @@ class Document(MP_Node, BaseModel):
                 document__path__in=self.get_self_and_ancestors_paths(),
             ).values_list("role", flat=True)
 
+        stored_role = RoleChoices.max(*roles)
         granted = user.get_granted_access()
         if granted is not None and granted.applies_to(self):
-            roles = [*roles, granted.role]
-        return RoleChoices.max(*roles)
+            return stored_role, RoleChoices.max(stored_role, granted.role)
+        return stored_role, stored_role
 
     def has_link_trace(self, user):
         """Return if the user has a link trace on this document."""
@@ -1450,25 +1455,15 @@ class Document(MP_Node, BaseModel):
         """
         Compute and return abilities for a given user on the document.
         """
-        # First get the role based on specific access
-        role = self.get_role(user)
+        # First get the roles based on specific access
+        stored_role, role = self._get_roles(user)
 
         # Characteristics that are based only on specific access
         is_owner = role == RoleChoices.OWNER
         is_deleted = self.ancestors_deleted_at
         is_owner_or_admin = (is_owner or role == RoleChoices.ADMIN) and not is_deleted
 
-        # Compute access roles before adding link roles because we don't
-        # want anonymous users to access versions (we wouldn't know from
-        # which date to allow them anyway)
-        # Anonymous users should also not see document accesses
-        #
-        # This is what `versions_list` reports. The history itself lives in the
-        # collaboration server, which reads the ability to decide whether to ask
-        # this backend for the caller's access — the `created_at` it answers with
-        # bounds what it serves. So the ability and `accesses/me/` have to agree,
-        # and a test holds them to it
-        # (test_api_document_accesses_me_agrees_with_the_versions_list_ability).
+        # Link roles do not count as specific access.
         has_access_role = bool(role) and not is_deleted
         can_update_from_access = (
             is_owner_or_admin or role == RoleChoices.EDITOR
@@ -1572,7 +1567,8 @@ class Document(MP_Node, BaseModel):
             "link_select_options": link_select_options,
             "tree": retrieve,
             "update": can_update,
-            "versions_list": has_access_role,
+            # The history service needs the stored access date from /accesses/me/.
+            "versions_list": bool(stored_role) and not is_deleted,
             "search": can_get,
         }
 
@@ -1845,9 +1841,9 @@ class DocumentAccess(BaseAccess):
 
     def set_user_roles_tuple(self, ancestors_role, current_role):
         """
-        Set a precomputed (ancestor_role, current_role) tuple for this instance.
+        Set a precomputed tuple of stored roles for this instance.
 
-        This avoids querying the database in `get_roles_tuple()` and is useful
+        This avoids querying the database in `get_user_roles_tuple()` and is useful
         when roles are already known, such as in bulk serialization.
 
         Args:
@@ -1864,7 +1860,8 @@ class DocumentAccess(BaseAccess):
         - the role the user has on the current document
 
         If roles have been explicitly set using `set_user_roles_tuple()`,
-        those will be returned instead of querying the database.
+        those are used instead of querying the database for stored roles.
+        An applicable request grant contributes to either path.
 
         This allows viewsets or serializers to precompute roles for performance
         when handling multiple documents at once.
@@ -1878,11 +1875,26 @@ class DocumentAccess(BaseAccess):
         if not user.is_authenticated:
             return None, None
 
-        try:
-            return self._prefetched_user_roles_tuple
-        except AttributeError:
-            pass
+        stored_roles = getattr(self, "_prefetched_user_roles_tuple", None)
+        if stored_roles is None:
+            stored_roles = self._get_stored_user_roles_tuple(user)
+        ancestors_role, current_role = stored_roles
 
+        granted = user.get_granted_access()
+        if (
+            granted is not None
+            and granted.applies_to(self.document)
+            and self.document.ancestors_deleted_at is None
+        ):
+            if granted.document.pk == self.document_id:
+                current_role = RoleChoices.max(current_role, granted.role)
+            else:
+                ancestors_role = RoleChoices.max(ancestors_role, granted.role)
+
+        return ancestors_role, current_role
+
+    def _get_stored_user_roles_tuple(self, user):
+        """Query the user's stored ancestor and current roles."""
         ancestors = (
             self.document.get_ancestors() | Document.objects.filter(pk=self.document_id)
         ).filter(ancestors_deleted_at__isnull=True)

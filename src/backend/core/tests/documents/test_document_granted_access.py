@@ -121,7 +121,7 @@ def test_tree_starts_at_the_granted_document():
     A user whose only access is the granted one gets the tree from the
     granted document down; the parent above it never appears.
     """
-    parent = factories.DocumentFactory(link_reach="restricted")
+    parent = factories.DocumentFactory(link_reach="public", link_role="editor")
     document = factories.DocumentFactory(parent=parent, link_reach="restricted")
     child = factories.DocumentFactory(parent=document, link_reach="restricted")
     user = factories.UserFactory()
@@ -136,6 +136,9 @@ def test_tree_starts_at_the_granted_document():
     assert content["id"] == str(document.pk)
     assert [c["id"] for c in content["children"]] == [str(child.pk)]
     assert str(parent.pk) not in str(content)
+    for node in (content, content["children"][0]):
+        assert node["computed_link_reach"] == "public"
+        assert node["computed_link_role"] == "editor"
 
 
 def test_tree_hides_what_is_above_the_granted_document_even_when_readable():
@@ -157,7 +160,8 @@ def test_tree_hides_what_is_above_the_granted_document_even_when_readable():
     assert response.json()["id"] == str(document.pk)
 
 
-def test_tree_outside_the_granted_document_is_denied():
+@pytest.mark.parametrize("deleted", [False, True])
+def test_tree_outside_the_granted_document_is_denied(deleted):
     """
     The request is about the granted document: the tree of a document
     outside of it is denied, even to a user who reads it through a stored
@@ -167,6 +171,8 @@ def test_tree_outside_the_granted_document_is_denied():
     other = factories.DocumentFactory(link_reach="restricted")
     user = factories.UserFactory()
     factories.UserDocumentAccessFactory(document=other, user=user, role="owner")
+    if deleted:
+        other.soft_delete()
     user.grant_access(granted_document, models.RoleChoices.READER)
     client = APIClient()
     client.force_authenticate(user)
@@ -218,3 +224,53 @@ def test_abilities_of_a_granted_role_stop_with_the_document(settings):
 
     assert document.get_abilities(user) == document.get_abilities(stored.user)
     assert document.get_abilities(user)["ai_transform"] is False
+
+
+@pytest.mark.parametrize("stored_access", [False, True])
+def test_history_for_a_granted_reader_requires_a_stored_access(stored_access):
+    """A request grant alone supplies no access date for history."""
+    parent = factories.DocumentFactory(link_reach="restricted")
+    child = factories.DocumentFactory(parent=parent, link_reach="restricted")
+    user = factories.UserFactory()
+    user.grant_access(parent, "reader")
+    if stored_access:
+        factories.UserDocumentAccessFactory(document=parent, user=user, role="reader")
+
+    client = APIClient()
+    client.force_authenticate(user)
+    url = f"/api/v1.0/documents/{child.pk}/"
+    document = client.get(url)
+    access = client.get(f"{url}accesses/me/")
+
+    assert document.status_code == 200
+    assert document.json()["abilities"]["versions_list"] is stored_access
+    assert access.status_code == (200 if stored_access else 403)
+    if stored_access:
+        assert access.json()["created_at"]
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_granted_admin_access_permissions(inherited):
+    """A granted admin can manage non-owner accesses in list and detail."""
+    parent = factories.DocumentFactory(link_reach="restricted")
+    document = factories.DocumentFactory(parent=parent) if inherited else parent
+    editor = factories.UserDocumentAccessFactory(document=document, role="editor")
+    owner = factories.UserDocumentAccessFactory(document=document, role="owner")
+    user = factories.UserFactory()
+    user.grant_access(parent, "administrator")
+
+    client = APIClient()
+    client.force_authenticate(user)
+    url = f"/api/v1.0/documents/{document.pk}/accesses/"
+    response = client.get(url)
+    assert response.status_code == 200
+    accesses = {access["id"]: access["abilities"] for access in response.json()}
+
+    for access, can_manage in ((editor, True), (owner, False)):
+        detail = client.get(f"{url}{access.pk}/")
+        assert detail.status_code == 200
+        abilities = detail.json()["abilities"]
+        assert abilities == accesses[str(access.pk)]
+        assert abilities["destroy"] is can_manage
+        assert abilities["partial_update"] is can_manage
+        assert "owner" not in abilities["set_role_to"]
