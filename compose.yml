@@ -109,7 +109,8 @@ services:
   celery-dev:
     user: ${DOCKER_USER:-1000}
     image: impress:backend-development
-    command: ["celery", "-A", "impress.celery_app", "worker", "-l", "DEBUG"]
+    # Without --concurrency, celery forks one worker per CPU core (~100 MiB each)
+    command: ["celery", "-A", "impress.celery_app", "worker", "-l", "DEBUG", "--concurrency=2"]
     environment:
       - DJANGO_CONFIGURATION=Development
     networks:

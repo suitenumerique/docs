@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
 
+### Changed
+
+- 🔧(compose) run the dev celery worker with 2 processes #3205
+
 ### Fixed
 
 - 🐛(frontend) keep a user mention on one line and truncate long names #3124
