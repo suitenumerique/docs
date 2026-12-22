@@ -3,13 +3,14 @@
 import logging
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils.translation import gettext_lazy as _
 
 import rest_framework as drf
 
 from core import models
 from core.services.yhub_services import YHubError, YHubService
+from core.tasks.documents import delete_service_documents
 from core.utils.treebeard import create_tree_node_with_retry
 from core.utils.yjs import extract_attachments_from_update
 
@@ -61,6 +62,10 @@ def duplicate_document(
     Duplicate a document, alongside its descendants when requested, including
     accesses when requested.
 
+    Callers must authorize `user` to duplicate `source_document` before calling
+    this service. The service does not check access to the source; for YHub
+    calls, `user` is used only for attribution.
+
     It runs in two phases, as the DRF action must keep its transaction short:
 
     - a first phase replicates the document structure (and that of its
@@ -69,15 +74,18 @@ def duplicate_document(
       rollback on a failure leaves nothing behind anywhere;
     - a second phase seeds each duplicate with the content of its source, out
       of any transaction, since a call to the collaboration server must never
-      be made with a transaction held open. A failure undoes the whole
-      duplication, so neither the database nor the collaboration server is
-      left with an orphan.
+      be made with a transaction held open. A failure removes the duplicates
+      and cleans up their YHub rooms, retrying failed room deletions.
 
     The `with_descendants` option is only honoured when the
     `DUPLICATE_CHILDREN_FEATURE_ENABLED` setting is on.
 
+    Raise RuntimeError if called inside an atomic block.
     Return the root duplicate of the replication.
     """
+    if connection.in_atomic_block:
+        raise RuntimeError("Document duplication must run outside an atomic block")
+
     with_descendants = with_descendants and settings.DUPLICATE_CHILDREN_FEATURE_ENABLED
 
     # First phase: replicate the structure, in a transaction making no call to
@@ -92,8 +100,7 @@ def duplicate_document(
         )
 
     # Second phase: seed each duplicate with the content of its source, out of
-    # any transaction. A failure undoes the whole duplication, so neither the
-    # database nor the collaboration server is left with an orphan.
+    # any transaction. A failure triggers cleanup on both sides.
     _duplicate_documents_content(duplicates, user)
 
     return duplicated_document
@@ -266,9 +273,8 @@ def _duplicate_documents_content(duplicates, user):
     collaboration server is ever made with a transaction held open.
 
     A failure undoes the whole duplication: what was seeded on the
-    collaboration server is deleted — its deletion is idempotent and never
-    refused — and the duplicates are removed from the database, so neither
-    side is left with an orphan.
+    collaboration server is deleted, with failed deletions queued for retry,
+    and the duplicates are removed from the database.
     """
     service = YHubService(user=user)
     seeded = []
@@ -327,16 +333,15 @@ def _compensate_duplication(service, seeded, duplicated_root):
     """
     Undo a failed duplication.
 
-    What was seeded on the collaboration server is deleted first, then the
-    duplicated documents themselves: a deleted document answers 404 there, so
-    no editor can ever open a duplicate the database no longer holds.
-    A deletion the collaboration server cannot honour is logged rather than
-    raised, the duplicated documents must go down all the same.
+    Try to delete the seeded rooms before removing the duplicate documents.
+    Queue failed room deletions for retry by ID after database cleanup.
     """
+    failed_room_ids = []
     for document in seeded:
         try:
             service.delete_ydoc(document)
         except YHubError:
+            failed_room_ids.append(str(document.id))
             logger.exception(
                 "could not delete the content of duplicated document %s "
                 "from the collaboration server",
@@ -344,3 +349,11 @@ def _compensate_duplication(service, seeded, duplicated_root):
             )
 
     duplicated_root.delete()
+
+    if failed_room_ids:
+        try:
+            delete_service_documents.delay(failed_room_ids)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception(
+                "Could not queue deletion of YHub rooms %s", failed_room_ids
+            )

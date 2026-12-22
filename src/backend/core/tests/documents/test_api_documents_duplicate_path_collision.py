@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from core import factories, models
 from core.factories import YDOC_HELLO_WORLD_UPDATE
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture(autouse=True, name="mock_yhub")

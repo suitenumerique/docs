@@ -29,6 +29,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) retry failed room cleanup after document duplication fails
 - 🐛(frontend) identify posthog users before reading feature flags
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054
 - 🐛(backend) enforce essential claims under setting django-lasuite reads

@@ -13,9 +13,10 @@ instead of `core.api.viewsets`, since that's where the class moved).
 
 from unittest import mock
 
-from django.db import connection
+from django.db import connection, transaction
 
 import pytest
+from rest_framework.exceptions import APIException
 
 from core import factories, models
 from core.factories import YDOC_HELLO_WORLD_UPDATE
@@ -24,7 +25,7 @@ from core.services.yhub_services import (
     ServiceUnavailableError as YHubServiceUnavailableError,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture(autouse=True, name="mock_yhub")
@@ -183,7 +184,23 @@ def test_duplicate_document_returns_the_root_duplicate():
     assert result.is_root()
 
 
-@pytest.mark.django_db(transaction=True)
+def test_duplicate_document_rejects_an_outer_atomic_block(mock_yhub):
+    """Reject before starting structure replication or contacting YHub."""
+    document = factories.DocumentFactory()
+
+    with (
+        transaction.atomic(),
+        mock.patch(
+            "core.services.documents._duplicate_document_structure"
+        ) as structure,
+        pytest.raises(RuntimeError, match="outside an atomic block"),
+    ):
+        duplicate_document(source_document=document, user=document.creator)
+
+    structure.assert_not_called()
+    mock_yhub.assert_not_called()
+
+
 def test_duplicate_document_seeds_content_outside_transaction(mock_yhub):
     """
     Calling the service directly (not through the view/atomic request
@@ -213,14 +230,17 @@ def test_duplicate_document_content_fetch_failure_leaves_no_orphan(mock_yhub):
     """
     user = factories.UserFactory()
     document = factories.DocumentFactory(users=[(user, "owner")], title="doc")
-    mock_yhub.return_value.get_ydoc.side_effect = YHubServiceUnavailableError(
-        "Failed to connect to the yhub service"
-    )
 
-    with pytest.raises(Exception):  # noqa: B017 - re-raised drf.exceptions.APIException
+    def get_ydoc(_source):
+        assert not connection.in_atomic_block
+        raise YHubServiceUnavailableError("Failed to connect to the yhub service")
+
+    mock_yhub.return_value.get_ydoc.side_effect = get_ydoc
+
+    with pytest.raises(APIException, match="Failed to fetch the document content"):
         duplicate_document(source_document=document, user=user)
 
-    # only the original document remains, the duplicate was rolled back
+    # The committed duplicate has been removed.
     assert models.Document.objects.count() == 1
 
 
@@ -308,7 +328,10 @@ def test_duplicate_document_seeds_the_documents_that_have_a_content(mock_yhub):
     )
 
 
-def test_duplicate_document_content_copy_failure_undoes_the_duplication(mock_yhub):
+@pytest.mark.parametrize("delete_fails", [False, True])
+def test_duplicate_document_content_copy_failure_undoes_the_duplication(
+    mock_yhub, mock_delete_service_documents, delete_fails
+):
     """
     A failure writing a duplicate's content deletes what was already seeded
     on the collaboration server and leaves no duplicate in the database.
@@ -317,13 +340,34 @@ def test_duplicate_document_content_copy_failure_undoes_the_duplication(mock_yhu
     root = factories.DocumentFactory(users=[(user, "owner")])
     factories.DocumentFactory(parent=root)
     service = mock_yhub.return_value
-    service.create_ydoc.side_effect = [None, YHubServiceUnavailableError("down")]
+    seeded_ids = []
+    seed_error = YHubServiceUnavailableError("seeding failed")
 
-    with pytest.raises(Exception):  # noqa: B017 - re-raised drf.exceptions.APIException
+    def create_ydoc(duplicate, _update):
+        assert not connection.in_atomic_block
+        seeded_ids.append(str(duplicate.id))
+        if len(seeded_ids) == 2:
+            raise seed_error
+
+    service.create_ydoc.side_effect = create_ydoc
+    if delete_fails:
+        service.delete_ydoc.side_effect = [
+            YHubServiceUnavailableError("delete failed"),
+            None,
+        ]
+
+    with pytest.raises(
+        APIException, match="Failed to duplicate the document content"
+    ) as error:
         duplicate_document(source_document=root, user=user, with_descendants=True)
 
+    assert error.value.__cause__ is seed_error
     assert models.Document.objects.filter(duplicated_from__isnull=False).count() == 0
     assert service.delete_ydoc.call_count == 2
+    if delete_fails:
+        mock_delete_service_documents.assert_called_once_with(seeded_ids[:1])
+    else:
+        mock_delete_service_documents.assert_not_called()
 
 
 @pytest.mark.parametrize(

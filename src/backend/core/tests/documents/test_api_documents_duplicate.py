@@ -27,7 +27,7 @@ from core.services.yhub_services import (
     ServiceUnavailableError as YHubServiceUnavailableError,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture(autouse=True, name="mock_yhub")
@@ -1322,7 +1322,6 @@ def test_api_documents_duplicate_content_fetch_fails(mock_yhub):
     mock_yhub.return_value.delete_ydoc.assert_not_called()
 
 
-@pytest.mark.django_db(transaction=True)
 def test_api_documents_duplicate_content_seeded_outside_transaction(mock_yhub):
     """
     The calls seeding the content of a duplicate must happen after the
