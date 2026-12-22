@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- 🔧(compose) run the dev celery worker with 2 processes #3205
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
