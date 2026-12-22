@@ -24,6 +24,8 @@ PROFILE_VALUE_KEYS = (
     "icon_key",
     "color",
     "description",
+    "badge_code",
+    "badge_label_key",
 )
 
 

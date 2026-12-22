@@ -33,6 +33,9 @@ def test_profile_endpoint_returns_the_generic_profile(dcs_profile):
     assert level["join"] == "max"
     assert level["is_primary"] is True
     assert level["values"][0]["label_key"] == "test.level.l0"
+    regions = payload["dimensions"][1]
+    assert regions["values"][0]["badge_code"] == "N"
+    assert regions["values"][0]["badge_label_key"] == "test.regions.north_badge"
     assert payload["bottom"] == {
         "level": "L0",
         "regions": ["north", "south"],

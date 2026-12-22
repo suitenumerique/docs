@@ -59,7 +59,12 @@ def dcs_profile(db):
         join="intersection",
         label_key="test.regions",
         values=[
-            {"code": "north", "label_key": "test.regions.north"},
+            {
+                "code": "north",
+                "label_key": "test.regions.north",
+                "badge_code": "N",
+                "badge_label_key": "test.regions.north_badge",
+            },
             {"code": "south", "label_key": "test.regions.south"},
         ],
     )
