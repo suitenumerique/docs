@@ -13,6 +13,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) keep a user mention on one line and truncate long names #3124
+- 🐛(frontend) keep a link to a doc as such when pasted or dragged #3207
 
 ## [v6.2.0] - 2026-12-17
 

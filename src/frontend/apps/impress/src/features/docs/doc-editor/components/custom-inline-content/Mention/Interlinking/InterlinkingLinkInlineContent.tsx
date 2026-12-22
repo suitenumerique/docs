@@ -117,9 +117,14 @@ export const InterlinkingLinkInlineContent = createReactInlineContentSpec<
 
 /**
  * The external HTML is what other apps get from the clipboard (office
- * suites, mails) and the source of the Markdown export: a plain link to the
- * doc, the rendered one being a span. Its text is the one the editor shows,
- * read from the docs already loaded: it is rendered synchronously.
+ * suites, mails) and the source of the Markdown export: a link to the doc.
+ * Its text is the one the editor shows, read from the docs already loaded:
+ * it is rendered synchronously.
+ *
+ * BlockNote also puts the props of the interlink on the root of this HTML
+ * for its own clipboard and drag-and-drop. On an `<a>`, the `a[href]` rule
+ * of the link mark would parse it back first, as a plain link: the span
+ * keeps them off it.
  */
 export const InterlinkingLinkExternal = ({
   docId,
@@ -150,7 +155,11 @@ export const InterlinkingLinkExternal = ({
     queryClient.getQueryData<Doc>([KEY_DOC, { id: docId }])?.title ||
     path;
 
-  return <a href={`${window.location.origin}${path}`}>{text}</a>;
+  return (
+    <span>
+      <a href={`${window.location.origin}${path}`}>{text}</a>
+    </span>
+  );
 };
 
 /**
