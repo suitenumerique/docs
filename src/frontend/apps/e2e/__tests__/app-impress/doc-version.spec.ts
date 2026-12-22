@@ -104,17 +104,15 @@ test.describe('Doc Version', () => {
         .getByRole('button', { name: /^Show the (current )?version/ });
     await expect(rows).toHaveCount(3);
 
-    // The keyboard hint stays until closed, the arrows browse at once
-    const hint = modal.getByText('Use ↑ and ↓ to browse versions');
-    await expect(hint).toBeVisible();
-    await expect(versionButton(0)).toBeFocused();
-    await modal.getByRole('button', { name: 'Hide the keyboard hint' }).click();
-    await expect(hint).toBeHidden();
+    // The keyboard hint stays at the bottom, the arrows browse at once
+    await expect(
+      modal.getByText('Use ↑ and ↓ to browse versions'),
+    ).toBeVisible();
     await expect(versionButton(0)).toBeFocused();
 
     // The changes of the version opened are shown at once
-    const showChanges = modal.getByRole('button', { name: 'Show changes' });
-    await expect(showChanges).toHaveAttribute('aria-pressed', 'true');
+    const showChanges = modal.getByRole('checkbox', { name: 'Show changes' });
+    await expect(showChanges).toBeChecked();
     const insertions = modal.getByRole('insertion');
     await expect(
       insertions.filter({ hasText: 'Last change' }).first(),
@@ -164,8 +162,10 @@ test.describe('Doc Version', () => {
       insertions.filter({ hasText: 'Hello World' }).first(),
     ).toHaveCSS('color', myColor);
 
-    // Without the changes, nor the colours of their authors
-    await showChanges.click();
+    // Without the changes, nor the colours of their authors: the tick of the
+    // checkbox covers its input, the label takes the click
+    await modal.getByText('Show changes').click();
+    await expect(showChanges).not.toBeChecked();
     await expect(insertions).toHaveCount(0);
     await expect(modal.locator('.--docs--version-author-color')).toHaveCount(0);
 

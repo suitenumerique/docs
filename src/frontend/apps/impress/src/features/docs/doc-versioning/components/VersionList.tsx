@@ -1,19 +1,16 @@
 import { type VersionError } from '@blocknote/core/extensions';
-import { Button, Loader, Tooltip } from '@gouvfr-lasuite/ui-components';
-import { KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Checkbox, Loader } from '@gouvfr-lasuite/ui-components';
+import { KeyboardEvent, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { css } from 'styled-components';
 
-import DocDiffIcon from '@/assets/icons/ui-kit/doc-diff.svg';
 import { Box, ButtonCloseModal, InfiniteScroll, Text } from '@/components';
-import { safeLocalStorage } from '@/utils/storages';
 
 import { type VersionHistory } from '../hooks/useVersionHistory';
 
 import { VersionItem } from './VersionItem';
 
 const ID_KEYBOARD_HINT = 'version-list-keyboard-hint';
-const KEY_KEYBOARD_HINT_DISMISSED = 'docs-version-keyboard-hint-dismissed';
 
 const useErrorMessage = () => {
   const { t } = useTranslation();
@@ -79,24 +76,7 @@ export const VersionList = ({
     hasMore,
   } = history;
 
-  const [isHintDismissed, setIsHintDismissed] = useState(
-    () => safeLocalStorage.getItem(KEY_KEYBOARD_HINT_DISMISSED) === 'true',
-  );
-  const showHint = !isHintDismissed && versions.length > 0;
-
-  // The close button disappears with the hint: the focus goes back to the
-  // version selected, where the arrows browse
-  const dismissHint = () => {
-    safeLocalStorage.setItem(KEY_KEYBOARD_HINT_DISMISSED, 'true');
-    setIsHintDismissed(true);
-    const index = versions.findIndex((version) => version.id === selectedId);
-    itemRefs.current[index]?.focus();
-  };
-
-  const showChangesLabel = t('Show changes', {
-    description:
-      'Button highlighting what the selected version changed compared with the previous one',
-  });
+  const hasVersions = versions.length > 0;
 
   // Focus the version previewed once listed, so the arrows browse at once
   const hasFocusedRef = useRef(false);
@@ -155,24 +135,11 @@ export const VersionList = ({
             var(--c--contextuals--border--surface--primary);
         `}
       >
-        <Box $direction="row" $align="center" $gap="xxs">
-          <Text as="h2" $margin="0" $size="h6" $weight="bold">
-            {t('History', {
-              description: 'Title of the version history panel',
-            })}
-          </Text>
-          <Tooltip content={showChangesLabel} placement="bottom">
-            <Button
-              aria-label={showChangesLabel}
-              aria-pressed={showChanges}
-              size="nano"
-              color={showChanges ? 'brand' : 'neutral'}
-              variant={showChanges ? 'secondary' : 'tertiary'}
-              icon={<DocDiffIcon width={18} height={18} aria-hidden="true" />}
-              onClick={toggleShowChanges}
-            />
-          </Tooltip>
-        </Box>
+        <Text as="h2" $margin="0" $size="h6" $weight="bold">
+          {t('History', {
+            description: 'Title of the version history panel',
+          })}
+        </Text>
         <ButtonCloseModal
           aria-label={t('Close the version history modal', {
             description:
@@ -199,9 +166,12 @@ export const VersionList = ({
         aria-label={t('Version list', {
           description: 'Accessible name of the list of versions',
         })}
+        // min-height lets the list scroll above the footer rather than push it
+        // out of the panel, hiding the last versions
         $css={css`
           overflow-y: auto;
           flex: 1;
+          min-height: 0;
         `}
       >
         {isLoading && (
@@ -224,7 +194,7 @@ export const VersionList = ({
           $padding="xs"
           $margin="none"
           $gap="xxs"
-          aria-describedby={showHint ? ID_KEYBOARD_HINT : undefined}
+          aria-describedby={hasVersions ? ID_KEYBOARD_HINT : undefined}
           onKeyDown={onKeyDown}
         >
           {versions.map((version, index) => (
@@ -256,32 +226,40 @@ export const VersionList = ({
         )}
       </InfiniteScroll>
 
-      {showHint && (
+      {hasVersions && (
+        // In the flow below the list, not over it, so the last version stays
+        // reachable
         <Box
-          className="c__tooltip"
-          $direction="row"
-          $align="center"
-          $gap="xxs"
-          $margin="sm"
+          $justify="center"
+          $margin={{ horizontal: 'sm', top: 'xs', bottom: 'sm' }}
+          $padding={{ horizontal: 'xs', vertical: '4xs', bottom: 'xs' }}
+          $radius="var(--c--globals--spacings--xs)"
+          $background="var(--c--contextuals--background--surface--tertiary)"
           $css={css`
-            align-self: center;
-            max-width: none;
+            flex-shrink: 0;
+            min-height: 50px;
+            border: 1px solid var(--c--contextuals--border--surface--primary);
+            box-shadow: 0 2px 4px rgb(0 0 0 / 5%);
           `}
         >
-          <span id={ID_KEYBOARD_HINT}>
-            {t('Use ↑ and ↓ to browse versions', {
-              description: 'Keyboard hint shown when the version history opens',
-            })}
-          </span>
-          <ButtonCloseModal
-            aria-label={t('Hide the keyboard hint', {
+          <Checkbox
+            label={t('Show changes', {
               description:
-                'Accessible name of the button hiding for good the keyboard hint of the version history',
+                'Checkbox of the version history highlighting what the selected version changed compared with the previous one',
             })}
-            onClick={dismissHint}
-            size="nano"
-            iconProps={{ width: 16, height: 16 }}
+            checked={showChanges}
+            onChange={toggleShowChanges}
           />
+          <Text
+            id={ID_KEYBOARD_HINT}
+            $size="xs"
+            $variation="tertiary"
+            $theme="neutral"
+          >
+            {t('Use ↑ and ↓ to browse versions', {
+              description: 'Keyboard hint at the bottom of the version history',
+            })}
+          </Text>
         </Box>
       )}
     </Box>

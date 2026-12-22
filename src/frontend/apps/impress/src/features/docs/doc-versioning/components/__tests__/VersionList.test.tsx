@@ -2,7 +2,7 @@ import { createUserStore } from '@blocknote/core';
 import { type VersionSnapshot } from '@blocknote/core/extensions';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AppWrapper } from '@/tests/utils';
 
@@ -91,10 +91,6 @@ const renderList = async ({
 };
 
 describe('VersionList', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
   it('lists the versions with their authors, the newest as Current', async () => {
     await renderList();
 
@@ -127,31 +123,6 @@ describe('VersionList', () => {
     expect(screen.getByRole('list')).toHaveAccessibleDescription(
       'Use ↑ and ↓ to browse versions',
     );
-  });
-
-  it('hides the keyboard hint for good once closed', async () => {
-    const { unmount } = await renderList({ selectedId: '200-250' });
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Hide the keyboard hint' }),
-    );
-
-    expect(
-      screen.queryByText('Use ↑ and ↓ to browse versions'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('list')).not.toHaveAccessibleDescription();
-    // The arrows keep browsing from the version selected
-    expect(
-      screen.getAllByRole('button', {
-        name: /^Show the (current )?version/,
-      })[1],
-    ).toHaveFocus();
-
-    unmount();
-    await renderList();
-    expect(
-      screen.queryByText('Use ↑ and ↓ to browse versions'),
-    ).not.toBeInTheDocument();
   });
 
   it('offers to restore the version previewed, when allowed', async () => {
@@ -263,11 +234,28 @@ describe('VersionList', () => {
     expect(colors()).toBe(3);
   });
 
-  it('toggles the changes', async () => {
-    const { history } = await renderList();
+  it('toggles the changes with the checkbox at the bottom', async () => {
+    const { history, update } = await renderList();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Show changes' }));
-
+    const checkbox = screen.getByRole('checkbox', { name: 'Show changes' });
+    expect(checkbox).not.toBeChecked();
+    await userEvent.click(checkbox);
     expect(history.toggleShowChanges).toHaveBeenCalled();
+
+    update({ showChanges: true });
+    expect(
+      screen.getByRole('checkbox', { name: 'Show changes' }),
+    ).toBeChecked();
+  });
+
+  it('shows neither the checkbox nor the hint without versions', async () => {
+    const { update } = await renderList();
+
+    update({ versions: [] });
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Use ↑ and ↓ to browse versions'),
+    ).not.toBeInTheDocument();
   });
 });
