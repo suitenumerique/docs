@@ -5,15 +5,29 @@ import { useTranslation } from 'react-i18next';
 
 import { useCunninghamTheme } from '@/cunningham';
 import { avatarUrlFromName, useAuth } from '@/features/auth';
-import { userColorsForId } from '@/features/auth/userColors';
+import {
+  ANONYMOUS_USER_ID,
+  NEUTRAL_PALETTE,
+  createPaletteAssigner,
+  paletteColors,
+} from '@/features/auth/userColors';
 
 import { type DocAuthor, getDocAuthors } from '../api/getDocAuthors';
-import { getAuthorsWindow } from '../utils';
+import { getAuthorIds, getAuthorsWindow } from '../utils';
 
 /** What the collaboration server attributes the edits of visitors to. */
-export const ANONYMOUS_AUTHOR = 'anonymous';
+export const ANONYMOUS_AUTHOR = ANONYMOUS_USER_ID;
 /** What the collaboration server attributes the imported legacy history to. */
 export const SYSTEM_AUTHOR = 'system';
+
+/**
+ * An author of the history, with the colour of their marks (optional for
+ * BlockNote, which stores its own users).
+ */
+export type HistoryUser = BlockNoteUser & { colorSolid?: string };
+
+/** An author who is a user, not the visitors nor the import. */
+const isUser = (id: string) => id !== ANONYMOUS_AUTHOR && id !== SYSTEM_AUTHOR;
 
 /**
  * A BlockNote user store resolving the author ids of the history of a
@@ -32,91 +46,112 @@ export const useDocUserStore = (
 ) => {
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { themeTokens } = useCunninghamTheme();
+  const { themeTokens, colorsTokens } = useCunninghamTheme();
   const fontFamily = themeTokens?.font?.families?.base;
 
   // Read by the resolver, so that the store, and the editor using it, are not
   // recreated when they change.
-  const context = useRef({ user, t, fontFamily });
+  const context = useRef({ user, t, fontFamily, colorsTokens });
   useEffect(() => {
-    context.current = { user, t, fontFamily };
-  }, [user, t, fontFamily]);
+    context.current = { user, t, fontFamily, colorsTokens };
+  }, [user, t, fontFamily, colorsTokens]);
 
-  return useMemo(
-    () =>
-      createUserStore<BlockNoteUser>(async (userIds) => {
-        const { user, t, fontFamily } = context.current;
+  return useMemo(() => {
+    // The authors are coloured in the order they appear in, newest version
+    // first, for the life of the history: loading older versions never
+    // changes the colour of an author already shown.
+    const paletteOf = createPaletteAssigner();
 
-        const known = new Map<string, DocAuthor>();
-        if (user) {
-          known.set(user.id, user);
+    return createUserStore<HistoryUser>(async (userIds) => {
+      const { user, t, fontFamily, colorsTokens } = context.current;
+
+      const appearance = versions.current.flatMap(getAuthorIds);
+      const rankOf = (id: string) => {
+        const index = appearance.indexOf(id);
+        return index < 0 ? appearance.length : index;
+      };
+      userIds
+        .filter(isUser)
+        .sort((a, b) => rankOf(a) - rankOf(b))
+        .forEach((id) => paletteOf(id));
+
+      const known = new Map<string, DocAuthor>();
+      if (user) {
+        known.set(user.id, user);
+      }
+
+      const unknownIds = userIds.filter((id) => isUser(id) && !known.has(id));
+      const window = getAuthorsWindow(versions.current, unknownIds);
+      let failed = false;
+      if (window) {
+        try {
+          const authors = await getDocAuthors(docId, window);
+          authors.forEach((author) => known.set(author.id, author));
+        } catch {
+          failed = true;
         }
+      }
 
-        const unknownIds = userIds.filter(
-          (id) =>
-            id !== ANONYMOUS_AUTHOR && id !== SYSTEM_AUTHOR && !known.has(id),
+      const toUser = (id: string, username: string) => {
+        const colors = paletteColors(
+          isUser(id) ? paletteOf(id) : NEUTRAL_PALETTE,
+          colorsTokens,
         );
-        const window = getAuthorsWindow(versions.current, unknownIds);
-        let failed = false;
-        if (window) {
-          try {
-            const authors = await getDocAuthors(docId, window);
-            authors.forEach((author) => known.set(author.id, author));
-          } catch {
-            failed = true;
-          }
-        }
 
-        const toUser = (id: string, username: string) => ({
+        return {
           id,
           username,
-          avatarUrl: avatarUrlFromName(username, fontFamily, id),
-          // the colour of their avatar and of their cursor in the editor
-          ...userColorsForId(id),
-        });
+          avatarUrl: avatarUrlFromName(
+            username,
+            fontFamily,
+            id,
+            colors.colorSolid,
+          ),
+          ...colors,
+        };
+      };
 
-        return userIds.flatMap((id) => {
-          if (id === ANONYMOUS_AUTHOR) {
-            return [
+      return userIds.flatMap((id) => {
+        if (id === ANONYMOUS_AUTHOR) {
+          return [
+            toUser(
+              id,
+              t('Anonymous', {
+                description: 'Display name of a user without a known name',
+              }),
+            ),
+          ];
+        }
+        if (id === SYSTEM_AUTHOR) {
+          return [
+            toUser(
+              id,
+              t('Imported', {
+                description:
+                  'Author of the history imported from the former storage of the documents',
+              }),
+            ),
+          ];
+        }
+
+        const author = known.get(id);
+        if (author) {
+          return [toUser(id, author.full_name || author.short_name)];
+        }
+
+        // Left unresolved after a failure, so that a later load asks again
+        return failed
+          ? []
+          : [
               toUser(
                 id,
-                t('Anonymous', {
-                  description: 'Display name of a user without a known name',
-                }),
-              ),
-            ];
-          }
-          if (id === SYSTEM_AUTHOR) {
-            return [
-              toUser(
-                id,
-                t('Imported', {
+                t('Unknown user', {
                   description:
-                    'Author of the history imported from the former storage of the documents',
+                    'Display name of an author of the version history that cannot be resolved',
                 }),
               ),
             ];
-          }
-
-          const author = known.get(id);
-          if (author) {
-            return [toUser(id, author.full_name || author.short_name)];
-          }
-
-          // Left unresolved after a failure, so that a later load asks again
-          return failed
-            ? []
-            : [
-                toUser(
-                  id,
-                  t('Unknown user', {
-                    description:
-                      'Display name of an author of the version history that cannot be resolved',
-                  }),
-                ),
-              ];
-        });
-      }),
-    [docId, versions],
-  );
+      });
+    });
+  }, [docId, versions]);
 };

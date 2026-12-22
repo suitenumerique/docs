@@ -3,7 +3,12 @@ import { renderHook } from '@testing-library/react';
 import fetchMock from 'fetch-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { userColorsForId } from '@/features/auth/userColors';
+import { tokens } from '@/cunningham/cunningham-tokens';
+import {
+  USER_PALETTES,
+  type UserPalette,
+  paletteColors,
+} from '@/features/auth/userColors';
 import { AppWrapper } from '@/tests/utils';
 
 import { useDocUserStore } from '../useDocUserStore';
@@ -27,6 +32,9 @@ const VERSIONS: VersionSnapshot[] = [
 ];
 
 const AUTHORS_URL = 'http://test.jest/api/v1.0/documents/doc-id/authors/';
+
+const colorsOf = (palette: UserPalette) =>
+  paletteColors(palette, tokens.themes.default.globals.colors);
 
 const renderStore = () =>
   renderHook(() => useDocUserStore('doc-id', { current: VERSIONS }), {
@@ -59,12 +67,60 @@ describe('useDocUserStore', () => {
     expect(username('gone')).toBe('Unknown user');
     expect(username('anonymous')).toBe('Anonymous');
     expect(username('system')).toBe('Imported');
-    // the colour of their avatar and of their cursor
-    expect(result.current.getUser('link-editor')).toMatchObject(
-      userColorsForId('link-editor'),
-    );
     // The versions of `other`, not asked about, are out of the window
     expect(fetchMock.callHistory.calls()).toHaveLength(1);
+  });
+
+  it('colours the authors in the order they appear in, newest first', async () => {
+    fetchMock.get(`begin:${AUTHORS_URL}`, []);
+    const result = renderStore();
+    const colorOf = (id: string) => {
+      const user = result.current.getUser(id);
+      return {
+        colorSolid: user?.colorSolid,
+        color: user?.color,
+        colorLight: user?.colorLight,
+      };
+    };
+
+    // asked in any order, coloured in the order of the versions
+    await result.current.loadUsers(['gone', 'me', 'link-editor', 'anonymous']);
+    expect(colorOf('link-editor')).toEqual(colorsOf(USER_PALETTES[0]));
+    expect(colorOf('me')).toEqual(colorsOf(USER_PALETTES[1]));
+    expect(colorOf('gone')).toEqual(colorsOf(USER_PALETTES[2]));
+    // the visitors and the import in gray, out of the palettes
+    expect(colorOf('anonymous')).toEqual(colorsOf('gray'));
+
+    // An author met later takes the next colour, the others keep theirs
+    await result.current.loadUsers(['other', 'system']);
+    expect(colorOf('other')).toEqual(colorsOf(USER_PALETTES[3]));
+    expect(colorOf('system')).toEqual(colorsOf('gray'));
+    expect(colorOf('link-editor')).toEqual(colorsOf(USER_PALETTES[0]));
+    // the avatar in the colour of the author
+    expect(
+      decodeURIComponent(result.current.getUser('me')?.avatarUrl ?? ''),
+    ).toContain(colorsOf(USER_PALETTES[1]).colorSolid);
+  });
+
+  it('reuses the palettes once all given', async () => {
+    const ids = Array.from(
+      { length: USER_PALETTES.length + 1 },
+      (_, index) => `author-${index}`,
+    );
+    fetchMock.get(`begin:${AUTHORS_URL}`, []);
+    const result = renderHook(
+      () =>
+        useDocUserStore('doc-id', {
+          current: [{ id: '100-200', createdAt: 200, by: ids }],
+        }),
+      { wrapper: AppWrapper },
+    ).result;
+
+    await result.current.loadUsers(ids);
+
+    expect(result.current.getUser(ids.at(-1)!)?.color).toBe(
+      colorsOf(USER_PALETTES[0]).color,
+    );
   });
 
   it('asks nothing for the authors it resolves itself', async () => {

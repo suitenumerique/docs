@@ -1,3 +1,60 @@
+/**
+ * The UI kit palettes of the users shown side by side (the authors of the
+ * history, the cursors of the editor), in the order they are given: the first
+ * ones are the furthest apart. Red and green are left out, read as a deletion
+ * and an insertion, and gray is kept for the users without an identity.
+ */
+export const USER_PALETTES = [
+  'brand',
+  'yellow',
+  'blue-2',
+  'pink',
+  'orange',
+  'brown',
+  'blue-1',
+  'purple',
+] as const;
+export const NEUTRAL_PALETTE = 'gray';
+/** The id the editor and the collaboration server give the visitors. */
+export const ANONYMOUS_USER_ID = 'anonymous';
+
+export type UserPalette =
+  (typeof USER_PALETTES)[number] | typeof NEUTRAL_PALETTE;
+
+/**
+ * Hands out the palettes in the order the ids are first met, so that the
+ * first users shown get the most distinct ones, and each keeps theirs. They
+ * are reused past the last one.
+ */
+export const createPaletteAssigner = () => {
+  const ranks = new Map<string, number>();
+
+  return (id: string): UserPalette => {
+    let rank = ranks.get(id);
+    if (rank === undefined) {
+      rank = ranks.size;
+      ranks.set(id, rank);
+    }
+    return USER_PALETTES[rank % USER_PALETTES.length];
+  };
+};
+
+/**
+ * The colours of a palette in the colour tokens of a theme:
+ * - `colorSolid`, the user's own marks (cursor, dot, avatar), as the UI kit's
+ *   "content palette secondary": readable on white, not on the highlight;
+ * - `color`, the text of their changes, readable on `colorLight`, the
+ *   highlight of their changes.
+ */
+export const paletteColors = (
+  palette: UserPalette,
+  colors: Partial<Record<string, string>>,
+) => ({
+  colorSolid: colors[`${palette}-500`] ?? '',
+  color: colors[`${palette}-700`] ?? '',
+  colorLight: colors[`${palette}-300`] ?? '',
+});
+
 // Seed one hue per identity. Use a readable dark shade for text/cursors and
 // the original pastel shade for author highlights.
 export const userColorsForId = (id: string) => {

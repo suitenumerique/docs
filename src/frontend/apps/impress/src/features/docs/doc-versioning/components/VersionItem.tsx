@@ -1,4 +1,4 @@
-import { type User as BlockNoteUser, type UserStore } from '@blocknote/core';
+import { type UserStore } from '@blocknote/core';
 import { type VersionSnapshot } from '@blocknote/core/extensions';
 import { useStore } from '@blocknote/react';
 import {
@@ -16,13 +16,13 @@ import { useCunninghamTheme } from '@/cunningham';
 import { useDate } from '@/hooks';
 import MoreIcon from '@/icons/more_horiz.svg';
 
-import { SYSTEM_AUTHOR } from '../hooks/useDocUserStore';
+import { type HistoryUser, SYSTEM_AUTHOR } from '../hooks/useDocUserStore';
 import { getAuthorIds } from '../utils';
 
 /** The authors of a version, as the user store resolves them. */
 const useVersionAuthors = (
   snapshot: VersionSnapshot,
-  userStore: UserStore<BlockNoteUser>,
+  userStore: UserStore<HistoryUser>,
 ) => {
   const users = useStore(userStore.store);
 
@@ -31,13 +31,13 @@ const useVersionAuthors = (
       // The imported legacy saves have no author worth showing.
       .filter((id) => id !== SYSTEM_AUTHOR)
       .map((id) => users.get(id))
-      .filter((user): user is BlockNoteUser => !!user)
+      .filter((user): user is HistoryUser => !!user)
   );
 };
 
 interface VersionItemProps {
   snapshot: VersionSnapshot;
-  userStore: UserStore<BlockNoteUser>;
+  userStore: UserStore<HistoryUser>;
   isCurrent: boolean;
   isSelected: boolean;
   /** The colours of the authors, those of their changes, when shown. */
@@ -148,7 +148,7 @@ export const VersionItem = forwardRef<HTMLButtonElement, VersionItemProps>(
                     $width="8px"
                     $height="8px"
                     $radius="50%"
-                    $background={author.color}
+                    $background={author.colorSolid}
                     $css="flex-shrink: 0;"
                   />
                 )}

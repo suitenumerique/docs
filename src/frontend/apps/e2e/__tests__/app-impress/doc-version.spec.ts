@@ -149,18 +149,24 @@ test.describe('Doc Version', () => {
     await expect(modal.getByText('Written by another user')).toBeVisible();
 
     // Only what a version changed is highlighted, in the colour of its author
+    // The dot of an author in the solid shade of their palette, their changes
+    // in its darker shade, readable on the highlight
     const otherColor = await authorColor(rows.nth(1), other);
-    await expect(
-      insertions.filter({ hasText: 'Written by another user' }).first(),
-    ).toHaveCSS('color', otherColor);
+    const otherInsertion = insertions
+      .filter({ hasText: 'Written by another user' })
+      .first();
+    await expect(otherInsertion).toBeVisible();
+    const otherTextColor = await otherInsertion.evaluate(
+      (element) => getComputedStyle(element).color,
+    );
     await expect(insertions.filter({ hasText: 'Hello World' })).toHaveCount(0);
 
     await versionButton(2).click();
     const myColor = await authorColor(rows.nth(2), me);
     expect(myColor).not.toBe(otherColor);
-    await expect(
-      insertions.filter({ hasText: 'Hello World' }).first(),
-    ).toHaveCSS('color', myColor);
+    const myInsertion = insertions.filter({ hasText: 'Hello World' }).first();
+    await expect(myInsertion).toBeVisible();
+    await expect(myInsertion).not.toHaveCSS('color', otherTextColor);
 
     // Without the changes, nor the colours of their authors: the tick of the
     // checkbox covers its input, the label takes the click

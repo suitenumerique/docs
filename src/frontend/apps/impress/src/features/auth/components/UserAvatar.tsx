@@ -44,10 +44,11 @@ export const avatarUrlFromName = (
   fullName?: string,
   fontFamily?: string,
   userId?: string,
+  color?: string,
 ): string => {
   const name = fullName?.trim() || '?';
   const initials = getInitialFromName(name).toUpperCase();
-  const background = userColorsForId(userId ?? name).color;
+  const background = color ?? userColorsForId(userId ?? name).color;
 
   const svgMarkup = renderToStaticMarkup(
     <AvatarSvg

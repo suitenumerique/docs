@@ -54,6 +54,10 @@ import { DocsFindReplaceStyle } from '@/docs/doc-find-replace/styles';
 import { type Doc } from '@/docs/doc-management/types';
 import { avatarUrlFromName, useAuth } from '@/features/auth';
 import {
+  ANONYMOUS_USER_ID,
+  NEUTRAL_PALETTE,
+  createPaletteAssigner,
+  paletteColors,
   userColorForeground,
   userColorsForId,
 } from '@/features/auth/userColors';
@@ -72,7 +76,6 @@ import {
 import { useEditorStore } from '../stores';
 import { DocsEditorStyle } from '../styles';
 import { type DocsBlockNoteEditor } from '../types';
-import { sanitizeColor } from '../utils';
 
 import BlockNoteAI from './AI';
 import { BlockNoteSuggestionMenu } from './BlockNoteSuggestionMenu';
@@ -188,6 +191,8 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
       description: 'Display name of a user without a known name',
     });
   const showCursorLabels: 'always' | 'activity' | (string & {}) = 'activity';
+  // The cursors are coloured in the order this viewer sees them appear
+  const cursorPaletteOf = useMemo(createPaletteAssigner, []);
 
   // Comments
   const canSeeComment = doc.abilities.comment;
@@ -209,7 +214,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
       return avatarUrlFromName(
         collabName,
         themeTokens?.font?.families?.base,
-        user?.id ?? 'anonymous',
+        user?.id ?? ANONYMOUS_USER_ID,
       );
     }
   }, [canSeeComment, collabName, themeTokens?.font?.families?.base, user?.id]);
@@ -220,24 +225,32 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
         provider: { awareness: provider.awareness },
         fragment: provider.doc.get('document-store'),
         user: {
-          id: user?.id ?? 'anonymous',
+          id: user?.id ?? ANONYMOUS_USER_ID,
           name: cursorName,
-          color: userColorsForId(user?.id ?? 'anonymous').color,
+          color: userColorsForId(user?.id ?? ANONYMOUS_USER_ID).color,
         },
         /**
          * We render the cursor with a custom element to:
          * - fix rendering issue with the default cursor
          * - hide the cursor when anonymous users
          */
-        renderCursor: (user: { color: string; name: string }) => {
+        renderCursor: (user) => {
           const cursorElement = document.createElement('span');
-          const safeColor = sanitizeColor(user.color);
+          // Coloured here, not with the colour the other client sends, so
+          // that the cursors seen together never look alike. The clients
+          // before the history send no id: their name stands for it.
+          const color = paletteColors(
+            user.id === ANONYMOUS_USER_ID
+              ? NEUTRAL_PALETTE
+              : cursorPaletteOf(user.id ?? user.name),
+            useCunninghamTheme.getState().colorsTokens,
+          ).colorSolid;
 
           cursorElement.classList.add('collaboration-cursor-custom__base');
           const caretElement = document.createElement('span');
           caretElement.classList.add('collaboration-cursor-custom__caret');
           caretElement.setAttribute('spellcheck', `false`);
-          caretElement.setAttribute('style', `background-color: ${safeColor}`);
+          caretElement.setAttribute('style', `background-color: ${color}`);
 
           if (showCursorLabels === 'always') {
             cursorElement.setAttribute('data-active', '');
@@ -251,7 +264,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
           labelElement.setAttribute('dir', 'auto');
           labelElement.setAttribute(
             'style',
-            `background-color: ${safeColor};border: 1px solid ${safeColor};color: ${userColorForeground(safeColor)};`,
+            `background-color: ${color};border: 1px solid ${color};color: ${userColorForeground(color)};`,
           );
           labelElement.insertBefore(document.createTextNode(user.name), null);
 
