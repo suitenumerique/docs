@@ -64,6 +64,7 @@ def dcs_profile(db):
                 "label_key": "test.regions.north",
                 "badge_code": "N",
                 "badge_label_key": "test.regions.north_badge",
+                "badge_color": "#2F6B4F",
             },
             {"code": "south", "label_key": "test.regions.south"},
         ],

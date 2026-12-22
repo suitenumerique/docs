@@ -36,6 +36,7 @@ def test_profile_endpoint_returns_the_generic_profile(dcs_profile):
     regions = payload["dimensions"][1]
     assert regions["values"][0]["badge_code"] == "N"
     assert regions["values"][0]["badge_label_key"] == "test.regions.north_badge"
+    assert regions["values"][0]["badge_color"] == "#2F6B4F"
     assert payload["bottom"] == {
         "level": "L0",
         "regions": ["north", "south"],
