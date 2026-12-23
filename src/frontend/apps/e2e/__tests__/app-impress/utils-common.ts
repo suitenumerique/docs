@@ -34,6 +34,7 @@ export const CONFIG = {
   ENVIRONMENT: 'development',
   FRONTEND_CSS_URL: null,
   FRONTEND_JS_URL: null,
+  FRONTEND_REPOSITORY_URL: 'https://github.com/suitenumerique/docs',
   FRONTEND_HOMEPAGE_FEATURE_ENABLED: true,
   FRONTEND_SILENT_LOGIN_ENABLED: false,
   FRONTEND_THEME: null,

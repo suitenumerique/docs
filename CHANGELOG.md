@@ -31,6 +31,7 @@ and this project adheres to
 - ✨(backend) measure each routed celery queue in docs_celery_queue_length
   #3179
 - ✨(frontend) show the version of Docs in the help menu #3130
+- ✨(backend) add the FRONTEND_REPOSITORY_URL setting #3130
 
 ### Changed
 

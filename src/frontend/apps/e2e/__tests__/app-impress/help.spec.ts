@@ -252,8 +252,19 @@ test.describe('Help feature', () => {
 
   test.describe('Version', () => {
     test('is displayed and opens the repository', async ({ page }) => {
-      const { RELEASE_VERSION } = await getCurrentConfig(page);
-      test.skip(RELEASE_VERSION === 'NA', 'The version is not available');
+      if (process.env.IS_INSTANCE !== 'true') {
+        // A page of the app, so that the test does not depend on GitHub
+        await overrideConfig(page, {
+          FRONTEND_REPOSITORY_URL: `${process.env.BASE_URL}/docs/`,
+        });
+      }
+
+      const { RELEASE_VERSION, FRONTEND_REPOSITORY_URL } =
+        await getCurrentConfig(page);
+      test.skip(
+        RELEASE_VERSION === 'NA' || !FRONTEND_REPOSITORY_URL,
+        'The version or the repository is not available',
+      );
 
       await page.getByRole('button', { name: 'Open help menu' }).click();
       const versionItem = page.getByRole('menuitem', {
@@ -266,7 +277,7 @@ test.describe('Help feature', () => {
         versionItem.click(),
       ]);
 
-      await expect(newPage).toHaveURL('https://github.com/suitenumerique/docs');
+      await expect(newPage).toHaveURL(FRONTEND_REPOSITORY_URL);
     });
   });
 

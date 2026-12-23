@@ -20,7 +20,10 @@ describe('HelpMenu', () => {
   });
 
   test('shows the version of Docs with a link to the repository', async () => {
-    mockConfig({ RELEASE_VERSION: '6.0.3' });
+    mockConfig({
+      RELEASE_VERSION: '6.0.3',
+      FRONTEND_REPOSITORY_URL: 'https://git.example.org/fork/docs',
+    });
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const user = userEvent.setup();
 
@@ -34,14 +37,14 @@ describe('HelpMenu', () => {
     );
 
     expect(open).toHaveBeenCalledWith(
-      'https://github.com/suitenumerique/docs',
+      'https://git.example.org/fork/docs',
       '_blank',
       'noopener,noreferrer',
     );
   });
 
-  test('shows the version alone, without a separator', async () => {
-    mockConfig({ RELEASE_VERSION: '6.0.3' });
+  test('shows the version alone, without a link nor a separator', async () => {
+    mockConfig({ RELEASE_VERSION: '6.0.3', FRONTEND_REPOSITORY_URL: '' });
     const user = userEvent.setup();
 
     render(<HelpMenu />, { wrapper: AppWrapper });
@@ -50,9 +53,9 @@ describe('HelpMenu', () => {
       await screen.findByRole('button', { name: 'Open help menu' }),
     );
 
-    expect(await screen.findByRole('menuitem')).toHaveAccessibleName(
-      /LaSuite Docs v6\.0\.3/,
-    );
+    const versionItem = await screen.findByRole('menuitem');
+    expect(versionItem).toHaveAccessibleName('LaSuite Docs v6.0.3');
+    expect(versionItem).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
 

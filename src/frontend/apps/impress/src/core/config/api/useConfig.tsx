@@ -64,6 +64,7 @@ export interface ConfigResponse {
   FRONTEND_CSS_URL?: string;
   FRONTEND_HOMEPAGE_FEATURE_ENABLED?: boolean;
   FRONTEND_JS_URL?: string;
+  FRONTEND_REPOSITORY_URL?: string;
   FRONTEND_SILENT_LOGIN_ENABLED?: boolean;
   FRONTEND_THEME?: Theme;
   LANGUAGES: [string, string][];

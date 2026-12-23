@@ -19,7 +19,6 @@ import { useConfig } from '@/core';
 
 import { OnBoarding } from './OnBoarding';
 
-const REPOSITORY_URL = 'https://github.com/suitenumerique/docs';
 const VERSION_TEST_ID = 'help-menu-version';
 
 // HelpMenuStyle is mounted only when isMenuOpen is true so this global
@@ -54,6 +53,7 @@ export const HelpMenu = ({
     config?.RELEASE_VERSION && config.RELEASE_VERSION !== 'NA'
       ? config.RELEASE_VERSION
       : undefined;
+  const repositoryUrl = config?.FRONTEND_REPOSITORY_URL;
 
   const toggleMenu = useCallback(() => {
     setIsMenuOpen((open) => !open);
@@ -182,8 +182,13 @@ export const HelpMenu = ({
                 version: releaseVersion,
               }),
               testId: VERSION_TEST_ID,
-              opensInNewWindow: true,
-              callback: () => openExternalLink(REPOSITORY_URL),
+              opensInNewWindow: !!repositoryUrl,
+              isDisabled: !repositoryUrl,
+              callback: () => {
+                if (repositoryUrl) {
+                  openExternalLink(repositoryUrl);
+                }
+              },
             },
           ] satisfies DropdownMenuItem[])
         : []),
@@ -200,6 +205,7 @@ export const HelpMenu = ({
       hasLegalLinks,
       hasEntryAboveVersion,
       releaseVersion,
+      repositoryUrl,
     ],
   );
 
