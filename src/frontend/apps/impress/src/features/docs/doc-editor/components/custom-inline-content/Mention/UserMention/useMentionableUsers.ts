@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { Access, Role } from '@/docs/doc-management';
-import { KEY_LIST_DOC_ACCESSES, useDocAccesses } from '@/docs/doc-share/api';
+import { useDocAccesses } from '@/docs/doc-share/api';
 import { User } from '@/features/auth';
 
 export type MentionableUser = Pick<User, 'id'> &
@@ -54,7 +54,6 @@ export const useMentionableUsers = ({
   const params = { docId: docId ?? '' };
   const { data: accesses, isLoading } = useDocAccesses(params, {
     enabled: enabled && !!docId,
-    queryKey: [KEY_LIST_DOC_ACCESSES, params],
   });
 
   const users = useMemo(
