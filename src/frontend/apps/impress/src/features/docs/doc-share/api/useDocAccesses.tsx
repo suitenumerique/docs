@@ -34,7 +34,10 @@ export const KEY_LIST_DOC_ACCESSES = 'docs-accesses';
 
 export function useDocAccesses(
   params: DocAccessesParams,
-  queryConfig?: UseQueryOptions<Access[], APIError, Access[]>,
+  queryConfig?: Omit<
+    UseQueryOptions<Access[], APIError, Access[]>,
+    'queryKey'
+  >,
 ) {
   return useQuery<Access[], APIError, Access[]>({
     queryKey: [KEY_LIST_DOC_ACCESSES, params],

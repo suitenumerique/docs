@@ -101,10 +101,9 @@ export const KEY_LIST_DOC_ACCESS_REQUESTS = 'docs-access-requests';
 
 export function useDocAccessRequests(
   params: DocAccessRequestsAPIParams,
-  queryConfig?: UseQueryOptions<
-    AccessRequestResponse,
-    APIError,
-    AccessRequestResponse
+  queryConfig?: Omit<
+    UseQueryOptions<AccessRequestResponse, APIError, AccessRequestResponse>,
+    'queryKey'
   >,
 ) {
   return useQuery<AccessRequestResponse, APIError, AccessRequestResponse>({

@@ -14,7 +14,7 @@ import { useFocusStore } from '@/stores/useFocusStore';
 
 import { useCopyDocLink } from '@/docs/doc-management/hooks/useCopyDocLink';
 
-import { KEY_LIST_DOC_ACCESSES, useDocAccesses } from '../api';
+import { useDocAccesses } from '../api';
 
 const DocShareModal = dynamic(
   () =>
@@ -45,7 +45,6 @@ export const DocShareButton = ({
     },
     {
       enabled: doc.abilities.accesses_view,
-      queryKey: [KEY_LIST_DOC_ACCESSES, doc.id],
     },
   );
   const { authenticated } = useAuth();
