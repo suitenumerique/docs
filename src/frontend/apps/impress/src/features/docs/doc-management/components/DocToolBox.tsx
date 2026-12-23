@@ -29,7 +29,10 @@ import {
   deleteDocFromTreeAfterNavigate,
   useTreeContextOrNull,
 } from '@/docs/doc-tree/utils';
-import { useCreateDocAccessRequest } from '@/docs/doc-share/api/useDocAccessRequest';
+import {
+  useCreateDocAccessRequest,
+  useDocAccessRequests,
+} from '@/docs/doc-share/api/useDocAccessRequest';
 import { useAuth } from '@/features/auth';
 import ContentCopyIcon from '@/icons/copy.svg';
 import DocMoveInIcon from '@/icons/doc-move-in.svg';
@@ -232,6 +235,14 @@ const DocToolBoxComponent = ({
   // deliberate "Request to join" instead of a reflex access request.
   const isNonMember =
     authenticated && !doc.abilities.accesses_view && !doc.deleted_at;
+  // Same state as ButtonAccessRequest: for a non-member the list only
+  // contains their own request, so a pending one disables re-requesting.
+  // A failed submission adds nothing, so the entry stays enabled.
+  const { data: accessRequests } = useDocAccessRequests(
+    { docId: doc.id, page: 1 },
+    { enabled: isNonMember },
+  );
+  const hasRequestedAccess = !!accessRequests?.results.length;
   const openPresenter = usePresenterStore((state) => state.open);
   const { mutate: duplicateDoc } = useDuplicatedDoc({
     doc,
@@ -278,6 +289,7 @@ const DocToolBoxComponent = ({
         restoreFocus();
       },
       isHidden: !isNonMember,
+      isDisabled: hasRequestedAccess,
       showSeparator: isCurrentDoc,
     },
     {

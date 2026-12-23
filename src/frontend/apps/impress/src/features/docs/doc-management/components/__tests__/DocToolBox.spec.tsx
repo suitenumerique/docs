@@ -34,8 +34,10 @@ vi.mock('@/core/config/api', () => ({
 }));
 
 const createAccessRequestMock = vi.fn();
+const docAccessRequestsMock = vi.fn(() => ({ data: { results: [] } }));
 vi.mock('@/docs/doc-share/api/useDocAccessRequest', () => ({
   useCreateDocAccessRequest: () => ({ mutate: createAccessRequestMock }),
+  useDocAccessRequests: () => docAccessRequestsMock(),
 }));
 
 const duplicateDocMock = vi.fn();
@@ -317,6 +319,19 @@ describe('<DocToolBox /> - non-member', () => {
       docId: doc.id,
       role: Role.EDITOR,
     });
+  });
+
+  test('disables Request to join when a request is already pending', async () => {
+    docAccessRequestsMock.mockReturnValue({
+      data: { results: [{ id: 'request-id' }] },
+    });
+    await openMenu(false);
+    createAccessRequestMock.mockClear();
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Request to join' }),
+    );
+    expect(createAccessRequestMock).not.toHaveBeenCalled();
+    docAccessRequestsMock.mockReturnValue({ data: { results: [] } });
   });
 
   test('keeps Share and no Request to join for members', async () => {

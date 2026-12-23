@@ -6,9 +6,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
+
 ### Changed
 
-- ✨(frontend) show Copy link instead of Share to non-members
+- ✨(frontend) show Copy link instead of Share to non-members #3203
 
 ## [v6.2.0] - 2026-12-17
 
