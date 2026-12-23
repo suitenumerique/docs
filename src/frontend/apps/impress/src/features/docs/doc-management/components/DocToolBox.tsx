@@ -238,10 +238,13 @@ const DocToolBoxComponent = ({
   // Same state as ButtonAccessRequest: for a non-member the list only
   // contains their own request, so a pending one disables re-requesting.
   // A failed submission adds nothing, so the entry stays enabled.
-  const { data: accessRequests } = useDocAccessRequests(
-    { docId: doc.id, page: 1 },
-    { enabled: isNonMember },
-  );
+  // Only fetch once the menu opens: every toolbox on the page would
+  // otherwise spend the shared ask-for-access throttle quota.
+  const { data: accessRequests, isLoading: isLoadingAccessRequests } =
+    useDocAccessRequests(
+      { docId: doc.id, page: 1 },
+      { enabled: isNonMember && openDropdown },
+    );
   const hasRequestedAccess = !!accessRequests?.results.length;
   const openPresenter = usePresenterStore((state) => state.open);
   const { mutate: duplicateDoc } = useDuplicatedDoc({
@@ -289,7 +292,7 @@ const DocToolBoxComponent = ({
         restoreFocus();
       },
       isHidden: !isNonMember,
-      isDisabled: hasRequestedAccess,
+      isDisabled: hasRequestedAccess || isLoadingAccessRequests,
       showSeparator: isCurrentDoc,
     },
     {

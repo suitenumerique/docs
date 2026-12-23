@@ -34,7 +34,11 @@ vi.mock('@/core/config/api', () => ({
 }));
 
 const createAccessRequestMock = vi.fn();
-const docAccessRequestsMock = vi.fn(() => ({ data: { results: [] } }));
+const docAccessRequestsMock = vi.fn(
+  (): { data: { results: { id: string }[] } } => ({
+    data: { results: [] },
+  }),
+);
 vi.mock('@/docs/doc-share/api/useDocAccessRequest', () => ({
   useCreateDocAccessRequest: () => ({ mutate: createAccessRequestMock }),
   useDocAccessRequests: () => docAccessRequestsMock(),

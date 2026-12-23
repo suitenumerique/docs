@@ -13,6 +13,7 @@ and this project adheres to
 ### Changed
 
 - ✨(frontend) show Copy link instead of Share to non-members #3203
+- ✨(frontend) show Request to join instead of Share to non-members #3203
 
 ## [v6.2.0] - 2026-12-17
 
