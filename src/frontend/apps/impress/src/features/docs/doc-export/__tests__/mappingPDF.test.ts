@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { blockNoteSchema } from '@/docs/doc-editor/components/BlockNoteEditor';
 import { DocsBlockNoteEditor } from '@/docs/doc-editor/types';
 
-import { fitColumnWidths, getPdfDocsSchemaMappings } from '../mappingPDF';
+import { getPdfDocsSchemaMappings } from '../mappingPDF';
+import { fitColumnWidths } from '../utils';
 
 type DocsDocument = DocsBlockNoteEditor['document'];
 

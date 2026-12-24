@@ -34,6 +34,48 @@ export const getBlockMappingFunction = <M>(
 };
 
 /**
+ * Width in pixels assumed for a column without a width (never resized in the
+ * editor) when checking that a table fits in the page.
+ */
+const UNKNOWN_COLUMN_WIDTH = 120;
+
+/**
+ * Scales the column widths down so that the table fits in the page.
+ * When the table fits, the columns without a width (or a NaN one) are left to
+ * the exporter to size automatically. Otherwise every column gets a fixed
+ * width, proportional to its width in the editor.
+ */
+export const fitColumnWidths = (
+  columnWidths: (number | undefined)[],
+  maxWidth: number,
+): (number | undefined)[] => {
+  const knownWidths = Array.from(columnWidths, (width) =>
+    typeof width === 'number' && !Number.isNaN(width) ? width : undefined,
+  );
+  const total = knownWidths.reduce<number>(
+    (sum, width) => sum + (width ?? UNKNOWN_COLUMN_WIDTH),
+    0,
+  );
+
+  if (total <= maxWidth) {
+    return knownWidths;
+  }
+
+  const widths = knownWidths.map((width) => width ?? UNKNOWN_COLUMN_WIDTH);
+  const scale = maxWidth / total;
+  if (widths.some((width) => width * scale < 1)) {
+    // Reserve one pixel per column before distributing the remaining space.
+    const minimum = Math.min(1, maxWidth / widths.length);
+    const remaining = maxWidth - minimum * widths.length;
+    return widths.map(
+      (width) => minimum + Math.floor((width / total) * remaining),
+    );
+  }
+
+  return widths.map((width) => Math.floor(width * scale));
+};
+
+/**
  * Text replacing an image that cannot be exported, followed by its caption,
  * else its name, so that the reader knows which image is missing.
  */

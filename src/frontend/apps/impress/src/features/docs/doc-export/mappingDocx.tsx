@@ -18,7 +18,14 @@ import {
   inlineContentMappingUserMentionDocx,
 } from './inline-content-mapping';
 import { DocsExporterDocx } from './types';
-import { getBlockMappingFunction } from './utils';
+import { fitColumnWidths, getBlockMappingFunction } from './utils';
+
+/**
+ * Width available for the content on the A4 page created by the DOCX exporter
+ * with its default 1440 twip margins, in pixels. The exporter converts pixels
+ * to twips with a factor of 0.75 * 20.
+ */
+const PAGE_CONTENT_WIDTH = (11906 - 2 * 1440) / (0.75 * 20);
 
 export const getDocxDocsSchemaMappings = (
   interlinkTitles: Map<string, string>,
@@ -42,23 +49,26 @@ export const getDocxDocsSchemaMappings = (
     // Replaced by a list of links before export, see expandDocChildrenBlocks
     docChildren: () => new Paragraph(''),
     table: (block, exporter, nestedLevel, numberedListIndex) => {
-      /**
-       * Nan values are not supported, so we need to replace them with undefined
-       * to avoid issues during the export.
-       */
-      const { columnWidths } = block.content;
-      const hasNaN = columnWidths.some(
-        (width) => typeof width === 'number' && Number.isNaN(width),
+      const columnWidths = Array.from(block.content.columnWidths, (width) =>
+        typeof width === 'number' && Number.isFinite(width) && width > 0
+          ? width
+          : undefined,
       );
-      if (hasNaN) {
-        block.content.columnWidths = columnWidths.map((width) =>
-          typeof width === 'number' && Number.isNaN(width) ? undefined : width,
-        );
-      }
 
       return getBlockMappingFunction(
         docxDefaultSchemaMappings.blockMapping.table,
-      )(block, exporter, nestedLevel, numberedListIndex);
+      )(
+        {
+          ...block,
+          content: {
+            ...block.content,
+            columnWidths: fitColumnWidths(columnWidths, PAGE_CONTENT_WIDTH),
+          },
+        },
+        exporter,
+        nestedLevel,
+        numberedListIndex,
+      );
     },
   },
   inlineContentMapping: {
