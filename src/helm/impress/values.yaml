@@ -610,6 +610,7 @@ backend:
     file_content: ""
     mount_path: /app/impress/configuration/theme
 
+  ## @param backend.celery.enabled Deploy the single celery worker `<fullname>-celery-worker`. Deprecated: use backend.celeryWorkers, then set it to false (see UPGRADE.md). backend.celery goes away in the next major release
   ## @param backend.celery.replicas Amount of celery replicas
   ## @param backend.celery.command Override the celery container command
   ## @param backend.celery.args Override the celery container args
@@ -628,6 +629,7 @@ backend:
   ## @skip backend.celery.envVars
   ## @skip backend.celery.envFrom List of environment variables taken from Secrets or configMaps, specific to celery worker
   celery:
+    enabled: true
     replicas: 1
     command: []
     args:
@@ -663,6 +665,49 @@ backend:
         periodSeconds: 30
         failureThreshold: 3
       # Leaves up to 5 minutes to connect to the broker before liveness starts.
+      startup:
+        exec:
+          command: ["/bin/sh", "-c", "test -f /tmp/celery_worker_ready"]
+        timeoutSeconds: 5
+        periodSeconds: 5
+        failureThreshold: 60
+      readiness: {}
+
+  ## @param backend.celeryWorkers Celery workers, one Deployment each, named `<fullname>-celery-worker-<name>`. A worker given `-Q <queue>` in its args consumes only that queue: route tasks to it with `DJANGO_CELERY_TASK_ROUTES`, and keep one worker on the default queue. Empty by default: backend.celery runs the worker
+  ## @extra backend.celeryWorkers[].name Name of the worker, unique, used in the name of its Deployment. Quote a name that YAML reads as a boolean or a number, such as `"off"`
+  ## @extra backend.celeryWorkers[].replicas Amount of replicas of the worker
+  ## @extra backend.celeryWorkers[].command Override the container command of the worker
+  ## @extra backend.celeryWorkers[].args Container args of the worker, as backend.celery.args, with `-Q <queue>` for a dedicated queue
+  ## @extra backend.celeryWorkers[].resources Resource requirements for the container of the worker
+  ## @extra backend.celeryWorkers[].probes Liveness, startup and readiness probes of the worker. A probe left out takes the one of backend.celeryWorkerDefaults.probes, a probe set to `{}` is off
+  ## @extra backend.celeryWorkers[].envVars Environment variables of the worker only (not shared with the backend web deployment nor the other workers)
+  ## @extra backend.celeryWorkers[].envFrom Environment variables taken from Secrets or configMaps, specific to the worker
+  celeryWorkers: []
+
+  ## @param backend.celeryWorkerDefaults.probes.liveness.exec.command Liveness probe command of the workers of backend.celeryWorkers, fails when the heartbeat file of the worker (`WORKER_HEARTBEAT_FILE`) is older than 2 minutes
+  ## @param backend.celeryWorkerDefaults.probes.liveness.timeoutSeconds Timeout for the liveness probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.liveness.periodSeconds Period for the liveness probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.liveness.failureThreshold Failure threshold for the liveness probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.startup.exec.command Startup probe command of the workers, succeeds once the worker created its ready file (`WORKER_READY_FILE`)
+  ## @param backend.celeryWorkerDefaults.probes.startup.timeoutSeconds Timeout for the startup probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.startup.periodSeconds Period for the startup probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.startup.failureThreshold Failure threshold for the startup probe of the workers
+  ## @param backend.celeryWorkerDefaults.probes.readiness Readiness probe of the workers, none by default: no Service sends traffic to a worker
+  ## @extra backend.celeryWorkerDefaults.probes.liveness.initialDelaySeconds Initial delay for the liveness probe of the workers
+  celeryWorkerDefaults:
+    # Same probes as backend.celery, see the comment there.
+    probes:
+      liveness:
+        exec:
+          command:
+            [
+              "/bin/sh",
+              "-c",
+              'f=/tmp/celery_worker_heartbeat; [ -f "$f" ] && age=$(( $(date +%s) - $(stat -c %Y "$f") )) && [ "$age" -ge 0 ] && [ "$age" -lt 120 ]',
+            ]
+        timeoutSeconds: 5
+        periodSeconds: 30
+        failureThreshold: 3
       startup:
         exec:
           command: ["/bin/sh", "-c", "test -f /tmp/celery_worker_ready"]

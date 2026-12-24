@@ -548,6 +548,9 @@ class Base(Configuration):
     EMAIL_HOST_PASSWORD = SecretFileValue(None)
     EMAIL_LOGO_IMG = values.Value(None)
     EMAIL_PORT = values.PositiveIntegerValue(None)
+    # Seconds to connect to the SMTP server and to wait for each of its answers.
+    # With no limit, a slow server holds the request and its database connection.
+    EMAIL_TIMEOUT = values.PositiveIntegerValue(10)
     EMAIL_URL_APP = values.Value(None)
     EMAIL_USE_TLS = values.BooleanValue(False)
     EMAIL_USE_SSL = values.BooleanValue(False)
@@ -691,6 +694,12 @@ class Base(Configuration):
     FRONTEND_JS_URL = values.Value(
         None, environ_name="FRONTEND_JS_URL", environ_prefix=None
     )
+    # Source code of the running instance, to change when it runs a fork
+    FRONTEND_REPOSITORY_URL = values.Value(
+        "https://github.com/suitenumerique/docs",
+        environ_name="FRONTEND_REPOSITORY_URL",
+        environ_prefix=None,
+    )
     FRONTEND_SILENT_LOGIN_ENABLED = values.BooleanValue(
         default=False, environ_name="FRONTEND_SILENT_LOGIN_ENABLED", environ_prefix=None
     )
@@ -727,6 +736,8 @@ class Base(Configuration):
     # Celery
     CELERY_BROKER_URL = values.Value("redis://redis:6379/0")
     CELERY_BROKER_TRANSPORT_OPTIONS = values.DictValue({})
+    # Sends tasks to dedicated queues, each consumed by its own workers
+    CELERY_TASK_ROUTES = values.DictValue({})
     # Files read by the probes of the worker container (impress/celery_probes.py)
     WORKER_HEARTBEAT_FILE = values.Value(
         "/tmp/celery_worker_heartbeat",  # noqa: S108
@@ -1405,8 +1416,9 @@ class Base(Configuration):
     PROMETHEUS_DB_METRICS_ENABLED = values.BooleanValue(
         True, environ_name="PROMETHEUS_DB_METRICS_ENABLED", environ_prefix=None
     )
-    # Report the length of the Celery queue on /metrics. It is asked to the
-    # broker at every scrape, by whichever replica answers it.
+    # Report the length of the default Celery queue and of each queue of
+    # CELERY_TASK_ROUTES on /metrics. They are asked to the broker at every
+    # scrape, by whichever replica answers it.
     PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED = values.BooleanValue(
         True,
         environ_name="PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED",

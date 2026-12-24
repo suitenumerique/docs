@@ -6,6 +6,7 @@ import os
 import tempfile
 
 from django.conf import settings
+from django.core.mail import get_connection
 
 import pytest
 
@@ -140,6 +141,37 @@ def test_settings_psycopg_pool_enabled(monkeypatch):
             "max_size": None,
             "timeout": 3,
         }
+    }
+
+
+def test_settings_celery_task_routes_default():
+    """Without configuration, every task goes to the default queue."""
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+    TestSettings.setup()
+
+    assert TestSettings.CELERY_TASK_ROUTES == {}
+
+
+def test_settings_celery_task_routes_from_environment(monkeypatch):
+    """DJANGO_CELERY_TASK_ROUTES sends tasks to dedicated queues."""
+
+    monkeypatch.setenv(
+        "DJANGO_CELERY_TASK_ROUTES",
+        "{'core.tasks.mail.*': {'queue': 'mail'}, "
+        "'lasuite.malware_detection.tasks.*': {'queue': 'malware_detection'}}",
+    )
+
+    class TestSettings(Base):
+        """Fake test settings."""
+
+    TestSettings.setup()
+
+    assert TestSettings.CELERY_TASK_ROUTES == {
+        "core.tasks.mail.*": {"queue": "mail"},
+        "lasuite.malware_detection.tasks.*": {"queue": "malware_detection"},
     }
 
 
@@ -308,3 +340,10 @@ def test_settings_prometheus_db_metrics_can_be_disabled(monkeypatch, tmp_path):
     assert (
         test_settings.DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql"
     )
+
+
+def test_settings_email_timeout():
+    """The SMTP connection should stop waiting for a server that does not answer."""
+    connection = get_connection("django.core.mail.backends.smtp.EmailBackend")
+
+    assert connection.timeout == settings.EMAIL_TIMEOUT == 10

@@ -220,7 +220,8 @@ Mandatory description explaining why.
 
 ### Changelog
 
-Update `CHANGELOG.md` under `[Unreleased]` with format: `- <gitmoji>(type) description` (max 80 chars per line).
+Update `CHANGELOG.md` under `[Unreleased]` with format: `- <gitmoji>(type) description #<PR number>` (max 80 chars per line).
+The number is the number of the pull request, never the number of the issue. If the pull request does not exist yet, write the entry without a number and say so in your report. Add the number when the pull request is open.
 
 ### PR Checklist
 

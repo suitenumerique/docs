@@ -16,6 +16,47 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-17
+
+- The Helm chart can run several celery workers, with the new list
+  `backend.celeryWorkers`. Each entry gives one worker Deployment, named
+  `<fullname>-celery-worker-<name>`. A worker with `-Q <queue>` in its `args`
+  consumes only this queue. The `DJANGO_CELERY_TASK_ROUTES` setting sends
+  tasks to these queues.
+
+  `backend.celery` and its Deployment `<fullname>-celery-worker` still work,
+  but they are deprecated. The next major release removes them. To move to
+  `backend.celeryWorkers` and keep tasks running during the move, do these
+  steps:
+  1. Add to `backend.celeryWorkers` one worker without `-Q` in its `args`:
+     this worker consumes the default queue. Copy into it the `replicas`,
+     `args`, `resources`, `envVars` and `envFrom` of `backend.celery`, from
+     your values or from the chart. The workers take their probes from
+     `backend.celeryWorkerDefaults.probes`. If you changed
+     `backend.celery.probes`, copy your changes there.
+  2. Optionally, add one worker for each dedicated queue, and set
+     `DJANGO_CELERY_TASK_ROUTES` in `backend.envVars`.
+  3. Deploy. The old worker and the new default worker consume the default
+     queue together.
+  4. Set `backend.celery.enabled` to `false`, and deploy again. This removes
+     the Deployment `<fullname>-celery-worker`.
+
+  For example, with a dedicated worker for the emails:
+
+  ```yaml
+  backend:
+    envVars:
+      DJANGO_CELERY_TASK_ROUTES: "{'core.tasks.mail.*': {'queue': 'mail'}}"
+    celery:
+      enabled: false # step 4 only
+    celeryWorkers:
+      - name: default
+        replicas: 1
+        args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-n", "impress@%h"]
+      - name: mail
+        replicas: 1
+        args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-Q", "mail", "-n", "impress@%h"]
+  ```
 - To move from ProConnect to accounts, `python manage.py migrate_users_to_accounts`
   replaces the ProConnect subs of the users by accounts subs (django-lasuite,
   settings `OIDC_OP_USERS_IMPORT_ENDPOINT` and `OIDC_OP_URL`). Docs leaves out

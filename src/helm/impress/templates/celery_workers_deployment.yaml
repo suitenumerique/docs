@@ -1,0 +1,183 @@
+{{- $fullName := include "impress.celery.worker.fullname" . -}}
+{{- range $worker := $.Values.backend.celeryWorkers }}
+{{- $workerName := required "every entry of backend.celeryWorkers needs a name" $worker.name }}
+{{- if not (kindIs "string" $workerName) }}
+{{- fail (printf "the name of a worker of backend.celeryWorkers must be a string, quote it: %v" $workerName) }}
+{{- end }}
+{{- $envVars := include "impress.backend.celery.env" (list $ $.Values.backend $worker) -}}
+{{- $component := printf "celery-worker-%s" $workerName }}
+{{- $probes := $worker.probes | default dict }}
+{{- $defaultProbes := ($.Values.backend.celeryWorkerDefaults | default dict).probes | default dict }}
+{{- /* a probe the worker leaves out takes the default one, a probe set to {} is off */}}
+{{- $liveness := ternary (get $probes "liveness") (get $defaultProbes "liveness") (hasKey $probes "liveness") }}
+{{- $readiness := ternary (get $probes "readiness") (get $defaultProbes "readiness") (hasKey $probes "readiness") }}
+{{- $startup := ternary (get $probes "startup") (get $defaultProbes "startup") (hasKey $probes "startup") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullName }}-{{ $workerName }}
+  namespace: {{ $.Release.Namespace | quote }}
+  annotations:
+    {{- with $.Values.backend.dpAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  labels:
+    {{- include "impress.common.labels" (list $ $component) | nindent 4 }}
+spec:
+  replicas: {{ $worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "impress.common.selectorLabels" (list $ $component) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- with $.Values.backend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "impress.common.selectorLabels" (list $ $component) | nindent 8 }}
+    spec:
+      {{- if $.Values.image.credentials }}
+      imagePullSecrets:
+        - name: {{ include "impress.secret.dockerconfigjson.name" (dict "fullname" (include "impress.fullname" $) "imageCredentials" $.Values.image.credentials) }}
+      {{- end}}
+      {{- if $.Values.backend.serviceAccountName }}
+      serviceAccountName: {{ $.Values.backend.serviceAccountName }}
+      {{- end }}
+      shareProcessNamespace: {{ $.Values.backend.shareProcessNamespace }}
+      containers:
+        {{- with $.Values.backend.sidecars }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+        - name: {{ $.Chart.Name }}
+          image: "{{ ($.Values.backend.image | default dict).repository | default $.Values.image.repository }}:{{ ($.Values.backend.image | default dict).tag | default $.Values.image.tag }}"
+          imagePullPolicy: {{ ($.Values.backend.image | default dict).pullPolicy | default $.Values.image.pullPolicy }}
+          {{- with $worker.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $worker.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or $envVars $.Values.jwtKeys.enabled }}
+          env:
+            {{- $envVars | indent 12 }}
+            {{- if $.Values.jwtKeys.enabled }}
+            {{- include "impress.jwtKeys.backendEnv" $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- $envFrom := concat ($.Values.backend.envFrom | default list) ($worker.envFrom | default list) }}
+          {{- if $envFrom }}
+          envFrom:
+            {{- toYaml $envFrom | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.backend.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $.Values.backend.service.targetPort }}
+              protocol: TCP
+          {{- if $liveness }}
+          livenessProbe:
+            {{- include "impress.probes.abstract" (merge (deepCopy $liveness) (dict "targetPort" $.Values.backend.service.targetPort )) | nindent 12 }}
+          {{- end }}
+          {{- if $readiness }}
+          readinessProbe:
+            {{- include "impress.probes.abstract" (merge (deepCopy $readiness) (dict "targetPort" $.Values.backend.service.targetPort )) | nindent 12 }}
+          {{- end }}
+          {{- if $startup }}
+          startupProbe:
+            {{- include "impress.probes.abstract" (merge (deepCopy $startup) (dict "targetPort" $.Values.backend.service.targetPort )) | nindent 12 }}
+          {{- end }}
+          {{- with $worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            {{- if $.Values.jwtKeys.enabled }}
+            {{- include "impress.jwtKeys.volumeMount" $ | nindent 12 }}
+            {{- end }}
+            {{- range $index, $value := $.Values.mountFiles }}
+            - name: "files-{{ $index }}"
+              mountPath: {{ $value.path }}
+              subPath: content
+            {{- end }}
+            {{- range $name, $volume := $.Values.backend.persistence }}
+            - name: "{{ $name }}"
+              mountPath: "{{ $volume.mountPath }}"
+            {{- end }}
+            {{- range $.Values.backend.extraVolumeMounts }}
+            - name: {{ .name }}
+              mountPath: {{ .mountPath }}
+              subPath: {{ .subPath | default "" }}
+              readOnly: {{ .readOnly }}
+            {{- end }}
+            {{- if $.Values.backend.themeCustomization.enabled }}
+            - name: theme-customization
+              mountPath: {{ $.Values.backend.themeCustomization.mount_path }}
+              readOnly: true
+            {{- end }}
+      {{- with $.Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        {{- if $.Values.jwtKeys.enabled }}
+        {{- include "impress.jwtKeys.volume" $ | nindent 8 }}
+        {{- end }}
+        {{- range $index, $value := $.Values.mountFiles }}
+        - name: "files-{{ $index }}"
+          configMap:
+            name: "{{ include "impress.fullname" $ }}-files-{{ $index }}"
+        {{- end }}
+        {{- range $name, $volume := $.Values.backend.persistence }}
+        - name: "{{ $name }}"
+          {{- if eq $volume.type "emptyDir" }}
+          emptyDir: {}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: "{{ $fullName }}-{{ $name }}"
+          {{- end }}
+        {{- end }}
+        {{- if $.Values.backend.themeCustomization.enabled }}
+        - name: theme-customization
+          configMap:
+            name: docs-theme-customization
+        {{- end }}
+        {{- range $.Values.backend.extraVolumes }}
+        - name: {{ .name }}
+          {{- if .existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .existingClaim }}
+          {{- else if .secret }}
+          secret:
+            {{ toYaml .secret | nindent 12 }}
+          {{- else if .hostPath }}
+          hostPath:
+            {{ toYaml .hostPath | nindent 12 }}
+          {{- else if .csi }}
+          csi:
+            {{- toYaml .csi | nindent 12 }}
+          {{- else if .configMap }}
+          configMap:
+            {{- toYaml .configMap | nindent 12 }}
+          {{- else if .emptyDir }}
+          emptyDir:
+            {{- toYaml .emptyDir | nindent 12 }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+{{- end }}

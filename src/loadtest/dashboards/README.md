@@ -26,6 +26,10 @@ are: every panel goes through the `datasource` variable of the board, which
 defaults to the Grafana's default Prometheus and can be switched at the top of
 the board. No uid is hardcoded.
 
+Each metric of a query has a selector, `metric{}` when it needs no label. A
+Prometheus behind a label-enforcing proxy refuses a metric name with no
+selector (`parse error: unexpected "{"`). `generate.py` refuses such a query.
+
 The k6 panels expect k6's Prometheus remote write
 (`-o experimental-prometheus-rw`, see `../k6/README.md`): its trends arrive as
 gauges, `k6_http_req_duration_p99` by default; set

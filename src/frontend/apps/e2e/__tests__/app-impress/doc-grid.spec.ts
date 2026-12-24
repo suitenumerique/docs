@@ -6,9 +6,11 @@ import {
   createDoc,
   getGridRow,
   getOtherBrowserName,
+  goToGridDoc,
   verifyDocName,
 } from './utils-common';
 import { addNewMember, connectOtherUserToDoc } from './utils-share';
+import { createRootSubPage, navigateToPageFromTree } from './utils-sub-pages';
 
 type SmallDoc = {
   id: string;
@@ -326,14 +328,18 @@ test.describe('Documents Grid', () => {
     let docs: SmallDoc[];
     const responsePromisePage1 = page.waitForResponse((response) => {
       return (
-        response.url().endsWith(`/documents/?page=1&ordering=-updated_at`) &&
+        response
+          .url()
+          .endsWith(`/documents/?page=1&ordering=-subtree_updated_at`) &&
         response.status() === 200
       );
     });
 
     const responsePromisePage2 = page.waitForResponse(
       (response) =>
-        response.url().endsWith(`/documents/?page=2&ordering=-updated_at`) &&
+        response
+          .url()
+          .endsWith(`/documents/?page=2&ordering=-subtree_updated_at`) &&
         response.status() === 200,
     );
 
@@ -404,5 +410,52 @@ test.describe('Documents Grid', () => {
     await expect(rowFilter(docZ)).toHaveCount(1);
     await expect(rowFilter(docA)).toHaveCount(0);
     await expect(rowFilter(docB)).toHaveCount(0);
+  });
+
+  test('it moves a document up when one of its sub-documents is edited', async ({
+    page,
+    browserName,
+  }) => {
+    await page.goto('/');
+
+    const [rootTitle] = await createDoc(page, 'subtree-root', browserName);
+    const { name: subPageTitle, item: subPage } = await createRootSubPage(
+      page,
+      browserName,
+      'subtree-sub-page',
+    );
+    const [otherTitle] = await createDoc(page, 'subtree-other', browserName);
+
+    await page.getByRole('link', { name: 'Back to homepage' }).click();
+
+    // Sub-documents are not listed: only the two root documents match
+    const rows = page
+      .getByTestId('docs-grid')
+      .getByRole('listitem')
+      .filter({ hasText: new RegExp(`${rootTitle}|${otherTitle}`) });
+
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).getByTestId('doc-title')).toHaveText(otherTitle);
+    await expect(rows.nth(1).getByTestId('doc-title')).toHaveText(rootTitle);
+
+    // Edit the sub-document
+    await goToGridDoc(page, { title: rootTitle });
+    await navigateToPageFromTree({ page, title: subPageTitle });
+
+    const responsePromiseUpdateDoc = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/v1.0/documents/${subPage.id}/`) &&
+        response.request().method() === 'PATCH' &&
+        response.status() === 200,
+    );
+    const input = page.getByRole('textbox', { name: 'Document title' });
+    await input.fill(`${subPageTitle}-renamed`);
+    await input.blur();
+    await responsePromiseUpdateDoc;
+
+    // Its root document is now the latest updated
+    await page.getByRole('link', { name: 'Back to homepage' }).click();
+    await expect(rows.nth(0).getByTestId('doc-title')).toHaveText(rootTitle);
+    await expect(rows.nth(1).getByTestId('doc-title')).toHaveText(otherTitle);
   });
 });

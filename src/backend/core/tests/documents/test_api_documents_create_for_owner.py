@@ -13,16 +13,17 @@ from django.db import connection
 from django.test import override_settings
 
 import pytest
+from kombu.exceptions import OperationalError
 from rest_framework.test import APIClient
 
 from core import factories
-from core.api.serializers import ServerCreateDocumentSerializer
 from core.models import Document, Invitation, User
 from core.services import mime_types
 from core.services.converter_services import ConversionError, YdocConverter
 from core.services.yhub_services import (
     ServiceUnavailableError as YHubServiceUnavailableError,
 )
+from core.tasks.mail import send_document_created_mail
 from core.utils.analytics import PosthogEventName
 
 pytestmark = pytest.mark.django_db
@@ -561,7 +562,7 @@ def test_api_documents_create_document_race_condition():
         assert response2.status_code == 201
 
 
-@patch.object(ServerCreateDocumentSerializer, "_send_email_notification")
+@patch.object(send_document_created_mail, "delay")
 @override_settings(SERVER_TO_SERVER_API_TOKENS=["DummyToken"], LANGUAGE_CODE="de-de")
 def test_api_documents_create_for_owner_with_default_language(
     mock_send, mock_convert_md
@@ -585,7 +586,7 @@ def test_api_documents_create_for_owner_with_default_language(
     mock_convert_md.assert_called_once_with(
         "Document content", mime_types.MARKDOWN, mime_types.YJS
     )
-    assert mock_send.call_args[0][3] == "de-de"
+    assert mock_send.call_args[0][2] == "de-de"
 
 
 @override_settings(SERVER_TO_SERVER_API_TOKENS=["DummyToken"])
@@ -783,3 +784,66 @@ def test_api_documents_create_for_owner_collaboration_server_unavailable(mock_yh
     assert response.json() == {"content": ["Could not save the document content"]}
     assert Document.objects.exists() is False
     assert len(mail.outbox) == 0
+
+
+@override_settings(SERVER_TO_SERVER_API_TOKENS=["DummyToken"])
+@pytest.mark.usefixtures("mock_convert_md")
+def test_api_documents_create_for_owner_queues_the_email():
+    """
+    The request should give the email to a worker and not send it. A slow SMTP
+    server must not hold the request and its database connection.
+    """
+    data = {
+        "title": "My Document",
+        "content": "Document content",
+        "sub": "123",
+        "email": "john.doe@example.com",
+        "language": "fr-fr",
+        "subject": "my subject",
+        "message": "my message",
+    }
+
+    with patch.object(send_document_created_mail, "delay") as mock_delay:
+        response = APIClient().post(
+            "/api/v1.0/documents/create-for-owner/",
+            data,
+            format="json",
+            HTTP_AUTHORIZATION="Bearer DummyToken",
+        )
+
+    assert response.status_code == 201
+    document = Document.objects.get()
+    mock_delay.assert_called_once_with(
+        str(document.id), "john.doe@example.com", "fr-fr", "my subject", "my message"
+    )
+    assert len(mail.outbox) == 0
+
+
+@override_settings(SERVER_TO_SERVER_API_TOKENS=["DummyToken"])
+@pytest.mark.usefixtures("mock_convert_md")
+def test_api_documents_create_for_owner_broker_unavailable():
+    """
+    When the broker refuses the email task, the request should still succeed. The
+    document exists already. A failure would make the caller create it again.
+    """
+    data = {
+        "title": "My Document",
+        "content": "Document content",
+        "sub": "123",
+        "email": "john.doe@example.com",
+    }
+
+    with patch.object(
+        send_document_created_mail,
+        "delay",
+        side_effect=OperationalError("Connection refused"),
+    ):
+        response = APIClient().post(
+            "/api/v1.0/documents/create-for-owner/",
+            data,
+            format="json",
+            HTTP_AUTHORIZATION="Bearer DummyToken",
+        )
+
+    assert response.status_code == 201
+    assert response.json() == {"id": str(Document.objects.get().id)}

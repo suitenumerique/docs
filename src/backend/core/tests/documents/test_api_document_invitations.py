@@ -16,6 +16,7 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.api import serializers
+from core.tasks.mail import send_invitation_mail
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -522,6 +523,31 @@ def test_api_document_invitations_create_email_full_name_empty():
         f"{user.email.capitalize()} invited you with the role &quot;reader&quot; on the "
         f"following document: {document.title}" in email_content
     )
+
+
+def test_api_document_invitations_create_queues_the_email():
+    """
+    The request should give the invitation email to a worker and not send it. A slow
+    SMTP server must not hold the request and its database connection.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    document = factories.DocumentFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/invitations/",
+            {"email": "guest@example.com", "role": "reader"},
+            format="json",
+        )
+
+    assert response.status_code == 201
+    mock_delay.assert_called_once_with(
+        str(document.id), "guest@example.com", "reader", str(user.id), "fr-fr"
+    )
+    assert len(mail.outbox) == 0
 
 
 def test_api_document_invitations_create_issuer_and_document_override():

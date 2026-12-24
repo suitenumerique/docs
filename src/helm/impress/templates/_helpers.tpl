@@ -101,13 +101,17 @@ impress backend django env vars - combines common backend.envVars with backend.d
 {{- end }}
 
 {{/*
-impress celery env vars - combines common backend.envVars with backend.celery.envVars
+impress celery env vars - combines common backend.envVars with the envVars of
+one celery worker: backend.celery or one entry of backend.celeryWorkers
+
+Requires array with top level scope, backend scope and the celery worker
 */}}
 {{- define "impress.backend.celery.env" -}}
 {{- $topLevelScope := index . 0 -}}
 {{- $workerScope := index . 1 -}}
+{{- $celeryWorker := index . 2 -}}
 {{- include "impress.env.transformDict" $workerScope.envVars -}}
-{{- include "impress.env.transformDict" ($workerScope.celery.envVars | default dict) -}}
+{{- include "impress.env.transformDict" ($celeryWorker.envVars | default dict) -}}
 {{- end }}
 
 {{/*
@@ -320,7 +324,8 @@ Requires top level scope
 
 
 {{/*
-Full name for the Celery Worker
+Full name for the Celery Worker of backend.celery, and prefix of the name of
+each worker of backend.celeryWorkers
 
 Requires top level scope
 */}}

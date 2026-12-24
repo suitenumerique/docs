@@ -71,6 +71,8 @@ backend:
     DB_PORT: 5432
     REDIS_URL: redis://default:pass@valkey-docs:6379/0
     DJANGO_CELERY_BROKER_URL: redis://default:pass@valkey-docs:6379/0
+    # each queue has its own worker, see celeryWorkers below
+    DJANGO_CELERY_TASK_ROUTES: "{'lasuite.malware_detection.tasks.*': {'queue': 'malware_detection'}, 'core.tasks.mail.*': {'queue': 'mailing'}}"
     AWS_S3_ENDPOINT_URL: http://dev-backend-minio.impress.svc.cluster.local:9000
     AWS_S3_ACCESS_KEY_ID: dinum
     AWS_S3_SECRET_ACCESS_KEY: password
@@ -88,6 +90,21 @@ backend:
     envVars:
       WEB_CONCURRENCY: 1
       DB_PSYCOPG_POOL_MIN_SIZE: 10
+
+  # the workers of celeryWorkers replace the deprecated single worker
+  celery:
+    enabled: false
+  # the workers take the probes of backend.celeryWorkerDefaults
+  celeryWorkers:
+    - name: default
+      replicas: 1
+      args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-n", "impress@%h"]
+    - name: malware-detection
+      replicas: 1
+      args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-Q", "malware_detection", "-n", "impress@%h"]
+    - name: mailing
+      replicas: 1
+      args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-Q", "mailing", "-n", "impress@%h"]
 
 
   migrate:

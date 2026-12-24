@@ -5,7 +5,6 @@ Declare and configure the models for the impress core application
 # pylint: disable=too-many-lines
 
 import operator
-import smtplib
 import string
 import uuid
 from datetime import timedelta
@@ -23,7 +22,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, models, transaction
 from django.db.models import Count
-from django.db.models.functions import Left, Length
+from django.db.models.functions import Left, Length, Now
 from django.dispatch import Signal
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -491,7 +490,9 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     @cached_property
@@ -934,7 +935,9 @@ class UserReconciliationCsvImport(BaseModel):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     def send_reconciliation_error_email(
@@ -1023,24 +1026,36 @@ class DocumentQuerySet(MP_NodeQuerySet):
     def annotate_user_roles(self, user):
         """
         Annotate document queryset with the roles of the current user
-        on the document or its ancestors.
+        on the document or its ancestors (`user_roles`), and on the root of its
+        tree (`user_root_roles`).
         """
         output_field = ArrayField(base_field=models.CharField())
 
         if user.is_authenticated:
-            user_roles_subquery = DocumentAccess.objects.filter(
-                models.Q(user=user) | models.Q(team__in=user.teams),
+            user_accesses = DocumentAccess.objects.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams)
+            )
+            user_roles_subquery = user_accesses.filter(
                 document__path=Left(models.OuterRef("path"), Length("document__path")),
+            ).values_list("role", flat=True)
+            user_root_roles_subquery = user_accesses.filter(
+                document__path=Left(models.OuterRef("path"), Document.steplen),
             ).values_list("role", flat=True)
 
             return self.annotate(
                 user_roles=models.Func(
                     user_roles_subquery, function="ARRAY", output_field=output_field
-                )
+                ),
+                user_root_roles=models.Func(
+                    user_root_roles_subquery,
+                    function="ARRAY",
+                    output_field=output_field,
+                ),
             )
 
         return self.annotate(
             user_roles=models.Value([], output_field=output_field),
+            user_root_roles=models.Value([], output_field=output_field),
         )
 
     def annotate_user_has_link_trace(self, user):
@@ -1110,6 +1125,17 @@ class Document(MP_Node, BaseModel):
         blank=True,
         null=True,
     )
+    subtree_updated_at = models.DateTimeField(
+        verbose_name=_("subtree updated on"),
+        help_text=_(
+            "date and time at which the document or one of its descendants "
+            "was last updated"
+        ),
+        default=timezone.now,
+        # for the rows inserted by an instance not yet aware of this field
+        db_default=Now(),
+        editable=False,
+    )
 
     # Tree structure
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -1148,6 +1174,14 @@ class Document(MP_Node, BaseModel):
         super().__init__(*args, **kwargs)
         self._ancestors_link_definition = None
         self._computed_link_definition = None
+
+    def save(self, *args, **kwargs):
+        """Report a new `updated_at` to the subtree date of the document and its ancestors."""
+        super().save(*args, **kwargs)
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "updated_at" in update_fields:
+            self.propagate_subtree_updated_at(self.updated_at)
 
     def is_leaf(self):
         """
@@ -1190,6 +1224,37 @@ class Document(MP_Node, BaseModel):
             self.path[:pos]
             for pos in range(self.steplen, len(self.path) + 1, self.steplen)
         ]
+
+    def move(self, target, pos=None):
+        """Move the document, and report its subtree date to its new ancestors."""
+        super().move(target, pos=pos)
+
+        # treebeard moves the rows in SQL: the instance still holds its old path
+        self.refresh_from_db(fields=["path", "depth", "subtree_updated_at"])
+        self.propagate_subtree_updated_at(self.subtree_updated_at)
+
+    def propagate_subtree_updated_at(self, updated_at):
+        """
+        Raise the subtree date of the document and of its ancestors to `updated_at`.
+
+        The list view shows the highest document of a tree a user can access,
+        ordered by this date: it moves up when any document below it changes.
+
+        The ancestor paths are prefixes of the path, the update hits the unique
+        index on `path`. It never moves a date back, and does not go through
+        `save`: the `updated_at` of the ancestors, and so their search index, are
+        left alone.
+        """
+        Document.objects.filter(
+            path__in=self.get_self_and_ancestors_paths(),
+            subtree_updated_at__lt=updated_at,
+        ).update(subtree_updated_at=updated_at)
+
+        if (
+            "subtree_updated_at" not in self.get_deferred_fields()
+            and self.subtree_updated_at < updated_at
+        ):
+            self.subtree_updated_at = updated_at
 
     def get_nb_accesses_cache_key(self):
         """Generate a unique cache key for each document."""
@@ -1301,6 +1366,24 @@ class Document(MP_Node, BaseModel):
             roles = DocumentAccess.objects.filter(
                 models.Q(user=user) | models.Q(team__in=user.teams),
                 document__path__in=self.get_self_and_ancestors_paths(),
+            ).values_list("role", flat=True)
+
+        return RoleChoices.max(*roles)
+
+    def get_root_role(self, user):
+        """Return the role a user has on the root of the document's tree."""
+        if not user.is_authenticated:
+            return None
+
+        if self.is_root():
+            return self.get_role(user)
+
+        try:
+            roles = self.user_root_roles or []
+        except AttributeError:
+            roles = DocumentAccess.objects.filter(
+                models.Q(user=user) | models.Q(team__in=user.teams),
+                document__path=self.path[: self.steplen],
             ).values_list("role", flat=True)
 
         return RoleChoices.max(*roles)
@@ -1490,6 +1573,9 @@ class Document(MP_Node, BaseModel):
         )
 
         return {
+            # Inside a tree, access comes from the ancestors or the link reach:
+            # people are only added to a root
+            "accesses_create": is_owner_or_admin and self.is_root(),
             "accesses_manage": is_owner_or_admin,
             "accesses_view": has_access_role,
             "ai_proxy": ai_access,
@@ -1512,7 +1598,11 @@ class Document(MP_Node, BaseModel):
             "leave": can_leave,
             "mention": has_access_role and can_comment,
             "move": is_owner_or_admin and not is_deleted,
-            "move_to_another_tree": is_owner and not is_deleted,
+            # Taking a document out of its tree takes it away from everyone who
+            # has access to it through the tree: only the owners of the root may
+            "move_to_another_tree": is_owner
+            and not is_deleted
+            and (self.is_root() or self.get_root_role(user) == RoleChoices.OWNER),
             "partial_update": can_update,
             "restore": is_owner and bool(self.deleted_at),
             "retrieve": retrieve,
@@ -1556,7 +1646,9 @@ class Document(MP_Node, BaseModel):
                     html_message=msg_html,
                     fail_silently=False,
                 )
-            except smtplib.SMTPException as exception:
+            # SMTPException is a subclass of OSError. A timeout and a refused
+            # connection are OSErrors too.
+            except OSError as exception:
                 logger.error("invitation to %s was not sent: %s", emails, exception)
 
     def send_invitation_email(self, email, role, sender, language=None):
@@ -1621,6 +1713,7 @@ class Document(MP_Node, BaseModel):
         self.get_descendants().filter(ancestors_deleted_at__isnull=True).update(
             ancestors_deleted_at=self.ancestors_deleted_at,
             updated_at=self.updated_at,
+            subtree_updated_at=self.updated_at,
         )
 
     @transaction.atomic
@@ -1892,6 +1985,15 @@ class DocumentAccess(BaseAccess):
             for candidate_role in set_role_to
             if RoleChoices.get_priority(candidate_role) >= ancestors_role_priority
         ]
+        # An access on a sub-document predates the rule that only roots get
+        # accesses: it may be lowered or deleted, never raised
+        if self.document.depth > 1:
+            set_role_to = [
+                candidate_role
+                for candidate_role in set_role_to
+                if RoleChoices.get_priority(candidate_role)
+                <= RoleChoices.get_priority(self.role)
+            ]
         if len(set_role_to) == 1:
             set_role_to = []
 
@@ -2501,6 +2603,15 @@ class Invitation(BaseModel):
             if can_manage
             else []
         )
+        # As for accesses, an invitation on a sub-document predates the rule
+        # that only roots get them: it may be lowered or deleted, never raised
+        if self.document.depth > 1:
+            set_role_to = [
+                candidate_role
+                for candidate_role in set_role_to
+                if RoleChoices.get_priority(candidate_role)
+                <= RoleChoices.get_priority(self.role)
+            ]
 
         return {
             "destroy": can_manage,

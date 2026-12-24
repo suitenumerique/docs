@@ -8,6 +8,8 @@ import {
 import { useContext } from 'react';
 
 import { Doc } from '../doc-management';
+// Not from the index: a value from it would close an import cycle
+import { Role } from '../doc-management/types';
 
 export const CLASS_TREE_ITEM_ACTIONS = 'doc-tree-root-item-actions';
 
@@ -231,4 +233,35 @@ export const findItemInTree = (
     }
   }
   return undefined;
+};
+
+/**
+ * Whether the backend accepts to move a doc under a new parent of its tree
+ * (the `move` action of the documents API). Each is given with its ancestors,
+ * from the root of the tree: `docPath` ends with the doc, `newParentPath` with
+ * the new parent.
+ */
+export const canMoveInTree = (docPath: Doc[], newParentPath: Doc[]) => {
+  const doc = docPath.at(-1);
+  const newParent = newParentPath.at(-1);
+  if (!doc || !newParent?.abilities.move) {
+    return false;
+  }
+
+  // The doc leaves the branch below the deepest ancestor shared by its old and
+  // new parents: the user must manage the top of that branch
+  let shared = 0;
+  while (
+    shared < docPath.length - 1 &&
+    docPath[shared].id === newParentPath[shared]?.id
+  ) {
+    shared++;
+  }
+  const branchTop = docPath[shared];
+  if (branchTop.id !== doc.id && !branchTop.abilities.move) {
+    return false;
+  }
+
+  // The owner role is only granted by an owner
+  return !(newParent.user_role === Role.OWNER && doc.user_role !== Role.OWNER);
 };

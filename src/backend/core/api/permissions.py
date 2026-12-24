@@ -2,6 +2,7 @@
 
 from django.core import exceptions
 from django.http import Http404
+from django.utils.translation import gettext_lazy as _
 
 from rest_framework import permissions
 
@@ -92,11 +93,20 @@ class CanCreateInvitationPermission(permissions.BasePermission):
         # its invitations, as they manage its accesses
         document = (
             Document.objects.annotate_user_roles(user)
-            .only("path")
+            .only("path", "depth")
             .filter(pk=document_id)
             .first()
         )
-        return bool(document) and document.get_role(user) in choices.PRIVILEGED_ROLES
+        if not document or document.get_role(user) not in choices.PRIVILEGED_ROLES:
+            return False
+
+        # Inside a tree, access comes from the ancestors or the link reach
+        if not document.is_root():
+            raise exceptions.PermissionDenied(
+                _("Invitations can only be sent for a root document.")
+            )
+
+        return True
 
 
 class ResourceWithAccessPermission(permissions.BasePermission):
@@ -155,10 +165,15 @@ class ResourceAccessPermission(IsAuthenticated):
             return False
 
         if view.action == "create":
-            role = getattr(view, view.resource_field_name).get_role(request.user)
-            if role not in choices.PRIVILEGED_ROLES:
+            resource = getattr(view, view.resource_field_name)
+            if resource.get_role(request.user) not in choices.PRIVILEGED_ROLES:
                 raise exceptions.PermissionDenied(
                     "You are not allowed to manage accesses for this resource."
+                )
+            # Inside a tree, access comes from the ancestors or the link reach
+            if not resource.is_root():
+                raise exceptions.PermissionDenied(
+                    _("Accesses can only be given on a root document.")
                 )
 
         return True

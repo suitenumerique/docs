@@ -237,6 +237,62 @@ def test_api_documents_content_updated():
     # the document itself is left alone
     assert document.created_at == datetime(2026, 8, 1, 12, 0, 0, tzinfo=tz.utc)
     assert document.title == "my document"
+    assert document.subtree_updated_at == document.updated_at
+
+
+def test_api_documents_content_updated_raises_the_subtree_date_of_ancestors():
+    """
+    The ancestors of an edited document move up in the list view, ordered by
+    their subtree date, without being updated themselves.
+    """
+    root = factories.DocumentFactory()
+    parent = factories.DocumentFactory(parent=root)
+    document = factories.DocumentFactory(parent=parent)
+    sibling = factories.DocumentFactory(parent=root)
+    other_root = factories.DocumentFactory()
+    # Aged by hand rather than with freeze_time: a document saved under
+    # freeze_time can be the first to import pydantic in a test worker, which
+    # then keeps the fake datetime class and fails every later request.
+    day_1 = datetime(2026, 8, 1, 12, 0, 0, tzinfo=tz.utc)
+    Document.objects.update(updated_at=day_1, subtree_updated_at=day_1)
+
+    response = APIClient().post(
+        f"/api/v1.0/documents/{document.id!s}/content-updated/",
+        HTTP_AUTHORIZATION=f"Bearer {collaboration_token()}",
+    )
+
+    assert response.status_code == 204
+
+    for doc in [root, parent, document, sibling, other_root]:
+        doc.refresh_from_db()
+    assert document.updated_at > day_1
+    assert document.subtree_updated_at == document.updated_at
+    assert parent.subtree_updated_at == root.subtree_updated_at == document.updated_at
+    assert parent.updated_at == root.updated_at == day_1
+    assert sibling.subtree_updated_at == other_root.subtree_updated_at == day_1
+
+
+def test_api_documents_content_updated_queries(django_assert_num_queries):
+    """The cost of a content update does not grow with the depth of the document."""
+    root = factories.DocumentFactory()
+    parent = factories.DocumentFactory(parent=root)
+    document = factories.DocumentFactory(parent=parent)
+    client = APIClient()
+    token = collaboration_token()
+    # the keys of the collaboration server are fetched once
+    client.post(
+        f"/api/v1.0/documents/{root.id!s}/content-updated/",
+        HTTP_AUTHORIZATION=f"Bearer {token}",
+    )
+
+    # read the path + update the document + update the subtree dates
+    with django_assert_num_queries(3):
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/content-updated/",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+    assert response.status_code == 204
 
 
 @pytest.mark.usefixtures("indexer_settings")

@@ -250,11 +250,41 @@ test.describe('Help feature', () => {
     }
   });
 
+  test.describe('Version', () => {
+    test('is displayed and opens the repository', async ({ page }) => {
+      if (process.env.IS_INSTANCE !== 'true') {
+        // A page of the app, so that the test does not depend on GitHub
+        await overrideConfig(page, {
+          FRONTEND_REPOSITORY_URL: `${process.env.BASE_URL}/docs/`,
+        });
+      }
+
+      const { RELEASE_VERSION, FRONTEND_REPOSITORY_URL } =
+        await getCurrentConfig(page);
+      test.skip(
+        RELEASE_VERSION === 'NA' || !FRONTEND_REPOSITORY_URL,
+        'The version or the repository is not available',
+      );
+
+      await page.getByRole('button', { name: 'Open help menu' }).click();
+      const versionItem = page.getByRole('menuitem', {
+        name: `LaSuite Docs v${RELEASE_VERSION}`,
+      });
+      await expect(versionItem).toBeVisible();
+
+      const [newPage] = await Promise.all([
+        page.context().waitForEvent('page'),
+        versionItem.click(),
+      ]);
+
+      await expect(newPage).toHaveURL(FRONTEND_REPOSITORY_URL);
+    });
+  });
+
   test.describe('Onboarding modal', () => {
-    test('Help menu not displayed if onboarding is disabled', async ({
-      page,
-    }) => {
+    test('Help menu not displayed if it has no entry', async ({ page }) => {
       await overrideConfig(page, {
+        RELEASE_VERSION: 'NA',
         theme_customization: {
           onboarding: {
             enabled: false,

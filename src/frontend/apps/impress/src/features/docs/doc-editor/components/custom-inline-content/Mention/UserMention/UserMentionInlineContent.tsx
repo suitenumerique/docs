@@ -67,6 +67,12 @@ export const UserMentionInlineContent = createReactInlineContentSpec<
   },
 );
 
+/**
+ * About 30 characters: `ch` is the width of a "0", wider than the average
+ * letter.
+ */
+const MAX_NAME_WIDTH = '24ch';
+
 export const UserMention = ({ fullName }: { fullName: string }) => {
   return (
     <Box
@@ -74,16 +80,18 @@ export const UserMention = ({ fullName }: { fullName: string }) => {
       className="--docs--user-mention-inline-content"
       draggable="false"
       spellCheck="false"
-      $display="inline"
+      $display="inline-flex"
       $direction="row"
+      $align="center"
+      $maxWidth="100%"
       $cursor="default"
+      title={fullName}
       $css={css`
         border-radius: 4px;
+        vertical-align: bottom;
         & svg {
-          display: inline;
-          position: relative;
+          flex: none;
           margin-right: 0.2rem;
-          top: 4px;
         }
         transition: background-color var(--c--globals--transitions--duration)
           var(--c--globals--transitions--ease-out);
@@ -93,7 +101,9 @@ export const UserMention = ({ fullName }: { fullName: string }) => {
       <Text
         $weight="500"
         spellCheck="false"
-        $size="md"
+        $display="block"
+        $ellipsis
+        $maxWidth={MAX_NAME_WIDTH}
         $margin={{ left: '2px' }}
       >
         {fullName}

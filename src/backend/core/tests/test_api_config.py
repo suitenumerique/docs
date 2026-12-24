@@ -36,6 +36,7 @@ pytestmark = pytest.mark.django_db
     DUPLICATE_CHILDREN_FEATURE_ENABLED=False,
     FRONTEND_CSS_URL="http://testcss/",
     FRONTEND_JS_URL="http://testjs/",
+    FRONTEND_REPOSITORY_URL="http://testrepository/",
     FRONTEND_THEME="test-theme",
     MEDIA_BASE_URL="http://testserver/",
     POSTHOG_CAPTURE_PAGEVIEW=False,
@@ -78,6 +79,7 @@ def test_api_config(is_authenticated):
         "FRONTEND_CSS_URL": "http://testcss/",
         "FRONTEND_HOMEPAGE_FEATURE_ENABLED": True,
         "FRONTEND_JS_URL": "http://testjs/",
+        "FRONTEND_REPOSITORY_URL": "http://testrepository/",
         "FRONTEND_SILENT_LOGIN_ENABLED": False,
         "FRONTEND_THEME": "test-theme",
         "LANGUAGES": [

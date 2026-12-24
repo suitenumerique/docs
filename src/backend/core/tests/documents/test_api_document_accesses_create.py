@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.api import serializers
+from core.tasks.mail import send_invitation_mail
 from core.tests.conftest import TEAM, USER, VIA
 from core.utils.analytics import PosthogEventName
 
@@ -105,13 +106,12 @@ def test_api_document_accesses_create_authenticated_reader_or_editor(
     assert not models.DocumentAccess.objects.filter(user=other_user).exists()
 
 
-@pytest.mark.parametrize("depth", [1, 2, 3])
 @pytest.mark.parametrize("via", VIA)
 def test_api_document_accesses_create_authenticated_administrator_share_to_user(
-    via, depth, mock_user_teams
+    via, mock_user_teams
 ):
     """
-    Administrators of a document (direct or by heritage) should be able to create
+    Administrators of a root document should be able to create
     document accesses except for the "owner" role.
     An email should be sent to the accesses to notify them of the adding.
     """
@@ -119,23 +119,19 @@ def test_api_document_accesses_create_authenticated_administrator_share_to_user(
     client = APIClient()
     client.force_login(user)
 
-    documents = []
-    for i in range(depth):
-        parent = documents[i - 1] if i > 0 else None
-        documents.append(factories.DocumentFactory(parent=parent))
+    document = factories.DocumentFactory()
 
     if via == USER:
         factories.UserDocumentAccessFactory(
-            document=documents[0], user=user, role="administrator"
+            document=document, user=user, role="administrator"
         )
     elif via == TEAM:
         mock_user_teams.return_value = ["lasuite", "unknown"]
         factories.TeamDocumentAccessFactory(
-            document=documents[0], team="lasuite", role="administrator"
+            document=document, team="lasuite", role="administrator"
         )
 
     other_user = factories.UserFactory(language="en-us")
-    document = documents[-1]
     response = client.post(
         f"/api/v1.0/documents/{document.id!s}/accesses/",
         {
@@ -214,13 +210,12 @@ def test_api_document_accesses_create_authenticated_administrator_share_to_user(
     assert "docs/" + str(document.id) + "/" in email_content
 
 
-@pytest.mark.parametrize("depth", [1, 2, 3])
 @pytest.mark.parametrize("via", VIA)
 def test_api_document_accesses_create_authenticated_administrator_share_to_team(
-    via, depth, mock_user_teams
+    via, mock_user_teams
 ):
     """
-    Administrators of a document (direct or by heritage) should be able to create
+    Administrators of a root document should be able to create
     document accesses except for the "owner" role.
     An email should be sent to the accesses to notify them of the adding.
     """
@@ -228,23 +223,19 @@ def test_api_document_accesses_create_authenticated_administrator_share_to_team(
     client = APIClient()
     client.force_login(user)
 
-    documents = []
-    for i in range(depth):
-        parent = documents[i - 1] if i > 0 else None
-        documents.append(factories.DocumentFactory(parent=parent))
+    document = factories.DocumentFactory()
 
     if via == USER:
         factories.UserDocumentAccessFactory(
-            document=documents[0], user=user, role="administrator"
+            document=document, user=user, role="administrator"
         )
     elif via == TEAM:
         mock_user_teams.return_value = ["lasuite", "unknown"]
         factories.TeamDocumentAccessFactory(
-            document=documents[0], team="lasuite", role="administrator"
+            document=document, team="lasuite", role="administrator"
         )
 
     other_user = factories.UserFactory(language="en-us")
-    document = documents[-1]
     response = client.post(
         f"/api/v1.0/documents/{document.id!s}/accesses/",
         {
@@ -314,13 +305,12 @@ def test_api_document_accesses_create_authenticated_administrator_share_to_team(
     assert len(mail.outbox) == 0
 
 
-@pytest.mark.parametrize("depth", [1, 2, 3])
 @pytest.mark.parametrize("via", VIA)
 def test_api_document_accesses_create_authenticated_owner_share_to_user(
-    via, depth, mock_user_teams
+    via, mock_user_teams
 ):
     """
-    Owners of a document (direct or by heritage) should be able to create document accesses
+    Owners of a root document should be able to create document accesses
     whatever the role. An email should be sent to the accesses to notify them of the adding.
     """
     user = factories.UserFactory()
@@ -328,23 +318,17 @@ def test_api_document_accesses_create_authenticated_owner_share_to_user(
     client = APIClient()
     client.force_login(user)
 
-    documents = []
-    for i in range(depth):
-        parent = documents[i - 1] if i > 0 else None
-        documents.append(factories.DocumentFactory(parent=parent))
+    document = factories.DocumentFactory()
 
     if via == USER:
-        factories.UserDocumentAccessFactory(
-            document=documents[0], user=user, role="owner"
-        )
+        factories.UserDocumentAccessFactory(document=document, user=user, role="owner")
     elif via == TEAM:
         mock_user_teams.return_value = ["lasuite", "unknown"]
         factories.TeamDocumentAccessFactory(
-            document=documents[0], team="lasuite", role="owner"
+            document=document, team="lasuite", role="owner"
         )
 
     other_user = factories.UserFactory(language="en-us")
-    document = documents[-1]
     role = random.choice([role[0] for role in models.RoleChoices.choices])
 
     assert len(mail.outbox) == 0
@@ -406,13 +390,12 @@ def test_api_document_accesses_create_authenticated_owner_share_to_user(
     assert "docs/" + str(document.id) + "/" in email_content
 
 
-@pytest.mark.parametrize("depth", [1, 2, 3])
 @pytest.mark.parametrize("via", VIA)
 def test_api_document_accesses_create_authenticated_owner_share_to_team(
-    via, depth, mock_user_teams
+    via, mock_user_teams
 ):
     """
-    Owners of a document (direct or by heritage) should be able to create document accesses
+    Owners of a root document should be able to create document accesses
     whatever the role. An email should be sent to the accesses to notify them of the adding.
     """
     user = factories.UserFactory()
@@ -420,23 +403,17 @@ def test_api_document_accesses_create_authenticated_owner_share_to_team(
     client = APIClient()
     client.force_login(user)
 
-    documents = []
-    for i in range(depth):
-        parent = documents[i - 1] if i > 0 else None
-        documents.append(factories.DocumentFactory(parent=parent))
+    document = factories.DocumentFactory()
 
     if via == USER:
-        factories.UserDocumentAccessFactory(
-            document=documents[0], user=user, role="owner"
-        )
+        factories.UserDocumentAccessFactory(document=document, user=user, role="owner")
     elif via == TEAM:
         mock_user_teams.return_value = ["lasuite", "unknown"]
         factories.TeamDocumentAccessFactory(
-            document=documents[0], team="lasuite", role="owner"
+            document=document, team="lasuite", role="owner"
         )
 
     other_user = factories.UserFactory(language="en-us")
-    document = documents[-1]
     role = random.choice([role[0] for role in models.RoleChoices.choices])
 
     assert len(mail.outbox) == 0
@@ -486,6 +463,53 @@ def test_api_document_accesses_create_authenticated_owner_share_to_team(
         "updated_at": new_document_access.updated_at.isoformat().replace("+00:00", "Z"),
         "created_at": new_document_access.created_at.isoformat().replace("+00:00", "Z"),
     }
+    assert len(mail.outbox) == 0
+
+
+@pytest.mark.parametrize("on_document", [False, True])
+@pytest.mark.parametrize("role", ["administrator", "owner"])
+@pytest.mark.parametrize("depth", [2, 3])
+@pytest.mark.parametrize("via", VIA)
+def test_api_document_accesses_create_sub_document(
+    via, depth, role, on_document, mock_user_teams
+):
+    """
+    Inside a tree, access comes from the ancestors or the link reach: nobody, not
+    even an owner of the root or a privileged user of the sub-document itself, can
+    give an access on a sub-document. Nobody is emailed.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    documents = [factories.DocumentFactory()]
+    for _i in range(depth - 1):
+        documents.append(factories.DocumentFactory(parent=documents[-1]))
+    document = documents[-1]
+
+    # The privileged access is held on the root, or directly on the sub-document
+    # (an access created before only roots could get one)
+    holder = document if on_document else documents[0]
+    if via == USER:
+        factories.UserDocumentAccessFactory(document=holder, user=user, role=role)
+    elif via == TEAM:
+        mock_user_teams.return_value = ["lasuite", "unknown"]
+        factories.TeamDocumentAccessFactory(document=holder, team="lasuite", role=role)
+
+    other_user = factories.UserFactory()
+    for target_role in ["reader", "editor", "administrator", role]:
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/accesses/",
+            {"user_id": str(other_user.id), "role": target_role},
+            format="json",
+        )
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "Accesses can only be given on a root document."
+        }
+
+    assert not models.DocumentAccess.objects.filter(user=other_user).exists()
     assert len(mail.outbox) == 0
 
 
@@ -622,3 +646,29 @@ def test_api_document_accesses_create_resets_connections(
     mock_reset_service_connections.assert_called_once_with(
         str(document.id), expected_user_id
     )
+
+
+def test_api_document_accesses_create_queues_the_invitation_email():
+    """
+    The request should give the invitation email to a worker and not send it. A slow
+    SMTP server must not hold the request and its database connection.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    document = factories.DocumentFactory(users=[(user, "owner")])
+    other_user = factories.UserFactory(language="de-de")
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            f"/api/v1.0/documents/{document.id!s}/accesses/",
+            {"user_id": str(other_user.id), "role": "editor"},
+            format="json",
+        )
+
+    assert response.status_code == 201
+    mock_delay.assert_called_once_with(
+        str(document.id), other_user.email, "editor", str(user.id), "de-de"
+    )
+    assert len(mail.outbox) == 0

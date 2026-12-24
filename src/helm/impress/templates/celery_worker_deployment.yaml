@@ -1,4 +1,10 @@
-{{- $envVars := include "impress.backend.celery.env" (list . .Values.backend) -}}
+{{- /*
+Deprecated: the single celery worker of backend.celery, kept so that an upgrade
+does not replace it. Remove this template and backend.celery in the next major
+release, backend.celeryWorkers (celery_workers_deployment.yaml) replaces them.
+*/ -}}
+{{- if .Values.backend.celery.enabled }}
+{{- $envVars := include "impress.backend.celery.env" (list . .Values.backend .Values.backend.celery) -}}
 {{- $fullName := include "impress.celery.worker.fullname" . -}}
 {{- $component := "celery-worker" -}}
 apiVersion: apps/v1
@@ -171,3 +177,4 @@ spec:
           emptyDir: {}
           {{- end }}
         {{- end }}
+{{- end }}

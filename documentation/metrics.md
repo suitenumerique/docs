@@ -76,12 +76,13 @@ scrape_configs:
   `rate(docs_db_pool_requests_queued_total)` with
   `rate(docs_db_pool_requests_wait_seconds_total)` is the application waiting
   for connections, before Postgres shows anything.
-- `docs_celery_queue_length{queue}`: tasks waiting on the default Celery queue,
-  asked to the broker when the metrics are scraped (Redis/Valkey brokers only;
-  turn it off with `PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED=False`). It is one
-  queue for the whole deployment, so every replica reports the same number:
-  read it with `max`, never `sum`. The Celery workers have no endpoint of
-  their own, which is why the backend reports it.
+- `docs_celery_queue_length{queue}`: tasks waiting on each Celery queue. The
+  queues are the default one and each queue of `DJANGO_CELERY_TASK_ROUTES`.
+  The backend asks the broker at each scrape (Redis/Valkey brokers only).
+  `PROMETHEUS_CELERY_QUEUE_METRICS_ENABLED=False` turns it off. All the
+  replicas share the same queues and report the same numbers: read them with
+  `max by (queue)`, never `sum`. The Celery workers have no endpoint of their
+  own, which is why the backend reports it.
 
 No label ever carries a path, a user or a document identifier. A request that
 matches no route is counted under `<unnamed view>`.

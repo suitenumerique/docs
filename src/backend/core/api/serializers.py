@@ -22,6 +22,7 @@ from core.services.converter_services import (
     Converter,
 )
 from core.services.yhub_services import YHubError, YHubService
+from core.tasks.mail import queue_email, send_document_created_mail
 from core.utils.analytics import PosthogEventName, posthog_capture
 from core.utils.treebeard import create_tree_node_with_retry
 
@@ -109,6 +110,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "nb_accesses_direct",
             "numchild",
             "path",
+            "subtree_updated_at",
             "title",
             "updated_at",
             "user_role",
@@ -132,6 +134,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "nb_accesses_direct",
             "numchild",
             "path",
+            "subtree_updated_at",
             "updated_at",
             "user_role",
         ]
@@ -543,20 +546,15 @@ class ServerCreateDocumentSerializer(serializers.Serializer):
         )
 
         if validated_data.get("send_notification_email", True):
-            self._send_email_notification(document, validated_data, email, language)
+            queue_email(
+                send_document_created_mail,
+                str(document.id),
+                email,
+                language,
+                validated_data.get("subject"),
+                validated_data.get("message"),
+            )
         return document
-
-    def _send_email_notification(self, document, validated_data, email, language):
-        """Notify the user about the newly created document."""
-        subject = validated_data.get("subject") or _(
-            "A new document was created on your behalf!"
-        )
-        context = {
-            "message": validated_data.get("message")
-            or _("You have been granted ownership of a new document:"),
-            "title": subject,
-        }
-        document.send_email(subject, [email], context, language)
 
     def update(self, instance, validated_data):
         """
@@ -771,6 +769,17 @@ class InvitationSerializer(serializers.ModelSerializer):
         """Custom validation for the role field."""
         request = self.context.get("request")
         user = getattr(request, "user", None)
+
+        # Only roots get new invitations: one left on a sub-document is never raised
+        if (
+            self.instance
+            and self.instance.document.depth > 1
+            and models.RoleChoices.get_priority(role)
+            > models.RoleChoices.get_priority(self.instance.role)
+        ):
+            raise serializers.ValidationError(
+                _("The role of an invitation to a sub-document can only be lowered.")
+            )
 
         # Only owners, of the document or of an ancestor, may invite owners
         if role == models.RoleChoices.OWNER:
