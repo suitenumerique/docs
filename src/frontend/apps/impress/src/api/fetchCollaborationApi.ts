@@ -9,6 +9,14 @@ export interface CollaborationTarget {
   org: string;
 }
 
+/**
+ * Sent on every request to the collaboration server: this bundle reads the Yjs
+ * 14 document format. The server refuses the callers that do not say so, the
+ * Yjs 13 bundles still open in a tab since the upgrade, whose editor crashes on
+ * that content.
+ */
+export const COLLABORATION_CLIENT_PARAMS = { yjs: '14' };
+
 export type CollaborationQuery = Record<
   string,
   string | number | boolean | undefined
@@ -70,16 +78,15 @@ export const fetchCollaborationAPI = async <T>(
   docId: string,
   { query, body, headers, ...init }: FetchCollaborationInit = {},
 ): Promise<T> => {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams(COLLABORATION_CLIENT_PARAMS);
   Object.entries(query ?? {}).forEach(([key, value]) => {
     if (value !== undefined) {
       params.set(key, String(value));
     }
   });
-  const search = params.toString();
 
   const response = await fetch(
-    `${target.serverUrl}/${endpoint}/v1/${target.org}/${docId}${search ? `?${search}` : ''}`,
+    `${target.serverUrl}/${endpoint}/v1/${target.org}/${docId}?${params.toString()}`,
     {
       ...init,
       credentials: 'include',

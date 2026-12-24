@@ -115,7 +115,9 @@ not repeat a scenario that differs from an existing one by a single action.
     cannot shorten it. Shrink it with
     `overrideConfig(page, { COLLABORATION_VERSION_GRANULARITY_MS: '2000' })`
     and wait a real `waitForTimeout` longer than it between edits, as
-    `doc-version.spec.ts` does.
+    `doc-version.spec.ts` does. Likewise, yhub caches each `activity` answer
+    for 5 s and a write does not clear it: the history reopened sooner after
+    a restore or an edit lists the old versions.
 - Independence: a test never depends on another one or on its order, and
   creates only the data it needs (`randomName` avoids collisions).
 - Collaboration: use `connectOtherUserToDoc` and wait for the visible result

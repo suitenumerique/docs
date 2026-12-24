@@ -1,13 +1,15 @@
 import { syntaxHighlighter } from '@blocknote/code-block';
 import {
   BlockNoteSchema,
+  type ExtensionFactoryInstance,
+  type UserStore,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   withPageBreak,
 } from '@blocknote/core';
 import { CommentsExtension } from '@blocknote/core/comments';
 import * as localesBN from '@blocknote/core/locales';
-import { withCollaboration } from '@blocknote/core/yjs';
+import { withCollaboration } from '@blocknote/core/y';
 import {
   createReactDiagramBlockSpec,
   locales as diagramLocales,
@@ -30,17 +32,19 @@ import {
   useCreateBlockNote,
 } from '@blocknote/react';
 import { FindAndReplace } from '@tiptap/extension-find-and-replace';
+import { WebsocketProvider } from '@y/websocket';
+import * as Y from '@y/y';
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { WebsocketProvider } from 'y-websocket';
-import * as Y from 'yjs';
 
 import { Box } from '@/components';
 import { useConfig } from '@/core';
 import { useCunninghamTheme } from '@/cunningham';
 import {
+  CommentsLoadingGuardExtension,
   DocsCommentsStyle,
+  InlineNodeCommentsAttributeExtension,
   InlineNodeCommentsExtension,
   useCommentSidebarStore,
   useComments,
@@ -49,9 +53,18 @@ import {
 import { DocsFindReplaceStyle } from '@/docs/doc-find-replace/styles';
 import { type Doc } from '@/docs/doc-management/types';
 import { avatarUrlFromName, useAuth } from '@/features/auth';
+import {
+  ANONYMOUS_USER_ID,
+  NEUTRAL_PALETTE,
+  createPaletteAssigner,
+  paletteColors,
+  userColorForeground,
+  userColorsForId,
+} from '@/features/auth/userColors';
 import { useRightPanelStore } from '@/features/right-panel/stores/useRightPanelStore';
 import { useAnalytics } from '@/libs/Analytics';
 
+import { authorOnlyAttribution } from '../authorOnlyAttribution';
 import { AI_FEATURE_FLAG, DEFAULT_LOCALE } from '../conf';
 import {
   useHeadings,
@@ -63,7 +76,6 @@ import {
 import { useEditorStore } from '../stores';
 import { DocsEditorStyle } from '../styles';
 import { type DocsBlockNoteEditor } from '../types';
-import { randomColor, sanitizeColor } from '../utils';
 
 import BlockNoteAI from './AI';
 import { BlockNoteSuggestionMenu } from './BlockNoteSuggestionMenu';
@@ -179,6 +191,8 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
       description: 'Display name of a user without a known name',
     });
   const showCursorLabels: 'always' | 'activity' | (string & {}) = 'activity';
+  // The cursors are coloured in the order this viewer sees them appear
+  const cursorPaletteOf = useMemo(createPaletteAssigner, []);
 
   // Comments
   const canSeeComment = doc.abilities.comment;
@@ -197,33 +211,46 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
 
   const currentUserAvatarUrl = useMemo(() => {
     if (canSeeComment) {
-      return avatarUrlFromName(collabName, themeTokens?.font?.families?.base);
+      return avatarUrlFromName(
+        collabName,
+        themeTokens?.font?.families?.base,
+        user?.id ?? ANONYMOUS_USER_ID,
+      );
     }
-  }, [canSeeComment, collabName, themeTokens?.font?.families?.base]);
+  }, [canSeeComment, collabName, themeTokens?.font?.families?.base, user?.id]);
 
   const editor: DocsBlockNoteEditor = useCreateBlockNote(
     withCollaboration({
       collaboration: {
-        provider,
-        fragment: provider.doc.getXmlFragment('document-store'),
+        provider: { awareness: provider.awareness },
+        fragment: provider.doc.get('document-store'),
         user: {
+          id: user?.id ?? ANONYMOUS_USER_ID,
           name: cursorName,
-          color: randomColor(),
+          color: userColorsForId(user?.id ?? ANONYMOUS_USER_ID).color,
         },
         /**
          * We render the cursor with a custom element to:
          * - fix rendering issue with the default cursor
          * - hide the cursor when anonymous users
          */
-        renderCursor: (user: { color: string; name: string }) => {
+        renderCursor: (user) => {
           const cursorElement = document.createElement('span');
-          const safeColor = sanitizeColor(user.color);
+          // Coloured here, not with the colour the other client sends, so
+          // that the cursors seen together never look alike. The clients
+          // before the history send no id: their name stands for it.
+          const color = paletteColors(
+            user.id === ANONYMOUS_USER_ID
+              ? NEUTRAL_PALETTE
+              : cursorPaletteOf(user.id ?? user.name),
+            useCunninghamTheme.getState().colorsTokens,
+          ).colorSolid;
 
           cursorElement.classList.add('collaboration-cursor-custom__base');
           const caretElement = document.createElement('span');
           caretElement.classList.add('collaboration-cursor-custom__caret');
           caretElement.setAttribute('spellcheck', `false`);
-          caretElement.setAttribute('style', `background-color: ${safeColor}`);
+          caretElement.setAttribute('style', `background-color: ${color}`);
 
           if (showCursorLabels === 'always') {
             cursorElement.setAttribute('data-active', '');
@@ -237,7 +264,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
           labelElement.setAttribute('dir', 'auto');
           labelElement.setAttribute(
             'style',
-            `background-color: ${safeColor};border: 1px solid ${safeColor};`,
+            `background-color: ${color};border: 1px solid ${color};color: ${userColorForeground(color)};`,
           );
           labelElement.insertBefore(document.createTextNode(user.name), null);
 
@@ -317,6 +344,7 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
           resolveUsers,
           schema: commentEditorSchema,
         }),
+        CommentsLoadingGuardExtension({ threadStore }),
         InlineNodeCommentsExtension(),
         ...(aiExtension ? [aiExtension] : []),
       ],
@@ -418,44 +446,75 @@ export const BlockNoteEditor = ({ doc, provider }: BlockNoteEditorProps) => {
   );
 };
 
-interface BlockNoteReaderProps {
-  docId: Doc['id'];
-  initialContent: Y.XmlFragment;
-  isMainEditor?: boolean;
+interface UseBlockNoteReaderProps {
+  initialContent: Y.Node;
+  /** Resolves the author ids of the attributions shown by the reader. */
+  resolveUsers?: UserStore;
+  extensions?: ExtensionFactoryInstance[];
 }
 
-export const BlockNoteReader = ({
-  docId,
+/**
+ * A read-only editor on a Yjs fragment, without any provider: a document the
+ * user may only read, or a past version of it.
+ *
+ * Without the comments, which the version history does not show: their
+ * marks are left out of the schema rather than checked and rewritten on each
+ * version shown, which froze and crashed it. Without the mark, @y/prosemirror
+ * takes them off the fragment the reader is bound to. The legacy
+ * `commentMarks` attribute stays in the schema: a comparison changing it froze
+ * the history.
+ */
+export const useBlockNoteReader = ({
   initialContent,
-  isMainEditor = true,
-}: BlockNoteReaderProps) => {
-  const { user } = useAuth();
-  const { setEditor } = useEditorStore();
-  const { threadStore } = useComments(docId, false, user);
-  const editor = useCreateBlockNote(
+  resolveUsers,
+  extensions,
+}: UseBlockNoteReaderProps) => {
+  const { i18n } = useTranslation();
+  const langLocalesBN =
+    !i18n.resolvedLanguage || !(i18n.resolvedLanguage in localesBN)
+      ? DEFAULT_LOCALE
+      : i18n.resolvedLanguage;
+
+  return useCreateBlockNote(
     withCollaboration({
       collaboration: {
         fragment: initialContent,
         user: {
+          id: '',
           name: '',
           color: '',
         },
         provider: undefined,
+        resolveUsers,
+      },
+      dictionary: {
+        ...localesBN[langLocalesBN as keyof typeof localesBN],
+        suggestion_changes: authorOnlyAttribution(
+          localesBN[langLocalesBN as keyof typeof localesBN].suggestion_changes,
+        ),
       },
       setIdAttribute: true,
       schema: blockNoteSchema,
       domAttributes: blockNoteDomAttributes,
       extensions: [
-        CommentsExtension({
-          threadStore,
-          resolveUsers: async () => {
-            return Promise.resolve([]);
-          },
-        }),
+        InlineNodeCommentsAttributeExtension(),
+        ...(extensions ?? []),
       ],
     }),
-    [initialContent, threadStore],
+    [initialContent, resolveUsers, extensions, langLocalesBN],
   );
+};
+
+interface BlockNoteReaderViewProps {
+  editor: DocsBlockNoteEditor;
+  isMainEditor?: boolean;
+}
+
+export const BlockNoteReaderView = ({
+  editor,
+  isMainEditor = true,
+}: BlockNoteReaderViewProps) => {
+  const { setEditor } = useEditorStore();
 
   useEffect(() => {
     if (!isMainEditor) {
@@ -465,9 +524,6 @@ export const BlockNoteReader = ({
     setEditor(editor);
 
     return () => {
-      if (!isMainEditor) {
-        return;
-      }
       setEditor(undefined);
     };
   }, [setEditor, editor, isMainEditor]);
@@ -493,4 +549,35 @@ export const BlockNoteReader = ({
       </BlockNoteView>
     </Box>
   );
+};
+
+interface BlockNoteReaderProps {
+  docId: Doc['id'];
+  initialContent: Y.Node;
+}
+
+/**
+ * A read-only editor on the live document. It keeps the comments: without
+ * their mark, they would be taken off the live document of the reader.
+ */
+export const BlockNoteReader = ({
+  docId,
+  initialContent,
+}: BlockNoteReaderProps) => {
+  const { user } = useAuth();
+  const { threadStore } = useComments(docId, false, user);
+  const extensions = useMemo(
+    () => [
+      CommentsExtension({
+        threadStore,
+        resolveUsers: async () => {
+          return Promise.resolve([]);
+        },
+      }),
+    ],
+    [threadStore],
+  );
+  const editor = useBlockNoteReader({ initialContent, extensions });
+
+  return <BlockNoteReaderView editor={editor} />;
 };

@@ -96,7 +96,7 @@ export const startTestServer = async (): Promise<TestServer> => {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const name = path.split('/').pop() ?? '';
+      const name = path.split('?')[0].split('/').pop() ?? '';
       const r = room(name);
       r.sockets.add(ws);
       ws.on('message', (data: Buffer) => {
