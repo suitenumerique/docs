@@ -276,7 +276,7 @@ export const ModalExport = ({ onClose, doc }: ModalExportProps) => {
       title={
         <>
           <Text
-            as="h1"
+            as="span"
             $margin="0"
             id="modal-export-title"
             $size="h6"

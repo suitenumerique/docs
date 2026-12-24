@@ -102,7 +102,7 @@ const DocSearchModalGlobal = ({
       title={
         <>
           <Text
-            as="h2"
+            as="span"
             $margin="0"
             $size="s"
             $align="flex-start"

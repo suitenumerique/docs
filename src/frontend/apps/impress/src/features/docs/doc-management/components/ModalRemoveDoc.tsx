@@ -128,7 +128,7 @@ export const ModalRemoveDoc = ({
         <>
           <Text
             $size="h6"
-            as="h1"
+            as="span"
             id="modal-remove-doc-title"
             $margin="0"
             $align="flex-start"

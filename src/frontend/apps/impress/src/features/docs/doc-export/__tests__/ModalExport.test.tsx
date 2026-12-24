@@ -106,6 +106,20 @@ describe('ModalExport', () => {
     expect(screen.getByRole('dialog', { name: 'Export' })).toBeInTheDocument();
   });
 
+  test('renders its title as a single heading', () => {
+    render(
+      <ModalExport doc={{ title: 'Roadmap' } as Doc} onClose={vi.fn()} />,
+      {
+        wrapper: AppWrapper,
+      },
+    );
+
+    const headings = screen.getAllByRole('heading', { name: 'Export' });
+    expect(headings).toHaveLength(1);
+    expect(headings[0].tagName).toBe('H2');
+    expect(headings[0].querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
+  });
+
   test('downloads a ZIP when Markdown contains archived media', async () => {
     mocks.addMediaFilesToMarkdownZip.mockResolvedValue(1);
     const onClose = vi.fn();
