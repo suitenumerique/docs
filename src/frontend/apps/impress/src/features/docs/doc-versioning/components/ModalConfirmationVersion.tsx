@@ -96,7 +96,7 @@ export const ModalConfirmationVersion = ({
       size={ModalSize.MEDIUM}
       title={
         <Text
-          as="h1"
+          as="span"
           $margin="0"
           id="modal-confirmation-version-title"
           $size="h6"

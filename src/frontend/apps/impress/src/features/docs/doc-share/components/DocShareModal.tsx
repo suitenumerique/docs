@@ -195,7 +195,7 @@ export const DocShareModal = ({ doc, onClose, isRootDoc = true }: Props) => {
         title={
           <Box $direction="row" $justify="space-between" $align="center">
             <Text
-              as="h1"
+              as="span"
               id="doc-share-modal-title"
               $align="flex-start"
               $size="small"
