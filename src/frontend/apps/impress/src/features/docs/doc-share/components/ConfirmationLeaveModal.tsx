@@ -75,7 +75,7 @@ export const ConfirmationLeaveModal = ({
         <>
           <Text
             $size="h6"
-            as="h2"
+            as="span"
             id="modal-leave-doc-title"
             $margin="0"
             $align="flex-start"

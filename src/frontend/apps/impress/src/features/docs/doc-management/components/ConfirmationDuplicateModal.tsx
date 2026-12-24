@@ -173,7 +173,7 @@ export const ConfirmationDuplicateModal = ({
         <>
           <Text
             $size="h6"
-            as="h2"
+            as="span"
             id="modal-duplicate-doc-title"
             $margin="0"
             $align="flex-start"
