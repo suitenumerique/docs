@@ -23,7 +23,7 @@
     "jest": "30.5.2",
     "ts-jest": "29.4.15",
     "typescript": "*",
-    "yargs": "18.2.0"
+    "yargs": "18.2.1"
   },
   "packageManager": "yarn@1.22.22"
 }
