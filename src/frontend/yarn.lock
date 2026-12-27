@@ -7,15 +7,6 @@
   resolved "https://registry.yarnpkg.com/@adobe/css-tools/-/css-tools-4.4.4.tgz#2856c55443d3d461693f32d2b96fb6ea92e1ffa9"
   integrity sha512-Elp+iwUx5rN5+Y8xLt5/GRoG20WGoDCQ/1Fb+1LiGtvwbDavuSk0jhD/eZdckHAuzcDzccnkv+rEjyWfRx18gg==
 
-"@ai-sdk/gateway@3.0.205":
-  version "3.0.205"
-  resolved "https://registry.yarnpkg.com/@ai-sdk/gateway/-/gateway-3.0.205.tgz#7334fc0f337e3083dc06e82f5dc13fc77b920a11"
-  integrity sha512-U7B8uzuzqYWghg+w4P06fOtXYinbDB3AwLOr4Pbyo4VerAx5yV62V2FbYuoQFYC8cwzpeYlemA6SO5EkCq3d5w==
-  dependencies:
-    "@ai-sdk/provider" "3.0.18"
-    "@ai-sdk/provider-utils" "4.0.56"
-    "@vercel/oidc" "3.2.0"
-
 "@ai-sdk/gateway@3.0.208":
   version "3.0.208"
   resolved "https://registry.yarnpkg.com/@ai-sdk/gateway/-/gateway-3.0.208.tgz#c2d29c2ca6ff7f141b4092d4ff5c49d23154f8b2"
@@ -23,6 +14,15 @@
   dependencies:
     "@ai-sdk/provider" "3.0.18"
     "@ai-sdk/provider-utils" "4.0.57"
+    "@vercel/oidc" "3.2.0"
+
+"@ai-sdk/gateway@3.0.256":
+  version "3.0.256"
+  resolved "https://registry.yarnpkg.com/@ai-sdk/gateway/-/gateway-3.0.256.tgz#16cbe8dcfca92f758ed05cc3840b7754f2140388"
+  integrity sha512-cyTbQSTJFHMKpoBxY7rlphCvf6aveEDgvK3U5Ctm6eNCj9BgL2vpkfS2YV1RRCqU+bKqxCyVsLnlbW8lUQtN7w==
+  dependencies:
+    "@ai-sdk/provider" "3.0.19"
+    "@ai-sdk/provider-utils" "4.0.69"
     "@vercel/oidc" "3.2.0"
 
 "@ai-sdk/openai@3.0.119":
@@ -43,16 +43,6 @@
     eventsource-parser "^3.0.8"
     undici "^6.28.0"
 
-"@ai-sdk/provider-utils@4.0.56":
-  version "4.0.56"
-  resolved "https://registry.yarnpkg.com/@ai-sdk/provider-utils/-/provider-utils-4.0.56.tgz#7915c8bb1420cd3e4492b35788c0e9dedbcd4114"
-  integrity sha512-Svfg3OwsLRqkDDn/lTk6x3Dmrlft+u3Xs2M5YvVqpuDY9sftY125xJ9jnref63W/CrFln0j7Ij3/YgG9WHpOqA==
-  dependencies:
-    "@ai-sdk/provider" "3.0.18"
-    "@standard-schema/spec" "^1.1.0"
-    eventsource-parser "^3.0.8"
-    undici "^6.28.0"
-
 "@ai-sdk/provider-utils@4.0.57", "@ai-sdk/provider-utils@^4.0.2":
   version "4.0.57"
   resolved "https://registry.yarnpkg.com/@ai-sdk/provider-utils/-/provider-utils-4.0.57.tgz#5343957e37af45febdc0328ae07d56af5df1954e"
@@ -63,10 +53,27 @@
     eventsource-parser "^3.0.8"
     undici "^6.28.0"
 
+"@ai-sdk/provider-utils@4.0.69":
+  version "4.0.69"
+  resolved "https://registry.yarnpkg.com/@ai-sdk/provider-utils/-/provider-utils-4.0.69.tgz#2129311b10e34f370bb93877fdd910c0b0fb261e"
+  integrity sha512-j4coUNodGSDug1pGqmBOdRJKSoJ+QwbVs+gsfufLUx6YPuO87b3Q5ryUfsk1G5xL7IvGLFH+SNih26Oh8Ucv2Q==
+  dependencies:
+    "@ai-sdk/provider" "3.0.19"
+    "@standard-schema/spec" "^1.1.0"
+    eventsource-parser "^3.1.1"
+    undici "^6.28.0"
+
 "@ai-sdk/provider@3.0.18":
   version "3.0.18"
   resolved "https://registry.yarnpkg.com/@ai-sdk/provider/-/provider-3.0.18.tgz#ef0b7d168a326b7208e4354b94bcf9fb60950878"
   integrity sha512-IpefF5ssZVOZCD4Wu7zxt6PwZoGT2HLVjxpJ10Bjx6EAmRfLYJPjyrfxb0RYDlwvXnDb9nkQ7Do/oJVDuRFzew==
+  dependencies:
+    json-schema "^0.4.0"
+
+"@ai-sdk/provider@3.0.19":
+  version "3.0.19"
+  resolved "https://registry.yarnpkg.com/@ai-sdk/provider/-/provider-3.0.19.tgz#9adebbcb183f41d6f726f00efd528485b58d56d3"
+  integrity sha512-5lWq7zSfRaU5ylDESn3sDQjgGl2AI1vjZKO/6JY3aFW70ct4zcP1kN+ZUYOuTXr28fVsYbyu2YFhddLdIgQFZQ==
   dependencies:
     json-schema "^0.4.0"
 
@@ -7168,16 +7175,6 @@ acorn@^8.16.0:
   resolved "https://registry.yarnpkg.com/acorn/-/acorn-8.16.0.tgz#4ce79c89be40afe7afe8f3adb902a1f1ce9ac08a"
   integrity sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==
 
-ai@6.0.295:
-  version "6.0.295"
-  resolved "https://registry.yarnpkg.com/ai/-/ai-6.0.295.tgz#24f903ac19397307c89ffcb0dad2d75b6ff20aee"
-  integrity sha512-06LLlpe/oqe5vcRuu3GrARkaR25t5WP5l8qqufNrCri+toiGRywz8aQ57eEToBY5skfc4ZTa748npNhrXDxyJw==
-  dependencies:
-    "@ai-sdk/gateway" "3.0.205"
-    "@ai-sdk/provider" "3.0.18"
-    "@ai-sdk/provider-utils" "4.0.56"
-    "@opentelemetry/api" "^1.9.0"
-
 ai@6.0.299, ai@^6.0.5:
   version "6.0.299"
   resolved "https://registry.yarnpkg.com/ai/-/ai-6.0.299.tgz#823dd001eb640f149a88acf503cfc5731964fc4c"
@@ -7186,6 +7183,16 @@ ai@6.0.299, ai@^6.0.5:
     "@ai-sdk/gateway" "3.0.208"
     "@ai-sdk/provider" "3.0.18"
     "@ai-sdk/provider-utils" "4.0.57"
+    "@opentelemetry/api" "^1.9.0"
+
+ai@6.0.351:
+  version "6.0.351"
+  resolved "https://registry.yarnpkg.com/ai/-/ai-6.0.351.tgz#ec7fde4e14f7c41c27716742117ac91db7c5c775"
+  integrity sha512-RW7LoMB+hDP+X5uEi2sOc3uMcoQoNixBk9BcASptGBP41S5ALLRNQJNfsEwvosGEND7AO1GTGY8M3A4YVoLnRQ==
+  dependencies:
+    "@ai-sdk/gateway" "3.0.256"
+    "@ai-sdk/provider" "3.0.19"
+    "@ai-sdk/provider-utils" "4.0.69"
     "@opentelemetry/api" "^1.9.0"
 
 ajv-formats@^3.0.1:
@@ -9594,6 +9601,11 @@ eventsource-parser@^3.0.8:
   version "3.0.8"
   resolved "https://registry.yarnpkg.com/eventsource-parser/-/eventsource-parser-3.0.8.tgz#1c792503e4080455d00701bb1f7a1d60734d0e58"
   integrity sha512-70QWGkr4snxr0OXLRWsFLeRBIRPuQOvt4s8QYjmUlmlkyTZkRqS7EDVRZtzU3TiyDbXSzaOeF0XUKy8PchzukQ==
+
+eventsource-parser@^3.1.1:
+  version "3.1.2"
+  resolved "https://registry.yarnpkg.com/eventsource-parser/-/eventsource-parser-3.1.2.tgz#c48ee7dc3750e3a535b2fb7f02be60d5ee37db03"
+  integrity sha512-/5t4SYyW9BKNYLq0xUpyZlEILwcKHo60oz4fQWIUuLiWuP1rCOfEj+yKX2Yby2dgwFW+Uz3mGPN+VUKIXq+FYA==
 
 execa@^5.1.1:
   version "5.1.1"
