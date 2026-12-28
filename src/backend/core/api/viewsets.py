@@ -36,16 +36,20 @@ import waffle
 from botocore.exceptions import ClientError
 from csp.constants import NONE
 from csp.decorators import csp_update
+from lasuite.labels import audit
+from lasuite.labels.compile import active_profile
+from lasuite.labels.exceptions import LabelError, LabelValueError
+from lasuite.labels.label import Label
 from lasuite.malware_detection import malware_detection
 from lasuite.tools.email import get_domain_from_email
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import filters, status, viewsets
 from rest_framework import response as drf_response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from treebeard.exceptions import InvalidMoveToDescendant
 
-from core import authentication, choices, enums, models
+from core import authentication, choices, dcs, enums, labels, models
 from core.api.filters import remove_accents
 from core.services import mime_types
 from core.services.ai_services.blocknote import AIService
@@ -861,6 +865,7 @@ class DocumentViewSet(
                 user=self.request.user,
                 role=models.RoleChoices.OWNER,
             )
+            labels.apply_mandatory_dcs(obj, self.request.user)
 
             if update is not None:
                 self._create_collaboration_document(obj, update)
@@ -2109,6 +2114,93 @@ class DocumentViewSet(
             lambda paths: {parent.path: parent},
         )
 
+    @drf.decorators.action(detail=True, methods=["put"], url_path="access-restrictions")
+    def access_restrictions(self, request, *args, **kwargs):
+        """Activate or remove DCS access restrictions on a document."""
+        if not dcs.dcs_enabled():
+            raise Http404
+        document = self.get_object()
+        update = serializers.AccessRestrictionsSerializer(data=request.data)
+        update.is_valid(raise_exception=True)
+        active = update.validated_data["active"]
+        trace = audit.Trace(
+            actor=request.user,
+            request_id=request.headers.get("X-Request-ID", ""),
+            reason_code="labels.act.activated" if active else "labels.act.removed",
+        )
+
+        if active:
+            try:
+                compiled = active_profile()
+            except LabelError:
+                return drf_response.Response(
+                    {"detail": "DCS is not available on this instance."},
+                    status=drf.status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            with transaction.atomic():
+                if document.label is None:
+                    document.set_label(Label.bottom(compiled.lattice), trace=trace)
+                if document.link_reach != choices.LinkReachChoices.RESTRICTED:
+                    document.link_reach = choices.LinkReachChoices.RESTRICTED
+                    document.save(update_fields=["link_reach"])
+        else:
+            if not document.get_abilities(request.user).get("label_clear"):
+                return drf_response.Response(
+                    {"detail": "Clearing access restrictions is not allowed."},
+                    status=drf.status.HTTP_403_FORBIDDEN,
+                )
+            if document.label is not None:
+                document.set_label(None, trace=trace)
+
+        document.refresh_from_db()
+        return drf_response.Response(labels.label_payload(document))
+
+    @drf.decorators.action(detail=True, methods=["put"], url_path="label")
+    def label(self, request, *args, **kwargs):
+        """Set or clear the document label from generic dimension values."""
+        if not dcs.dcs_enabled():
+            raise Http404
+        document = self.get_object()
+        update = serializers.LabelUpdateSerializer(data=request.data)
+        update.is_valid(raise_exception=True)
+        values = update.validated_data["values"]
+        if values is None:
+            if not document.get_abilities(request.user).get("label_clear"):
+                return drf_response.Response(
+                    {"detail": "Clearing the label is not allowed."},
+                    status=drf.status.HTTP_403_FORBIDDEN,
+                )
+            target = None
+        else:
+            try:
+                compiled = active_profile()
+            except LabelError:
+                return drf_response.Response(
+                    {"detail": "DCS is not available on this instance."},
+                    status=drf.status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            try:
+                target = Label(compiled.lattice, values)
+            except LabelValueError as err:
+                raise drf.exceptions.ValidationError({"values": str(err)}) from err
+            ceiling = compiled.ceiling_label()
+            if ceiling is not None and not target.leq(ceiling):
+                return drf_response.Response(
+                    {"detail": "The label is above the profile ceiling."},
+                    status=drf.status.HTTP_403_FORBIDDEN,
+                )
+
+        document.set_label(
+            target,
+            trace=audit.Trace(
+                actor=request.user,
+                request_id=request.headers.get("X-Request-ID", ""),
+                justification=update.validated_data.get("justification", ""),
+            ),
+        )
+        document.refresh_from_db()
+        return drf_response.Response(labels.label_payload(document))
+
     @drf.decorators.action(detail=True, methods=["put"], url_path="link-configuration")
     def link_configuration(self, request, *args, **kwargs):
         """Update link configuration with specific rights (cf get_abilities)."""
@@ -3326,6 +3418,35 @@ class DocumentAskForAccessViewSet(
 
         document_ask_for_access.accept(role=target_role)
         return drf.response.Response(status=drf.status.HTTP_204_NO_CONTENT)
+
+
+class DcsConfigView(drf.views.APIView):
+    """Return the DCS policy that applies to the current visitor."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        """Return the effective DCS policy and where it comes from."""
+        return drf_response.Response(dcs.dcs_config_for(request.user))
+
+
+class LabelProfileView(drf.views.APIView):
+    """Expose the active label profile to authenticated clients."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "document"
+
+    def get(self, request):
+        """Return the active profile, or hide it when DCS is disabled."""
+        if not dcs.dcs_enabled():
+            raise Http404
+        try:
+            return drf_response.Response(labels.profile_payload())
+        except LabelError:
+            return drf_response.Response(
+                {"detail": "DCS is not available on this instance."},
+                status=drf.status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
 
 class ConfigView(drf.views.APIView):

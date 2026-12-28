@@ -14,7 +14,7 @@ import emoji
 import magic
 from rest_framework import serializers
 
-from core import choices, enums, models, validators
+from core import choices, dcs, enums, labels, models, validators
 from core.services import mime_types
 from core.services.ai_services.legacy import AI_ACTIONS
 from core.services.converter_services import (
@@ -79,6 +79,31 @@ class UserLightSerializer(UserSerializer):
         read_only_fields = ["id", "full_name", "short_name"]
 
 
+class LabelUpdateSerializer(serializers.Serializer):
+    """Validate the generic label write body."""
+
+    values = serializers.JSONField(allow_null=True)
+    justification = serializers.CharField(
+        required=False, allow_blank=True, max_length=2000
+    )
+
+    def validate_values(self, value):
+        """Accept a mapping of dimension values or an explicit clear."""
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise serializers.ValidationError(
+                "A label is a mapping of dimension values."
+            )
+        return value
+
+
+class AccessRestrictionsSerializer(serializers.Serializer):
+    """Validate the access restriction activation body."""
+
+    active = serializers.BooleanField()
+
+
 class ListDocumentSerializer(serializers.ModelSerializer):
     """Serialize documents with limited fields for display in lists."""
 
@@ -88,6 +113,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
     user_role = serializers.SerializerMethodField(read_only=True)
     abilities = serializers.SerializerMethodField(read_only=True)
     deleted_at = serializers.SerializerMethodField(read_only=True)
+    label = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = models.Document
@@ -104,6 +130,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "depth",
             "excerpt",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -128,6 +155,7 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "depth",
             "excerpt",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -138,6 +166,13 @@ class ListDocumentSerializer(serializers.ModelSerializer):
             "updated_at",
             "user_role",
         ]
+
+    def get_fields(self):
+        """Hide the label payload when DCS is disabled."""
+        fields = super().get_fields()
+        if not dcs.dcs_enabled():
+            fields.pop("label", None)
+        return fields
 
     def to_representation(self, instance):
         """Precompute once per instance"""
@@ -170,6 +205,10 @@ class ListDocumentSerializer(serializers.ModelSerializer):
     def get_deleted_at(self, instance):
         """Return the deleted_at of the current document."""
         return instance.ancestors_deleted_at
+
+    def get_label(self, instance):
+        """Return the label payload of the document."""
+        return labels.label_payload(instance)
 
 
 class DocumentLightSerializer(serializers.ModelSerializer):
@@ -223,6 +262,7 @@ class DocumentSerializer(ListDocumentSerializer):
             "excerpt",
             "file",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",
@@ -245,6 +285,7 @@ class DocumentSerializer(ListDocumentSerializer):
             "deleted_at",
             "depth",
             "is_favorite",
+            "label",
             "link_role",
             "link_reach",
             "nb_accesses_ancestors",

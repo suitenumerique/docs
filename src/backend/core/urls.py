@@ -82,6 +82,11 @@ urlpatterns = [
         ),
     ),
     path(f"api/{settings.API_VERSION}/config/", viewsets.ConfigView.as_view()),
+    path(f"api/{settings.API_VERSION}/dcs/", viewsets.DcsConfigView.as_view()),
+    path(
+        f"api/{settings.API_VERSION}/label-profile/",
+        viewsets.LabelProfileView.as_view(),
+    ),
     # Public keys validating the tokens we issue to call external services.
     # Nested under "api/" because this is the only prefix routed to the backend
     # by the ingress, a root "/.well-known/" would be served by the frontend.
