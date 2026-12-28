@@ -1,3 +1,4 @@
+import { type VersionOperationResult } from '@blocknote/core/extensions';
 import {
   Button,
   Modal,
@@ -5,15 +6,12 @@ import {
   VariantType,
   useToastProvider,
 } from '@gouvfr-lasuite/ui-components';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createGlobalStyle } from 'styled-components';
 
 import { Box, Text } from '@/components';
 import { useThreadStore } from '@/docs/doc-comments/stores/useThreadStore';
-import { type Doc } from '@/docs/doc-management/';
-
-import { useRestoreDocVersion } from '../api';
-import { type DocVersion } from '../types';
 
 const ModalStyle = createGlobalStyle`
   .c__modal__title {
@@ -22,70 +20,72 @@ const ModalStyle = createGlobalStyle`
 `;
 
 interface ModalConfirmationVersionProps {
-  docId: Doc['id'];
   onClose: () => void;
   onSuccess: () => void;
-  versionId: DocVersion['id'];
+  /** Restores the version; the live document has it once it resolves. */
+  onConfirm: () => Promise<VersionOperationResult>;
 }
 
 export const ModalConfirmationVersion = ({
   onClose,
   onSuccess,
-  docId,
-  versionId,
+  onConfirm,
 }: ModalConfirmationVersionProps) => {
   const { t } = useTranslation();
   const { toast } = useToastProvider();
   const { threadStore } = useThreadStore();
+  const [isPending, setIsPending] = useState(false);
 
-  /**
-   * The collaboration server undoes everything after this version and hands the
-   * result to every open editor, this one included — so there is nothing to
-   * apply here and nothing to reload.
-   */
-  const { mutate: restoreVersion, isPending } = useRestoreDocVersion({
-    onSuccess: () => {
-      toast(
-        t('Version restored successfully', {
-          description: 'Toast shown after restoring an older version',
-        }),
-        VariantType.SUCCESS,
-      );
-      onSuccess();
+  const restore = async () => {
+    setIsPending(true);
+    try {
+      const result = await onConfirm();
+      if (result.status === 'done') {
+        toast(
+          t('Version restored successfully', {
+            description: 'Toast shown after restoring an older version',
+          }),
+          VariantType.SUCCESS,
+        );
+        threadStore?.refreshThreads();
+        onSuccess();
+        return;
+      }
+      if (result.status === 'cancelled') {
+        return;
+      }
+    } catch {
+      // reported below, like an expected failure
+    } finally {
+      setIsPending(false);
+    }
 
-      threadStore?.refreshThreads();
-    },
+    toast(
+      t('The version could not be restored.', {
+        description: 'Toast shown when restoring an older version failed',
+      }),
+      VariantType.ERROR,
+    );
+  };
+
+  const title = t('Restore this version?', {
+    description: 'Title of the dialog confirming restoring a version',
   });
 
   return (
     <Modal
       isOpen
       closeOnClickOutside
-      onClose={() => onClose()}
-      aria-label={t('Warning', { description: 'Title of a warning dialog' })}
+      onClose={onClose}
+      aria-label={title}
       rightActions={
         <>
-          <Button
-            aria-label={`${t('Cancel', { description: 'Button to dismiss a dialog without confirming' })} - ${t('Warning', { description: 'Title of a warning dialog' })}`}
-            variant="secondary"
-            fullWidth
-            autoFocus
-            onClick={() => onClose()}
-          >
+          <Button variant="secondary" fullWidth autoFocus onClick={onClose}>
             {t('Cancel', {
               description: 'Button to dismiss a dialog without confirming',
             })}
           </Button>
-          <Button
-            aria-label={t('Restore', {
-              description:
-                'Button to restore a deleted document or an older version',
-            })}
-            color="error"
-            fullWidth
-            disabled={isPending}
-            onClick={() => restoreVersion({ docId, versionId })}
-          >
+          <Button fullWidth disabled={isPending} onClick={() => void restore()}>
             {t('Restore', {
               description:
                 'Button to restore a deleted document or an older version',
@@ -93,31 +93,17 @@ export const ModalConfirmationVersion = ({
           </Button>
         </>
       }
-      size={ModalSize.MEDIUM}
-      title={
-        <Text
-          as="h1"
-          $margin="0"
-          id="modal-confirmation-version-title"
-          $size="h6"
-          $align="flex-start"
-        >
-          {t('Restoring an older version', {
-            description: 'Title of the dialog confirming restoring a version',
-          })}
-        </Text>
-      }
+      size={ModalSize.SMALL}
+      title={title}
     >
       <ModalStyle />
       <Box className="--docs--modal-confirmation-version">
-        <Box>
-          <Text $variation="secondary" as="p" $margin="none">
-            {t(
-              "The current document will be replaced, but you'll still find it in the version history.",
-              { description: 'Explanation in the restore version dialog' },
-            )}
-          </Text>
-        </Box>
+        <Text $variation="secondary" as="p" $margin="none">
+          {t(
+            'Your current version will be saved in the history before restoring.',
+            { description: 'Explanation in the restore version dialog' },
+          )}
+        </Text>
       </Box>
     </Modal>
   );

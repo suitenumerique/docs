@@ -58,9 +58,10 @@ export const overrideDocContent = async ({
   const { id: docId } = (await created.json()) as { id: string };
 
   // `PATCH /ydoc` takes the update in its `update` field; a json body carries a
-  // Uint8Array as base64, which is what the fixture already is
+  // Uint8Array as base64, which is what the fixture already is. `yjs=14`: the
+  // server refuses the browsers that do not announce the Yjs they read
   const seeded = await page.request.patch(
-    `${collaborationApiUrl()}/ydoc/v1/docs/${docId}`,
+    `${collaborationApiUrl()}/ydoc/v1/docs/${docId}?yjs=14`,
     {
       headers: { Accept: 'application/json' },
       data: {

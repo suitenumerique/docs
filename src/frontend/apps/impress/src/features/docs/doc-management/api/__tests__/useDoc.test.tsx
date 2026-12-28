@@ -1,7 +1,7 @@
 import fetchMock from 'fetch-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { IndexeddbPersistence } from 'y-indexeddb';
 
+import { LocalPersistence } from '../../localPersistence';
 import { useProviderStore } from '../../stores/useProviderStore';
 import { getDoc } from '../useDoc';
 
@@ -15,9 +15,7 @@ const DOC_URL = 'http://test.jest/api/v1.0/documents/doc-id/';
 
 const persist = (name: string | undefined) =>
   useProviderStore.setState({
-    persistence: name
-      ? ({ name } as unknown as IndexeddbPersistence)
-      : undefined,
+    persistence: name ? ({ name } as unknown as LocalPersistence) : undefined,
   });
 
 describe('getDoc', () => {

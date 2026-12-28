@@ -124,6 +124,10 @@ export class Client {
         disableBc: true,
         maxBackoffTime: 30000,
         resyncInterval: 20000,
+        // yhub refuses a browser that does not announce Yjs 14 (an outdated
+        // bundle crashes on that content); this client renders nothing, so its
+        // Yjs 13 merges the updates fine
+        params: { yjs: '14' },
       },
     );
     provider.on('status', ({ status }) => {

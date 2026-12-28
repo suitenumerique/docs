@@ -1,6 +1,6 @@
 import { CommentBody, ThreadStore } from '@blocknote/core/comments';
-import type { Awareness } from 'y-protocols/awareness';
-import * as Y from 'yjs';
+import type { Awareness } from '@y/protocols/awareness';
+import * as Y from '@y/y';
 
 import { APIError, errorCauses, fetchAPI } from '@/api';
 import { mentionUser } from '@/docs/doc-editor/api';
@@ -31,6 +31,8 @@ export const COMMENT_UPDATE_ORIGIN = 'commentMarkUpdate';
 export class DocsThreadStore extends ThreadStore {
   protected static COMMENTS_PING = 'commentsPing';
   protected threads: Map<string, ClientThreadData> = new Map();
+  /** Whether `threads` holds the threads of the server, and not only none yet. */
+  public hasLoadedThreads = false;
   private subscribers = new Set<
     (threads: Map<string, ClientThreadData>) => void
   >();
@@ -430,6 +432,7 @@ export class DocsThreadStore extends ThreadStore {
       next.set(thread.id, threadData);
     });
     this.threads = next;
+    this.hasLoadedThreads = true;
     this.notifySubscribers();
   }
 

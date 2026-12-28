@@ -183,7 +183,7 @@ export const DocCoreEditor = ({ doc, readOnly }: DocCoreEditorProps) => {
       >
         {readOnly ? (
           <BlockNoteReader
-            initialContent={provider.doc.getXmlFragment('document-store')}
+            initialContent={provider.doc.get('document-store')}
             docId={doc.id}
           />
         ) : (
