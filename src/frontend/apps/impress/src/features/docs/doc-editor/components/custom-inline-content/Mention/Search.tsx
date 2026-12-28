@@ -28,7 +28,7 @@ const inputStyle = css`
   color: var(--c--globals--colors--gray-700);
   font-size: var(--c--globals--font--sizes--md);
   width: 100%;
-  font-family: var(--bn-font-family);
+  font-family: var(--bn-font-family-default);
 `;
 
 const DROPDOWN_MAX_HEIGHT = 500;

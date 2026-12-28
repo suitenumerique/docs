@@ -26,7 +26,7 @@ const BODY_FONT_FACES: FontFaceDescriptors[] = [
 let bodyFontsInBrowser: Promise<void> | undefined;
 
 /**
- * Mermaid lays the diagrams out in the browser, measuring their labels with
+ * BlockNote lays the diagrams out in the browser, measuring their labels with
  * the body font of the export, which Typst then draws them with. Unknown to
  * the browser, this font would fall back to the sans-serif font of the OS:
  * the labels would not fit their boxes, and the export would depend on the

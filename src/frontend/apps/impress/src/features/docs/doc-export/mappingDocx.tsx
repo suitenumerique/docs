@@ -1,4 +1,5 @@
-import { diagramBlockMapping } from '@blocknote/diagram-block/docx-exporter';
+import { renderDiagramToImage } from '@blocknote/diagram-block';
+import { createDiagramBlockMapping } from '@blocknote/diagram-block/docx-exporter';
 import {
   inlineMathMapping,
   mathBlockMapping,
@@ -34,8 +35,9 @@ export const getDocxDocsSchemaMappings = (
     pdf: docxDefaultSchemaMappings.blockMapping.file as any,
     // Renders the LaTeX as a native (editable) Word equation.
     mathBlock: mathBlockMapping,
-    // Renders the Mermaid source to a PNG in the browser (async mapping).
-    diagram: diagramBlockMapping,
+    // Renders the Mermaid source to a PNG: the SVG embedded by default is blank
+    // in the viewers that do not support it.
+    diagram: createDiagramBlockMapping({ renderDiagram: renderDiagramToImage }),
     quote: blockMappingQuoteDocx,
     image: createBlockMappingImageDocx(imageUnavailableText),
     uploadLoader: blockMappingUploadLoaderDocx,

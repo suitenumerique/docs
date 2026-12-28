@@ -21,7 +21,7 @@ export const PresentBlockItem = () => {
   const editor: DocsBlockNoteEditor = useBlockNoteEditor();
   const block = useExtensionState(SideMenuExtension, {
     editor,
-    selector: (state) => state?.block,
+    selector: (state) => (state ? editor.getBlock(state.blockId) : undefined),
   });
   const openPresenter = usePresenterStore((state) => state.open);
   const { isMobile } = useResponsiveStore();

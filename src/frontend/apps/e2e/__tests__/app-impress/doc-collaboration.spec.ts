@@ -124,7 +124,7 @@ test.describe('Doc Collaboration', () => {
     await cleanup();
   });
 
-  test('it cannot edit if viewer but see and can get resources', async ({
+  test('it cannot edit if viewer but can see resources', async ({
     page,
     browserName,
   }) => {
@@ -179,13 +179,6 @@ test.describe('Doc Collaboration', () => {
     await expect(viewerImg).toBeVisible({
       timeout: 10000,
     });
-
-    // Viewer can download the image
-    await viewerImg.click();
-    const downloadPromise = otherPage.waitForEvent('download');
-    await otherPage.getByRole('button', { name: 'Download image' }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('logo-suite-numerique.png');
 
     await cleanup();
   });

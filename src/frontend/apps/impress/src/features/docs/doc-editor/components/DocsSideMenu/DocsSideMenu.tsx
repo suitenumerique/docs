@@ -77,12 +77,8 @@ export const DocsSideMenu = () => {
     DocsStyleSchema
   >();
   const block = useExtensionState(SideMenuExtension, {
-    selector: (state) =>
-      state?.block as Block<
-        DocsBlockSchema,
-        DocsInlineContentSchema,
-        DocsStyleSchema
-      > | null,
+    editor,
+    selector: (state) => (state ? editor.getBlock(state.blockId) : undefined),
   });
 
   const floatingUIOptions = useMemo(

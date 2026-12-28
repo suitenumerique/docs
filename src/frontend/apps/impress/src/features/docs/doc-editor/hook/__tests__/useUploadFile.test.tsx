@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import fetchMock from 'fetch-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -148,6 +148,45 @@ describe('useUploadStatus', () => {
       }),
     );
   });
+
+  it.each([
+    ['image', {}, true],
+    ['pdf', { showPreview: true }, true],
+    ['pdf', { showPreview: false }, false],
+  ])(
+    'keeps the preview of a %s with the props %o while it is analyzed',
+    async (type, props, expected) => {
+      const updateBlock = vi.fn();
+      const block = {
+        id: 'file',
+        type,
+        props: {
+          url: 'https://docs.example/media-check/abc',
+          name: 'file',
+          caption: '',
+          ...props,
+        },
+      };
+      const editor = mockEditor([], {
+        updateBlock,
+        getBlock: () => block,
+        onUploadEnd: (callback: (blockId: string) => void) => callback('file'),
+      });
+
+      renderHook(() => useUploadStatus(editor), { wrapper: AppWrapper });
+
+      await waitFor(() =>
+        expect(updateBlock).toHaveBeenCalledWith(
+          'file',
+          expect.objectContaining({
+            props: expect.objectContaining({
+              blockUploadShowPreview: expected,
+            }),
+          }),
+        ),
+      );
+    },
+  );
 
   it('preserves the column layout when replacing a block with the upload loader', () => {
     const updateBlock = vi.fn();

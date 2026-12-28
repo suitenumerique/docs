@@ -134,8 +134,9 @@ export const useUploadStatus = (editor: DocsBlockNoteEditor) => {
       const blockUploadUrl = block.props.url;
       const blockUploadType = block.type;
       const blockUploadName = block.props.name;
+      // Only the PDF block still has this prop, the other files are previewed
       const blockUploadShowPreview =
-        ('showPreview' in block.props && block.props.showPreview) || false;
+        !('showPreview' in block.props) || block.props.showPreview !== false;
       const blockUploadCaption = fileCaption(block.props);
       const blockUploadTextAlignment = fileTextAlignment(block.props);
 
