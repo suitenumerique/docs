@@ -12,9 +12,8 @@ import { useEffect } from 'react';
 
 import { Box, Icon, Text } from '@/components';
 import { useMediaUrl } from '@/core';
-import { isSafeUrl } from '@/utils/url';
 
-import { loopCheckDocMediaStatus } from '../../api';
+import { getMediaCheckUrl, loopCheckDocMediaStatus } from '../../api';
 import Loader from '../../assets/loader.svg';
 import Warning from '../../assets/warning.svg';
 
@@ -66,18 +65,16 @@ const UploadLoaderBlockComponent = ({
 }: UploadLoaderBlockComponentProps) => {
   const mediaUrl = useMediaUrl();
   const isEditable = editor.isEditable;
+  const isLoading = block.props.type === 'loading';
+  const url = getMediaCheckUrl(block.props.blockUploadUrl);
+  // Only shown, never written in the document: nothing will end this loading
+  const isInvalid = isLoading && !!block.props.blockUploadUrl && !url;
 
   useEffect(() => {
-    const shouldCheckStatus =
-      block.props.blockUploadUrl &&
-      block.props.type === 'loading' &&
-      isEditable;
-
-    if (!shouldCheckStatus || !isSafeUrl(block.props.blockUploadUrl)) {
+    if (!url || !isLoading || !isEditable) {
       return;
     }
 
-    const url = block.props.blockUploadUrl;
     const controller = new AbortController();
 
     loopCheckDocMediaStatus(url, controller.signal)
@@ -151,7 +148,7 @@ const UploadLoaderBlockComponent = ({
     return () => {
       controller.abort();
     };
-  }, [block, editor, mediaUrl, isEditable]);
+  }, [block, editor, mediaUrl, isEditable, isLoading, url]);
 
   return (
     <Box
@@ -167,7 +164,7 @@ const UploadLoaderBlockComponent = ({
       $width="100%"
       $padding="xs"
     >
-      {block.props.type === 'warning' ? (
+      {block.props.type === 'warning' || isInvalid ? (
         <Warning />
       ) : (
         <Icon
@@ -177,7 +174,12 @@ const UploadLoaderBlockComponent = ({
         />
       )}
       <Text $variation="tertiary" $weight={500}>
-        {block.props.information}
+        {isInvalid
+          ? t('The file could not be analyzed.', {
+              description:
+                'Shown in place of an uploaded file whose analysis cannot complete',
+            })
+          : block.props.information}
       </Text>
     </Box>
   );

@@ -14,6 +14,14 @@ export function isSafeRelativePath(path: string): boolean {
   }
 }
 
+// A `..` segment, dots and separators possibly percent-encoded
+const DOT_DOT_SEGMENT =
+  /(?:^(?:https?:)?|[/\\]|%2f|%5c)(?:\.|%2e){2}(?:$|[/\\]|%2f|%5c)/i;
+
+// What the URL parser drops: tabs and new lines, controls and spaces around
+// eslint-disable-next-line no-control-regex
+const DROPPED_CHARS = /^[\u0000-\u0020]+|[\u0000-\u0020]+$|[\t\n\r]/g;
+
 export function isSafeUrl(url: string): boolean {
   try {
     // Parse the URL with a base to support relative URLs
@@ -55,8 +63,10 @@ export function isSafeUrl(url: string): boolean {
       return false;
     }
 
-    // Check for directory traversal attempts
-    return !(url.includes('..') || url.includes('../') || url.includes('..\\'));
+    // Check for directory traversal attempts in the raw path, as `parsed` has
+    // already resolved them
+    const [rawPath] = url.replace(DROPPED_CHARS, '').split(/[?#]/, 1);
+    return !DOT_DOT_SEGMENT.test(rawPath);
   } catch {
     return false;
   }

@@ -25,6 +25,16 @@ describe('isSafeUrl', () => {
     'https://example.com/../../etc/passwd',
     'https://example.com/..%2F..%2Fetc%2Fpasswd',
     'https://example.com/..\\..\\Windows\\System32\\config\\SAM',
+    'https://example.com/media/%2e%2e/%2E%2E/api/v1.0/users/me/',
+    'https://example.com/media/.%2e/api/v1.0/users/me/',
+    'https://example.com/media/%2e%2e/file.pdf?name=file.pdf',
+    'https://example.com/media/..',
+    'https://example.com/media/.%2e%5cfile.pdf',
+    'https://example.com/media/.\t./file.pdf',
+    'https://example.com/media/..\n/file.pdf',
+    'https://example.com/media/.. ',
+    'https:../report.pdf',
+    ' ../report.pdf',
   ];
 
   // SQL Injection
@@ -57,6 +67,12 @@ describe('isSafeUrl', () => {
     'https://example.com',
     'https://example.com/path/to/file',
     'https://example.com?param=value',
+    'https://example.com/report.pdf?name=release%2e%2efinal.pdf',
+    'https://example.com/release%2e%2efinal.pdf',
+    'https://example.com/release..final.pdf',
+    'https://example.com/media/. ./file.pdf',
+    'https://example.com/docs/report...pdf',
+    'https://example.com/report.pdf?name=release..final.pdf#a..b',
     'https://example.com#section',
   ];
 

@@ -30,6 +30,9 @@ vi.mock('@/core', async () => {
 const docId = 'test-doc-id';
 const uploadUrl = `http://test.jest/api/v1.0/documents/${docId}/attachment-upload/`;
 
+const analyzeUrl =
+  'http://test.jest/api/v1.0/documents/00000001-0000-4000-8000-000000000001/media-check/?key=photo.png';
+
 const createFile = (size: number) =>
   new File(['a'.repeat(size)], 'video.mp4', { type: 'video/mp4' });
 
@@ -124,7 +127,7 @@ describe('useUploadStatus', () => {
           id: 'img',
           type: 'image',
           props: {
-            url: 'https://docs.example/media-check/abc',
+            url: analyzeUrl,
             name: 'photo.png',
             showPreview: true,
             caption: 'Pont Neuf',
@@ -158,7 +161,7 @@ describe('useUploadStatus', () => {
           id: 'img',
           type: 'image',
           props: {
-            url: 'https://docs.example/media-check/abc',
+            url: analyzeUrl,
             name: 'photo.png',
             showPreview: false,
             caption: '',
@@ -194,7 +197,7 @@ describe('useUploadStatus', () => {
                   id: 'nested-img',
                   type: 'image',
                   props: {
-                    url: 'https://docs.example/media-check/abc',
+                    url: analyzeUrl,
                     name: 'photo.png',
                     showPreview: true,
                     caption: '',
@@ -216,5 +219,23 @@ describe('useUploadStatus', () => {
       'nested-img',
       expect.objectContaining({ type: 'uploadLoader' }),
     );
+  });
+
+  it('leaves an external image whose url only mentions media-check', () => {
+    const updateBlock = vi.fn();
+    const editor = mockEditor(
+      [
+        {
+          id: 'img',
+          type: 'image',
+          props: { url: 'https://example.com/media-check.png', name: '' },
+        },
+      ],
+      { updateBlock },
+    );
+
+    renderHook(() => useUploadStatus(editor), { wrapper: AppWrapper });
+
+    expect(updateBlock).not.toHaveBeenCalled();
   });
 });
