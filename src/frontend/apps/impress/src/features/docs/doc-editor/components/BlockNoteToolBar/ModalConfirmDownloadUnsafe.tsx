@@ -57,7 +57,7 @@ export const ModalConfirmDownloadUnsafe = ({
       size={ModalSize.SMALL}
       title={
         <Text
-          as="h2"
+          as="span"
           id="modal-confirm-download-unsafe-title"
           $gap="0.7rem"
           $size="h6"

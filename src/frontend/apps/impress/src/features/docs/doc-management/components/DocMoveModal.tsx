@@ -205,7 +205,7 @@ export const DocMoveModal = ({
         }
         title={
           <>
-            <Text as="h2" $margin="0" $size="s" $align="flex-start">
+            <Text as="span" $margin="0" $size="s" $align="flex-start">
               {t('Choose a new parent doc', {
                 description: 'Heading of the dialog to move a document',
               })}

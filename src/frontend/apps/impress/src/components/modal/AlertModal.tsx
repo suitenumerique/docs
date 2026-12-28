@@ -45,7 +45,7 @@ export const AlertModal = ({
       title={
         <Text
           $size="h6"
-          as="h1"
+          as="span"
           $margin="0"
           id="alert-modal-title"
           $align="flex-start"
