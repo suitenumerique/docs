@@ -3,10 +3,41 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   checkDocMediaStatus,
+  getMediaCheckUrl,
   loopCheckDocMediaStatus,
 } from '../checkDocMediaStatus';
 
-const VALID_URL = 'http://test.jest/media-check/some-file-id';
+const DOC_ID = '00000001-0000-4000-8000-000000000001';
+const MEDIA_CHECK_PATH = `/api/v1.0/documents/${DOC_ID}/media-check/`;
+const VALID_URL = `http://test.jest${MEDIA_CHECK_PATH}?key=${DOC_ID}/attachments/file.pdf`;
+
+describe('getMediaCheckUrl', () => {
+  it.each([
+    [VALID_URL, VALID_URL],
+    [
+      `https://old-domain.example${MEDIA_CHECK_PATH}?key=a`,
+      `http://test.jest${MEDIA_CHECK_PATH}?key=a`,
+    ],
+    [`http://test.jest${MEDIA_CHECK_PATH}`, undefined],
+    ['https://other.example/media-check/?key=a', undefined],
+    ['http://test.jest/api/v1.0/users/me/?media-check&key=a', undefined],
+    [
+      'http://test.jest/api/v1.0/documents/not-a-uuid/media-check/?key=a',
+      undefined,
+    ],
+    [
+      `http://test.jest${MEDIA_CHECK_PATH}%2e%2e/%2e%2e/users/me/?key=a`,
+      undefined,
+    ],
+    [
+      `http://test.jest/api/v1.0/documents/${DOC_ID}/../../users/me/media-check/?key=a`,
+      undefined,
+    ],
+    ['javascript:alert(1)', undefined],
+  ])('resolves %s to %s', (url, expected) => {
+    expect(getMediaCheckUrl(url)).toBe(expected);
+  });
+});
 
 describe('checkDocMediaStatus', () => {
   beforeEach(() => {

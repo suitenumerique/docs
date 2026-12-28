@@ -7,6 +7,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { Canvg } from 'canvg';
 import { IParagraphOptions, ShadingType } from 'docx';
 import React from 'react';
+import { validate as uuidValidate } from 'uuid';
 
 import { KEY_DOC, getDoc } from '@/docs/doc-management/api/useDoc';
 
@@ -50,7 +51,8 @@ export const getImageUnavailableText = (
  * Recursively collects the distinct doc ids referenced by
  * `interlinkingLinkInline` inline content nodes across a block tree,
  * including nested blocks (lists, callouts) and table cells. A link with a
- * label shows it instead of the title, its doc is not needed.
+ * label shows it instead of the title, its doc is not needed. The ids come
+ * from the shared document and end up in an API path: only uuids are kept.
  */
 export function collectInterlinkingDocIds(blocks: unknown[]): string[] {
   const docIds = new Set<string>();
@@ -67,7 +69,7 @@ export function collectInterlinkingDocIds(blocks: unknown[]): string[] {
       if (
         isRecord(props) &&
         typeof props.docId === 'string' &&
-        props.docId &&
+        uuidValidate(props.docId) &&
         !props.label
       ) {
         docIds.add(props.docId);

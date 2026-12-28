@@ -1,5 +1,6 @@
-import { APIError, errorCauses } from '@/api';
-import { isSafeUrl } from '@/utils/url';
+import { validate as uuidValidate } from 'uuid';
+
+import { APIError, baseApiUrl, errorCauses } from '@/api';
 
 import { ANALYZE_URL } from '../conf';
 
@@ -13,15 +14,43 @@ interface CheckDocMediaStatus {
   signal?: AbortSignal;
 }
 
+/**
+ * The `{api}/documents/{uuid}/media-check/?key=...` url to poll for a saved
+ * `url`, or undefined when it is not one. It always targets the current API, so
+ * an upload saved before a change of domain can still complete.
+ */
+export const getMediaCheckUrl = (url: string) => {
+  try {
+    const api = new URL(baseApiUrl(), window.location.origin);
+    const { pathname, search, searchParams } = new URL(
+      url,
+      window.location.origin,
+    );
+    const prefix = `${api.pathname}documents/`;
+    const suffix = `/${ANALYZE_URL}/`;
+
+    const isValid =
+      pathname.startsWith(prefix) &&
+      pathname.endsWith(suffix) &&
+      uuidValidate(pathname.slice(prefix.length, -suffix.length)) &&
+      searchParams.has('key');
+
+    return isValid ? `${api.origin}${pathname}${search}` : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const checkDocMediaStatus = async ({
   urlMedia,
   signal,
 }: CheckDocMediaStatus): Promise<CheckDocMediaStatusResponse> => {
-  if (!isSafeUrl(urlMedia) || !urlMedia.includes(ANALYZE_URL)) {
+  const url = getMediaCheckUrl(urlMedia);
+  if (!url) {
     throw new APIError('Url invalid', { status: 400 });
   }
 
-  const response = await fetch(urlMedia, {
+  const response = await fetch(url, {
     credentials: 'include',
     signal,
   });

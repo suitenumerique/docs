@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { ComponentType, act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,12 @@ const { loopCheckDocMediaStatus, capturedRender } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../../api', () => ({
+vi.mock('../../../api', async () => ({
+  getMediaCheckUrl: (
+    await vi.importActual<typeof import('../../../api/checkDocMediaStatus')>(
+      '../../../api/checkDocMediaStatus',
+    )
+  ).getMediaCheckUrl,
   loopCheckDocMediaStatus,
 }));
 
@@ -47,7 +52,8 @@ vi.mock('@blocknote/react', async () => {
 
 void UploadLoaderBlock;
 
-const analyzeUrl = 'https://docs.example/media-check/abc';
+const DOC_ID = '00000001-0000-4000-8000-000000000001';
+const analyzeUrl = `http://test.jest/api/v1.0/documents/${DOC_ID}/media-check/?key=${DOC_ID}/attachments/photo.png`;
 
 describe('UploadLoaderBlock', () => {
   beforeEach(() => {
@@ -310,4 +316,75 @@ describe('UploadLoaderBlock', () => {
 
     expect(updateBlock).not.toHaveBeenCalled();
   });
+
+  it('polls the current API for an upload saved from another domain', () => {
+    const Render = capturedRender.current!;
+
+    render(
+      <Render
+        block={{
+          id: 'loader',
+          type: 'uploadLoader',
+          props: {
+            type: 'loading',
+            blockUploadUrl: analyzeUrl.replace(
+              'http://test.jest',
+              'https://old-domain.example',
+            ),
+          },
+          content: undefined,
+          children: [],
+        }}
+        editor={{ isEditable: true, updateBlock: vi.fn(), getBlock: vi.fn() }}
+      />,
+      { wrapper: AppWrapper },
+    );
+
+    expect(loopCheckDocMediaStatus).toHaveBeenCalledWith(
+      analyzeUrl,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each([
+    'http://test.jest/api/v1.0/users/me/?media-check',
+    `http://test.jest/api/v1.0/documents/${DOC_ID}/media-check/%2e%2e/%2e%2e/users/me/?key=a`,
+    'https://other.example/media-check/?key=a',
+  ])(
+    'shows a warning without polling nor updating the block for %s',
+    (blockUploadUrl) => {
+      const updateBlock = vi.fn();
+      const Render = capturedRender.current!;
+
+      render(
+        <Render
+          block={{
+            id: 'loader',
+            type: 'uploadLoader',
+            props: {
+              information: 'Analyzing file...',
+              type: 'loading',
+              blockUploadName: 'photo.png',
+              blockUploadShowPreview: true,
+              blockUploadType: 'image',
+              blockUploadUrl,
+              blockUploadCaption: '',
+              blockUploadTextAlignment: 'left',
+            },
+            content: undefined,
+            children: [],
+          }}
+          editor={{ isEditable: true, updateBlock, getBlock: vi.fn() }}
+        />,
+        { wrapper: AppWrapper },
+      );
+
+      expect(
+        screen.getByText('The file could not be analyzed.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Analyzing file...')).not.toBeInTheDocument();
+      expect(loopCheckDocMediaStatus).not.toHaveBeenCalled();
+      expect(updateBlock).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -8,10 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { APIError, backendUrl } from '@/api';
 import { useConfig } from '@/core';
 import { formatFileSize } from '@/utils';
-import { isSafeUrl } from '@/utils/url';
 
-import { useCreateDocAttachment } from '../api';
-import { ANALYZE_URL } from '../conf';
+import { getMediaCheckUrl, useCreateDocAttachment } from '../api';
 import { DocsBlockNoteEditor } from '../types';
 
 const DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024; // Default to 10MB
@@ -125,8 +123,7 @@ export const useUploadStatus = (editor: DocsBlockNoteEditor) => {
       if (
         !block ||
         !('url' in block.props) ||
-        ('url' in block.props && !block.props.url.includes(ANALYZE_URL)) ||
-        !isSafeUrl(block.props.url)
+        !getMediaCheckUrl(block.props.url)
       ) {
         return;
       }
@@ -179,7 +176,7 @@ export const useUploadStatus = (editor: DocsBlockNoteEditor) => {
     // Depth-first: an image can be nested in a column or another block
     const imagesBlocks: Block[] = [];
     editor.forEachBlock((block) => {
-      if (block.type === 'image' && block.props.url.includes(ANALYZE_URL)) {
+      if (block.type === 'image' && getMediaCheckUrl(block.props.url)) {
         imagesBlocks.push(block as Block);
       }
       return true;
