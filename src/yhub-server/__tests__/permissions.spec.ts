@@ -103,9 +103,9 @@ describe('the history a user may read', () => {
 
   it('never grants prune', () => {
     for (const who of [reader, editor]) {
-      expect(grants(who, { history: { from: ACCESS_SINCE, prune: true } })).toBe(
-        false,
-      );
+      expect(
+        grants(who, { history: { from: ACCESS_SINCE, prune: true } }),
+      ).toBe(false);
       expect(grants(who, { endpoint: { prune: 'c---' } })).toBe(false);
     }
   });
@@ -120,7 +120,9 @@ describe('rollback', () => {
   });
 
   it('refuses an editor a window wider than its ray, or unbounded', () => {
-    expect(grants(editor, { history: { from: 0, rollback: true } })).toBe(false);
+    expect(grants(editor, { history: { from: 0, rollback: true } })).toBe(
+      false,
+    );
     expect(
       grants(editor, { history: { from: ACCESS_SINCE - 1, rollback: true } }),
     ).toBe(false);
@@ -247,10 +249,13 @@ describe('the public global routes', () => {
     required: Parameters<typeof createGlobalPermissions>[0],
   ) => hasPermissions(globalPerms, createGlobalPermissions(required));
 
-  it.each(['ping', 'ready', 'jwks'])('serves %s to anyone, read only', (name) => {
-    expect(globalGrants({ endpoint: { [name]: '-r--' } })).toBe(true);
-    expect(globalGrants({ endpoint: { [name]: '--u-' } })).toBe(false);
-  });
+  it.each(['ping', 'ready', 'jwks'])(
+    'serves %s to anyone, read only',
+    (name) => {
+      expect(globalGrants({ endpoint: { [name]: '-r--' } })).toBe(true);
+      expect(globalGrants({ endpoint: { [name]: '--u-' } })).toBe(false);
+    },
+  );
 
   it('refuses a global endpoint it does not name', () => {
     expect(globalGrants({ endpoint: { anything: '-r--' } })).toBe(false);
@@ -265,15 +270,20 @@ describe('resolveHistoryFrom', () => {
   };
 
   it('does not fetch an access the caller has no history to bound', async () => {
-    expect(await resolveHistoryFrom({ versions_list: false }, never)).toBe(null);
+    expect(await resolveHistoryFrom({ versions_list: false }, never)).toBe(
+      null,
+    );
     expect(await resolveHistoryFrom({}, never)).toBe(null);
     expect(await resolveHistoryFrom(undefined, never)).toBe(null);
   });
 
   it('turns the access date into unix milliseconds', async () => {
-    const from = await resolveHistoryFrom({ versions_list: true }, async () => ({
-      created_at: '2023-11-14T22:13:20Z',
-    }));
+    const from = await resolveHistoryFrom(
+      { versions_list: true },
+      async () => ({
+        created_at: '2023-11-14T22:13:20Z',
+      }),
+    );
     expect(from).toBe(Date.parse('2023-11-14T22:13:20Z'));
   });
 

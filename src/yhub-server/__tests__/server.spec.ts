@@ -57,7 +57,8 @@ vi.mock('@y/hub', () => {
       Object.assign(new Error(message), { status }),
     checkPermissions: vi.fn(),
     createApiEndpoint: (name: string, opts: unknown) => ({ name, opts }),
-    createAuthPlugin: (plugin: unknown, opts?: unknown) => Object.assign(plugin as object, { _opts: opts }),
+    createAuthPlugin: (plugin: unknown, opts?: unknown) =>
+      Object.assign(plugin as object, { _opts: opts }),
     createDocumentPermissions: (x: unknown) => x,
   };
 });
@@ -176,13 +177,19 @@ describe('a valid, minimal environment', () => {
     // yhub 0.11 moved authTimeout to createAuthPlugin({ ... }, { timeout })
     // a legacy seed slower than 10s would refuse the connection it serves
     await boot();
-    expect((createYHub.lastConfig.auth as { _opts: { timeout: number } })._opts.timeout).toBe(30000);
+    expect(
+      (createYHub.lastConfig.auth as { _opts: { timeout: number } })._opts
+        .timeout,
+    ).toBe(30000);
   });
 
   it('threads YHUB_AUTH_TIMEOUT_MS into the yhub config', async () => {
     vi.stubEnv('YHUB_AUTH_TIMEOUT_MS', '45000');
     await boot();
-    expect((createYHub.lastConfig.auth as { _opts: { timeout: number } })._opts.timeout).toBe(45000);
+    expect(
+      (createYHub.lastConfig.auth as { _opts: { timeout: number } })._opts
+        .timeout,
+    ).toBe(45000);
   });
 });
 
@@ -286,7 +293,10 @@ describe('the authenticate cookie gate', () => {
   });
 
   const bootGate = async (): Promise<{
-    authenticate: (yhub: null, req: ReturnType<typeof request>) => Promise<unknown>;
+    authenticate: (
+      yhub: null,
+      req: ReturnType<typeof request>,
+    ) => Promise<unknown>;
     fetchMock: ReturnType<typeof vi.fn>;
   }> => {
     const fetchMock = vi.fn();
@@ -366,8 +376,7 @@ describe('the authorize authz-cache wiring', () => {
         docRefs: Array<{ org: string; docid: string; branch: string }>,
         user: unknown,
       ) => Promise<unknown>,
-      getOrgPermissions: createYHub.lastConfig.auth
-        .getOrgPermissions as (
+      getOrgPermissions: createYHub.lastConfig.auth.getOrgPermissions as (
         yhub: null,
         orgs: Array<{ org: string }>,
         user: unknown,

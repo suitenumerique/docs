@@ -59,7 +59,10 @@ const LEGACY_S3_SIGNATURE_VERSION =
 // SigV4 are the whole set: a value asking for SigV2 (`s3`, boto3's other
 // choice) is refused at boot rather than silently signed the other way and
 // bounced by the provider as a credentials error.
-const SIGNATURE_VERSIONS: Record<string, string> = { s3v4: 'sigv4', v4: 'sigv4' };
+const SIGNATURE_VERSIONS: Record<string, string> = {
+  s3v4: 'sigv4',
+  v4: 'sigv4',
+};
 const S3_FETCH_TIMEOUT_MS = 10000;
 const MIGRATE_LOCK_TTL_MS = 30000;
 const MAX_CONCURRENT_SEEDS = 20;
@@ -179,7 +182,8 @@ const asTimeout = (
   signal: AbortSignal,
   what: string,
   ms: number,
-): unknown => (signal.aborted ? new Error(`${what} timed out after ${ms}ms`) : err);
+): unknown =>
+  signal.aborted ? new Error(`${what} timed out after ${ms}ms`) : err;
 
 // Legacy Django document store: object `{docid}/file`, body = UTF-8 text that
 // is the base64 encoding of a raw Yjs update. With `versionId`, reads that
@@ -325,9 +329,7 @@ const ydocExists = async (yhub: YHub, docRef: DocRef): Promise<boolean> => {
     return true;
   }
   const streams = await yhub.stream.getMessages([{ docRef, clock: '0' }]);
-  if (
-    (streams[0]?.messages ?? []).some((m) => m.type === 'ydoc:update:v1')
-  ) {
+  if ((streams[0]?.messages ?? []).some((m) => m.type === 'ydoc:update:v1')) {
     return true;
   }
   return (await yhub.persistence.retrieveDoc(docRef, {})).lastClock !== '0';
@@ -387,9 +389,7 @@ const migrate = async (yhub: YHub, docRef: DocRef): Promise<Verdict> => {
   // `lastClock` at '0' — so ydocExists cannot see it and would seed on top of a
   // complete history. Harmless (the seed's attributions are excluded as already
   // known) but a pointless S3 round-trip per document during a backfill.
-  if (
-    await yhub.stream.redis.sIsMember(migratedSetKey(yhub), docRef.docid)
-  ) {
+  if (await yhub.stream.redis.sIsMember(migratedSetKey(yhub), docRef.docid)) {
     return 'exists';
   }
   if (await ydocExists(yhub, docRef)) return 'exists';
@@ -409,10 +409,7 @@ const migrate = async (yhub: YHub, docRef: DocRef): Promise<Verdict> => {
       // fetch failed), fall through and seed ourselves: duplicate seeds use
       // byte-identical updates from one lineage and merge as CRDT no-ops.
       const deadline = Date.now() + MIGRATE_LOCK_TTL_MS + 5000;
-      while (
-        Date.now() < deadline &&
-        (await redis.exists(lockKey)) === 1
-      ) {
+      while (Date.now() < deadline && (await redis.exists(lockKey)) === 1) {
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
       if (await ydocExists(yhub, docRef)) return 'exists';
@@ -603,15 +600,16 @@ export const fullMigrate = async (
   // compaction has folded the clock-0 row into a normal one and deleted it,
   // a second replay would insert a second contentmap for ids that already
   // carry one, and the two timestamps would both survive the merge.
-  if (
-    !force &&
-    (await redis.sIsMember(migratedSetKey(yhub), docRef.docid))
-  ) {
+  if (!force && (await redis.sIsMember(migratedSetKey(yhub), docRef.docid))) {
     return { status: 'already' };
   }
   const { versions, dropped } = await listLegacyVersions(docRef.docid);
   if (versions.length === 0) {
-    return { status: 'empty', versions: 0, durationMs: Math.round(performance.now() - start) };
+    return {
+      status: 'empty',
+      versions: 0,
+      durationMs: Math.round(performance.now() - start),
+    };
   }
   // Replay every snapshot into one gc:false document. gc matters: a collected
   // doc would lose the content later versions deleted, which is most of what

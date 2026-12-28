@@ -103,7 +103,8 @@ type AnyRecord = Record<string, unknown>;
 // (a fakeRedis) for the lock/set state. Cast to `YHub` at the boundary — the
 // functions under test only ever touch this subset.
 export const makeYhub = (overrides: AnyRecord = {}): YHub => {
-  const redis = (overrides.redis as ReturnType<typeof fakeRedis>) ?? fakeRedis();
+  const redis =
+    (overrides.redis as ReturnType<typeof fakeRedis>) ?? fakeRedis();
   const yhub: AnyRecord = {
     stream: {
       prefix: 'yhub',
@@ -121,7 +122,9 @@ export const makeYhub = (overrides: AnyRecord = {}): YHub => {
     },
     computePool: {
       // fullMigrate merges the nongc snapshot into a gc one; hand a marker back
-      mergeUpdates: vi.fn(async (_gc: boolean, [update]: Uint8Array[]) => update),
+      mergeUpdates: vi.fn(
+        async (_gc: boolean, [update]: Uint8Array[]) => update,
+      ),
     },
   };
   return deepAssign(yhub, overrides) as unknown as YHub;

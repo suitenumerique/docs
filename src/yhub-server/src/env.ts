@@ -11,7 +11,5 @@ export function secret(name: string, dflt: string): string;
 export function secret(name: string, dflt?: string): string | undefined;
 export function secret(name: string, dflt?: string): string | undefined {
   const file = process.env[`${name}_FILE`];
-  return file
-    ? readFileSync(file, 'utf8').trim()
-    : process.env[name] || dflt;
+  return file ? readFileSync(file, 'utf8').trim() : process.env[name] || dflt;
 }
