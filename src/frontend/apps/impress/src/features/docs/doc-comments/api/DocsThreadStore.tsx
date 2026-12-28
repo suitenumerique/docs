@@ -1,4 +1,5 @@
 import { CommentBody, ThreadStore } from '@blocknote/core/comments';
+import { validate as uuidValidate } from 'uuid';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
@@ -105,6 +106,14 @@ export class DocsThreadStore extends ThreadStore {
         continue;
       }
 
+      // The state is written by another client: skip what is malformed
+      if (
+        !Number.isFinite(ping.at) ||
+        (ping.threadId && !uuidValidate(ping.threadId))
+      ) {
+        continue;
+      }
+
       // Skip if the ping timestamp is past
       if (ping.at <= this.lastPingAt) {
         continue;
@@ -120,6 +129,23 @@ export class DocsThreadStore extends ThreadStore {
       }
     }
   };
+
+  /**
+   * The API path of a thread, or of one of its comments. Their ids come from
+   * the comment marks of the shared document or from the awareness of other
+   * clients: anything but a uuid is refused before it reaches a url.
+   */
+  private threadPath(threadId: string, commentId?: string) {
+    if (
+      !uuidValidate(threadId) ||
+      (commentId !== undefined && !uuidValidate(commentId))
+    ) {
+      throw new APIError('Invalid thread or comment id', { status: 400 });
+    }
+
+    const path = `documents/${this.docId}/threads/${threadId}/`;
+    return commentId ? `${path}comments/${commentId}/` : path;
+  }
 
   /**
    * To ping the other clients for updates on a specific thread
@@ -352,10 +378,9 @@ export class DocsThreadStore extends ThreadStore {
   }
 
   public async refreshThread(threadId: string) {
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${threadId}/`,
-      { method: 'GET' },
-    );
+    const response = await fetchAPI(this.threadPath(threadId), {
+      method: 'GET',
+    });
 
     // If not OK and 404, the thread might have been deleted but the
     // thread modal is still open, so we close it to avoid side effects
@@ -386,7 +411,7 @@ export class DocsThreadStore extends ThreadStore {
 
     // Orphan threads without comments - we delete them to avoid side effects
     if (!serverThread.comments || serverThread.comments.length === 0) {
-      void this.deleteThread({ threadId: serverThread.id });
+      void this.deleteThread({ threadId });
       return;
     }
 
@@ -420,6 +445,11 @@ export class DocsThreadStore extends ThreadStore {
     const threads = (await response.json()) as ServerThreadListResponse;
     const next = new Map<string, ClientThreadData>();
     threads.forEach((thread) => {
+      // Its id ends up in the paths of the thread
+      if (!uuidValidate(thread.id)) {
+        return;
+      }
+
       // Orphan threads without comments - we delete them to avoid side effects
       if (!thread.comments || thread.comments.length === 0) {
         void this.deleteThread({ threadId: thread.id });
@@ -442,15 +472,12 @@ export class DocsThreadStore extends ThreadStore {
   }) => {
     const { threadId } = options;
 
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${threadId}/comments/`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          body: options.comment.body,
-        }),
-      },
-    );
+    const response = await fetchAPI(`${this.threadPath(threadId)}comments/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        body: options.comment.body,
+      }),
+    });
 
     if (!response.ok) {
       throw new APIError('Failed to add comment ', await errorCauses(response));
@@ -499,15 +526,12 @@ export class DocsThreadStore extends ThreadStore {
       .get(threadId)
       ?.comments.find(({ id }) => id === commentId)?.body;
 
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${threadId}/comments/${commentId}/`,
-      {
-        method: 'PUT',
-        body: JSON.stringify({
-          body: comment.body,
-        }),
-      },
-    );
+    const response = await fetchAPI(this.threadPath(threadId, commentId), {
+      method: 'PUT',
+      body: JSON.stringify({
+        body: comment.body,
+      }),
+    });
 
     if (!response.ok) {
       throw new APIError(
@@ -536,12 +560,9 @@ export class DocsThreadStore extends ThreadStore {
   }) => {
     const { threadId, commentId } = options;
 
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${threadId}/comments/${commentId}/`,
-      {
-        method: 'DELETE',
-      },
-    );
+    const response = await fetchAPI(this.threadPath(threadId, commentId), {
+      method: 'DELETE',
+    });
 
     if (!response.ok) {
       throw new APIError(
@@ -578,12 +599,9 @@ export class DocsThreadStore extends ThreadStore {
   };
 
   public deleteThread = async (_options: { threadId: string }) => {
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${_options.threadId}/`,
-      {
-        method: 'DELETE',
-      },
-    );
+    const response = await fetchAPI(this.threadPath(_options.threadId), {
+      method: 'DELETE',
+    });
 
     if (!response.ok) {
       throw new APIError(
@@ -601,10 +619,9 @@ export class DocsThreadStore extends ThreadStore {
   public resolveThread = async (_options: { threadId: string }) => {
     const { threadId } = _options;
 
-    const response = await fetchAPI(
-      `documents/${this.docId}/threads/${threadId}/resolve/`,
-      { method: 'POST' },
-    );
+    const response = await fetchAPI(`${this.threadPath(threadId)}resolve/`, {
+      method: 'POST',
+    });
 
     if (!response.ok) {
       throw new APIError(
@@ -619,7 +636,7 @@ export class DocsThreadStore extends ThreadStore {
 
   public unresolveThread = async (_options: { threadId: string }) => {
     const response = await fetchAPI(
-      `documents/${this.docId}/threads/${_options.threadId}/unresolve/`,
+      `${this.threadPath(_options.threadId)}unresolve/`,
       { method: 'POST' },
     );
 
@@ -640,7 +657,7 @@ export class DocsThreadStore extends ThreadStore {
     emoji: string;
   }) => {
     const response = await fetchAPI(
-      `documents/${this.docId}/threads/${options.threadId}/comments/${options.commentId}/reactions/`,
+      `${this.threadPath(options.threadId, options.commentId)}reactions/`,
       {
         method: 'POST',
         body: JSON.stringify({ emoji: normalizeEmoji(options.emoji) }),
@@ -665,7 +682,7 @@ export class DocsThreadStore extends ThreadStore {
     emoji: string;
   }) => {
     const response = await fetchAPI(
-      `documents/${this.docId}/threads/${options.threadId}/comments/${options.commentId}/reactions/`,
+      `${this.threadPath(options.threadId, options.commentId)}reactions/`,
       {
         method: 'DELETE',
         body: JSON.stringify({ emoji: normalizeEmoji(options.emoji) }),
