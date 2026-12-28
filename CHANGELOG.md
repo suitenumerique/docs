@@ -9,6 +9,8 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
+- ✨(backend) add file-scanner malware webhook endpoint #3157
+- ✨(backend) make malware reschedule delay configurable #3157
 
 ### Fixed
 

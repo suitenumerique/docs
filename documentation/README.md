@@ -25,6 +25,7 @@ Use the section below to quickly find what you are looking for.
   - [Customization](customization.md)
   - [Language configuration](languages-configuration.md)
   - [Search configuration](search.md)
+  - [Malware detection](malware_detection.md)
 
 - Architecture & design
   - [Architecture overview](architecture.md)

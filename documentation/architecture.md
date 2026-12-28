@@ -478,7 +478,7 @@ no beat scheduler — periodic work is deployed as Kubernetes CronJobs
 | Search / indexing | `SEARCH_INDEXER_CLASS`, `INDEXING_URL`, `SEARCH_URL` | full-text search across documents, fed by Celery |
 | LLM provider | `AI_FEATURE_ENABLED` + OpenAI-compatible or Mistral credentials | rewrite, summarize, translate, fix typos |
 | Langfuse | `LANGFUSE_*` | tracing the LLM calls |
-| Malware detection | `MALWARE_DETECTION` backend | scanning uploaded attachments |
+| Malware detection | `MALWARE_DETECTION` backend | scanning uploaded attachments, see [malware_detection.md](malware_detection.md) |
 | Docspec | `CONVERSION_UPLOAD_ENABLED`, `DOCSPEC_API_URL` | `.docx` import |
 | yhub S3 persistence | `YHUB_S3_PERSISTENCE` | document blobs in a bucket instead of PostgreSQL |
 | Sentry, PostHog | `SENTRY_DSN`, `POSTHOG_KEY` | errors and product analytics |
