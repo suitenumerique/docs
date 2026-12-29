@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24"
   },
   "packageManager": "yarn@1.22.22",
   "dependencies": {

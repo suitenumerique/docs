@@ -16,6 +16,7 @@ and this project adheres to
 
 - ⬆️(dependencies) upgrade to Django 6.0 and use its native backend CSP
 - 🔧(compose) run the dev celery worker with 2 processes #3205
+- ⬆️(docker) run every Node service on Node 24 #3218
 
 ### Fixed
 

@@ -713,7 +713,7 @@ repository. The development one is fed by a `yhub-deps` stage (full install +
   `app crashed - waiting for file changes` and the next save starts the server
   again,
 - `yhub` — the production image, on Google's distroless Node image
-  (`gcr.io/distroless/nodejs22-debian13`): production dependencies only, the
+  (`gcr.io/distroless/nodejs24-debian13`): production dependencies only, the
   compiled `dist/` copied from the builder, `node dist/server.js`, and an
   un-privileged user (kubernetes runs the pod with `runAsNonRoot`). It has no
   shell, no package manager and only the Debian packages Node needs, which
