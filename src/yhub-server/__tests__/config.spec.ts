@@ -20,6 +20,7 @@ beforeEach(() => {
   for (const key of [
     'YHUB_ROLE',
     'YHUB_ORG',
+    'JWT_ALGORITHM',
     'REDIS_PREFIX',
     'YHUB_TASK_CONCURRENCY',
     'YHUB_COMPUTE_THREADS',
@@ -294,6 +295,25 @@ describe('the authz cache TTLs', () => {
   it('refuse a non-integer TTL', async () => {
     vi.stubEnv('YHUB_IDENTITY_CACHE_TTL_MS', 'abc');
     await expect(load()).rejects.toThrow(/YHUB_IDENTITY_CACHE_TTL_MS/);
+  });
+});
+
+describe('JWT_ALGORITHM', () => {
+  it('defaults to RS256', async () => {
+    expect((await load()).JWT_ALGORITHM).toBe('RS256');
+  });
+
+  it.each(['RS256', 'PS256', 'ES256', 'EdDSA', 'ML-DSA-65'])(
+    'accepts %s',
+    async (algorithm) => {
+      vi.stubEnv('JWT_ALGORITHM', algorithm);
+      expect((await load()).JWT_ALGORITHM).toBe(algorithm);
+    },
+  );
+
+  it.each(['HS256', 'none', 'bogus'])('refuses %s', async (algorithm) => {
+    vi.stubEnv('JWT_ALGORITHM', algorithm);
+    await expect(load()).rejects.toThrow(/JWT_ALGORITHM must be one of/);
   });
 });
 

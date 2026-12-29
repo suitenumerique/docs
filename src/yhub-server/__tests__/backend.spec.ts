@@ -1,12 +1,17 @@
 // backend.ts — the calls this server makes to the Docs Django backend, and the
-// public half of the RS256 key it signs them with.
+// public half of the key it signs them with.
 //
 // `@y/hub` is faked for its logger; `global.fetch` is a spy. `./config.ts` runs
 // for real — it reads the same stubbed env.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exportPKCS8, generateKeyPair } from 'jose';
+import {
+  createLocalJWKSet,
+  exportPKCS8,
+  generateKeyPair,
+  jwtVerify,
+} from 'jose';
 
 import type { YHub } from '../src/yhub.js';
 
@@ -31,9 +36,11 @@ const BASE_ENV = {
 
 const load = () => import('../src/backend.js');
 
-// A PKCS8 PEM for a fresh RS256 key, for the tests that need a configured signer.
-const freshPrivateKeyPem = async (): Promise<string> => {
-  const { privateKey } = await generateKeyPair('RS256', { extractable: true });
+// A PKCS8 PEM for a fresh key, for the tests that need a configured signer.
+const freshPrivateKeyPem = async (algorithm = 'RS256'): Promise<string> => {
+  const { privateKey } = await generateKeyPair(algorithm, {
+    extractable: true,
+  });
   return exportPKCS8(privateKey);
 };
 
@@ -50,6 +57,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
   for (const [key, value] of Object.entries(BASE_ENV)) vi.stubEnv(key, value);
+  vi.stubEnv('JWT_ALGORITHM', '');
   vi.stubEnv('YHUB_JWT_PRIVATE_KEY', '');
   // read before YHUB_JWT_PRIVATE_KEY by secret(), and set in the dev container
   vi.stubEnv('YHUB_JWT_PRIVATE_KEY_FILE', '');
@@ -362,6 +370,37 @@ describe('the backend signing key', () => {
     expect(backendPublicJwk).not.toHaveProperty('d');
     expect(backendPublicJwk).not.toHaveProperty('p');
     expect(backendPublicJwk).not.toHaveProperty('q');
+  });
+
+  it.each(['RS256', 'PS256', 'ES256', 'EdDSA', 'ML-DSA-65'])(
+    'signs with JWT_ALGORITHM (%s), and publishes the key verifying it',
+    async (algorithm) => {
+      vi.stubEnv('JWT_ALGORITHM', algorithm);
+      vi.stubEnv('YHUB_JWT_PRIVATE_KEY', await freshPrivateKeyPem(algorithm));
+      fetchMock.mockResolvedValue({ ok: true, status: 200 });
+      const { backendPublicJwk, touchDocument } = await load();
+
+      await touchDocument('doc-1');
+
+      const token = fetchMock.mock.calls[0][1].headers.authorization.slice(
+        'Bearer '.length,
+      );
+      const { protectedHeader } = await jwtVerify(
+        token,
+        createLocalJWKSet({ keys: [backendPublicJwk!] }),
+        { algorithms: [algorithm], audience: 'docs-backend' },
+      );
+      expect(protectedHeader).toEqual({
+        alg: algorithm,
+        kid: backendPublicJwk!.kid,
+      });
+    },
+  );
+
+  it('refuses to start with a key of another type', async () => {
+    vi.stubEnv('JWT_ALGORITHM', 'ES256');
+    vi.stubEnv('YHUB_JWT_PRIVATE_KEY', await freshPrivateKeyPem('RS256'));
+    await expect(load()).rejects.toThrow();
   });
 });
 

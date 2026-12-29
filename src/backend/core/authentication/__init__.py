@@ -69,7 +69,6 @@ class CollaborationServerAuthentication(BaseAuthentication):
 
     AUTH_HEADER = "Authorization"
     TOKEN_TYPE = "Bearer"  # noqa S105
-    ALGORITHM = "RS256"
     # The collaboration server mints its tokens for us, and only us: a token it
     # signed for another service is refused here.
     AUDIENCE = "docs-backend"
@@ -102,7 +101,7 @@ class CollaborationServerAuthentication(BaseAuthentication):
             jwt.decode(
                 token,
                 signing_key.key,
-                algorithms=[self.ALGORITHM],
+                algorithms=[settings.JWT_ALGORITHM],
                 audience=self.AUDIENCE,
             )
         # a collaboration server we cannot reach, or one that publishes nothing

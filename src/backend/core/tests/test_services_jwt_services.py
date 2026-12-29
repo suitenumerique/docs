@@ -3,6 +3,7 @@ This module contains tests for the JWTService class in the
 core.services.jwt_services module.
 """
 
+import json
 from datetime import datetime, timezone
 from unittest import mock
 
@@ -10,6 +11,8 @@ from django.core.cache import cache
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, mldsa
 from freezegun import freeze_time
 
 from core.services.jwt_services import (
@@ -17,6 +20,7 @@ from core.services.jwt_services import (
     ConfigurationError,
     JWTService,
     TokenGenerationError,
+    import_jwks,
 )
 from core.tests.utils.jwt_helper import generate_key_pair
 
@@ -350,3 +354,85 @@ def test_generate_token_with_claims_that_cannot_be_serialized():
     """Claims that cannot be encoded are reported as a generation error."""
     with pytest.raises(TokenGenerationError, match="Unable to sign the JWT token"):
         JWTService().generate_token({"sub": {"unserializable"}})
+
+
+def to_pem(private_key):
+    """Encode a private key the way the settings expect it."""
+    return private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "algorithm,private_key",
+    [
+        ("RS256", PRIVATE_KEY),
+        ("PS256", PRIVATE_KEY),
+        ("ES256", to_pem(ec.generate_private_key(ec.SECP256R1()))),
+        ("EdDSA", to_pem(ed25519.Ed25519PrivateKey.generate())),
+        ("ML-DSA-65", to_pem(mldsa.MLDSA65PrivateKey.generate())),
+    ],
+    # the keys are random: in the ids, they would differ between xdist workers
+    ids=["RS256", "PS256", "ES256", "EdDSA", "ML-DSA-65"],
+)
+def test_get_token_signs_with_the_configured_algorithm(
+    jwt_settings, algorithm, private_key
+):
+    """The key published in the JWKS verifies the tokens, whatever the algorithm."""
+    jwt_settings.JWT_ALGORITHM = algorithm
+    jwt_settings.JWT_PRIVATE_KEY = private_key
+
+    service = JWTService()
+    token = service.get_token({"sub": "user-id"})
+    jwks = service.get_jwks()
+
+    assert jwks["keys"][0]["alg"] == algorithm
+    assert not {"d", "priv"} & jwks["keys"][0].keys()
+    header = jwt.get_unverified_header(token)
+    assert header["alg"] == algorithm
+    key = import_jwks(json.dumps(jwks))[header["kid"]].key
+    assert jwt.decode(token, key, algorithms=[algorithm])["sub"] == "user-id"
+
+    header, payload, signature = token.split(".")
+    forged = ("A" if signature[0] != "A" else "B") + signature[1:]
+    with pytest.raises(jwt.InvalidSignatureError):
+        jwt.decode(f"{header}.{payload}.{forged}", key, algorithms=[algorithm])
+
+
+@pytest.mark.parametrize("algorithm", ["HS256", "none", "unknown"])
+def test_get_token_refuses_an_unsupported_algorithm(jwt_settings, algorithm):
+    """A shared secret, or no signature at all, never authenticates a service."""
+    jwt_settings.JWT_ALGORITHM = algorithm
+
+    with pytest.raises(ConfigurationError):
+        JWTService().get_token({"sub": "user-id"})
+
+
+@pytest.mark.parametrize("algorithm", ["ES256", "EdDSA", "ML-DSA-65"])
+def test_get_token_refuses_a_key_of_another_type(jwt_settings, algorithm):
+    """The key must match the algorithm."""
+    jwt_settings.JWT_ALGORITHM = algorithm
+
+    with pytest.raises(ConfigurationError):
+        JWTService().get_token({"sub": "user-id"})
+
+
+def test_get_token_refuses_an_ed448_key(jwt_settings):
+    """The services we call only verify EdDSA with Ed25519."""
+    jwt_settings.JWT_ALGORITHM = "EdDSA"
+    jwt_settings.JWT_PRIVATE_KEY = to_pem(ed448.Ed448PrivateKey.generate())
+
+    with pytest.raises(ConfigurationError):
+        JWTService().get_token({"sub": "user-id"})
+
+
+def test_get_token_signs_again_when_the_algorithm_changes(jwt_settings):
+    """A token cached with the previous algorithm is not served anymore."""
+    first_token = JWTService().get_token({"sub": "user-id"})
+    jwt_settings.JWT_ALGORITHM = "PS256"
+    second_token = JWTService().get_token({"sub": "user-id"})
+
+    assert jwt.get_unverified_header(first_token)["alg"] == "RS256"
+    assert jwt.get_unverified_header(second_token)["alg"] == "PS256"

@@ -13,11 +13,22 @@ from django.utils import timezone
 
 import jwt
 import requests
-from joserfc.jwk import KeySet, RSAKey
+from joserfc.errors import JoseError
+from joserfc.jwk import ECKey, KeySet, OKPKey, RSAKey
+
+from core.services import mldsa
 
 logger = logging.getLogger(__name__)
 
-ALGORITHM = "RS256"
+# The type of key each algorithm we can sign with needs. Asymmetric only: the
+# services verifying our tokens never hold what it takes to forge one.
+KEY_TYPES = {
+    "RS256": RSAKey,
+    "PS256": RSAKey,
+    "ES256": ECKey,
+    "EdDSA": OKPKey,
+    mldsa.ALGORITHM: mldsa.MLDSA65Key,
+}
 CACHE_KEY_PREFIX = "jwt_token"
 JWKS_CACHE_KEY_PREFIX = "jwks"
 # How long a fetched JWKS is served from the cache before being fetched again.
@@ -56,29 +67,39 @@ class JWKSError(JWTError):
 
 
 @functools.cache
-def import_private_key(private_key):
+def import_private_key(private_key, algorithm):
     """
-    Import a PEM encoded RSA private key as a JWK.
+    Import a PEM encoded private key as a JWK, to sign with the given algorithm.
 
     The "kid" is the RFC 7638 thumbprint of the key, so it is stable across
     restarts and changes on its own when the key is rotated. It is computed
     from the public components only, which lets a consumer of the JWKS match
     it against the "kid" advertised in the header of our tokens.
 
-    Parsing a RSA key is expensive, hence the cache. It is keyed on the PEM
+    Parsing a key is expensive, hence the cache. It is keyed on the PEM
     itself so that rotating the key in the settings imports the new one.
     """
     try:
-        key = RSAKey.import_key(private_key)
-        return RSAKey.import_key(
+        key_type = KEY_TYPES[algorithm]
+    except KeyError as err:
+        raise ConfigurationError(
+            f'The JWT_ALGORITHM setting does not support "{algorithm}".'
+        ) from err
+
+    try:
+        key = key_type.import_key(private_key)
+        # jose, in yhub and in the y-provider, does not verify Ed448
+        if algorithm == "EdDSA" and key.curve_name != "Ed25519":
+            raise ValueError("EdDSA needs an Ed25519 key.")
+        return key_type.import_key(
             private_key,
             parameters={
-                "alg": ALGORITHM,
+                "alg": algorithm,
                 "use": "sig",
                 "kid": key.thumbprint(),
             },
         )
-    except (TypeError, ValueError) as err:
+    except (JoseError, TypeError, ValueError) as err:
         raise ConfigurationError("The JWT private key cannot be imported.") from err
 
 
@@ -92,10 +113,24 @@ def import_jwks(jwks):
     previous set being served forever.
     """
     try:
-        return jwt.PyJWKSet.from_json(jwks)
+        published = json.loads(jwks)["keys"]
+        # PyJWT skips the keys it does not know, and refuses a set without any
+        # key it knows: import those of ML-DSA-65 ourselves
+        keys = {
+            jwk["kid"]: mldsa.MLDSA65Key.from_jwk(jwk)
+            for jwk in published
+            if jwk.get("alg") == mldsa.ALGORITHM
+        }
+        return keys or jwt.PyJWKSet.from_json(jwks)
     # a JWKS is fetched from another service: anything malformed in it, from
     # the JSON to the key material, must surface as a JWKS error
-    except (jwt.PyJWTError, AttributeError, TypeError, ValueError) as err:
+    except (
+        jwt.PyJWTError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as err:
         raise JWKSError("The JWKS cannot be imported.") from err
 
 
@@ -176,7 +211,7 @@ class JWKSClient:
 
 class JWTService:
     """
-    Service class issuing RS256 signed JSON Web Tokens.
+    Service class issuing signed JSON Web Tokens.
 
     The claims are injected by the caller at generation time, the service only
     owns the signature and the token lifetime. Generated tokens are cached for
@@ -184,11 +219,14 @@ class JWTService:
     same token instead of signing a new one.
     """
 
-    algorithm = ALGORITHM
+    @property
+    def algorithm(self):
+        """Return the algorithm used to sign the tokens."""
+        return settings.JWT_ALGORITHM
 
     @property
     def private_key(self):
-        """Return the RSA private key used to sign the tokens."""
+        """Return the private key used to sign the tokens."""
         private_key = settings.JWT_PRIVATE_KEY
         if not private_key:
             raise ConfigurationError(
@@ -204,7 +242,7 @@ class JWTService:
     @property
     def key(self):
         """Return the signing key, as a JWK."""
-        return import_private_key(self.private_key)
+        return import_private_key(self.private_key, self.algorithm)
 
     @property
     def kid(self):
@@ -219,17 +257,20 @@ class JWTService:
         matching the "kid" of the token they received. It never exposes the
         private components of the key.
         """
+        if self.algorithm == mldsa.ALGORITHM:
+            return {"keys": [self.key.as_public_dict()]}
         return KeySet([self.key]).as_dict(private=False)
 
     def get_cache_key(self, claims):
         """
         Build the cache key identifying a token for the given claims.
 
-        The signing key and the lifetime are part of the fingerprint so that
-        rotating the key or changing the lifetime never serves a stale token.
+        The signing key, the algorithm and the lifetime are part of the
+        fingerprint so that changing any of them never serves a stale token.
         """
         fingerprint = json.dumps(
             {
+                "algorithm": self.algorithm,
                 "claims": claims,
                 "lifetime": self.lifetime,
                 "key": self.private_key,

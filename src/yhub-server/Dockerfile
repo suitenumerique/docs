@@ -37,6 +37,10 @@ FROM yhub-deps AS yhub-development
 COPY ./src/yhub-server/nodemon.json ./src/yhub-server/eslint.config.mjs ./src/yhub-server/vitest.config.mts ./
 COPY ./src/yhub-server/__tests__ ./__tests__
 
+# An ML-DSA-65 signature weighs 4.4 kB: over the 4 kB of headers uWebSockets
+# accepts by default, the calls of the backend would be answered 431.
+ENV UWS_HTTP_MAX_HEADERS_SIZE=16384
+
 EXPOSE 3002
 
 # `yarn dev` recompiles (tsc) and restarts the server on every change under
@@ -78,6 +82,10 @@ WORKDIR /app
 COPY --from=yhub-production-deps /app/package.json ./
 COPY --from=yhub-production-deps /app/node_modules ./node_modules
 COPY --from=yhub-builder /app/dist ./dist
+
+# An ML-DSA-65 signature weighs 4.4 kB: over the 4 kB of headers uWebSockets
+# accepts by default, the calls of the backend would be answered 431.
+ENV UWS_HTTP_MAX_HEADERS_SIZE=16384
 
 EXPOSE 3002
 

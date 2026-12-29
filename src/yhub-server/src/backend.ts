@@ -39,6 +39,7 @@ import {
   BACKEND_TOKEN_LIFETIME_S,
   BACKEND_TOKEN_MARGIN_MS,
   COLLABORATION_BACKEND_BASE_URL,
+  JWT_ALGORITHM,
   SESSION_COOKIE_NAME,
   Y_PROVIDER_API_KEY,
   YHUB_JWT_PRIVATE_KEY,
@@ -69,7 +70,7 @@ export const carriesSessionCookie = (cookieHeader: string): boolean =>
 const touchLog = logger.child({ module: 'updated-at-notifier' });
 
 const backendSigningKey = YHUB_JWT_PRIVATE_KEY
-  ? await importPKCS8(YHUB_JWT_PRIVATE_KEY, 'RS256')
+  ? await importPKCS8(YHUB_JWT_PRIVATE_KEY, JWT_ALGORITHM)
   : null;
 
 if (backendSigningKey == null) {
@@ -94,7 +95,7 @@ export const backendPublicJwk: (JWK & { kid: string }) | null =
         const jwk = await exportJWK(createPublicKey(YHUB_JWT_PRIVATE_KEY));
         return {
           ...jwk,
-          alg: 'RS256',
+          alg: JWT_ALGORITHM,
           use: 'sig',
           kid: await calculateJwkThumbprint(jwk),
         };
@@ -117,7 +118,7 @@ const getBackendToken = async (): Promise<string> => {
   }
   const token = await new SignJWT({})
     // the "kid" names the key in our JWKS the backend must verify it with
-    .setProtectedHeader({ alg: 'RS256', kid: backendPublicJwk.kid })
+    .setProtectedHeader({ alg: JWT_ALGORITHM, kid: backendPublicJwk.kid })
     .setIssuer('yhub')
     .setAudience(BACKEND_AUDIENCE)
     .setIssuedAt()
@@ -127,7 +128,7 @@ const getBackendToken = async (): Promise<string> => {
   return token;
 };
 
-// Public keys verifying the RS256 admin tokens Django issues (JWTService).
+// Public keys verifying the admin tokens Django issues (JWTService).
 // Lazily fetched on first use; jose caches the keys and refetches on unknown
 // "kid", so Django can rotate the signing key without a yhub restart.
 export const JWKS = createRemoteJWKSet(

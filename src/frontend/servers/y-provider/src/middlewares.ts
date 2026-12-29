@@ -2,7 +2,7 @@ import cors from 'cors';
 import { NextFunction, Request, Response } from 'express';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-import { COLLABORATION_SERVER_ORIGIN, JWKS_URL } from '@/env';
+import { COLLABORATION_SERVER_ORIGIN, JWKS_URL, JWT_ALGORITHM } from '@/env';
 
 const allowedOrigins = COLLABORATION_SERVER_ORIGIN.split(',');
 
@@ -19,7 +19,6 @@ const jwks = createRemoteJWKSet(new URL(JWKS_URL));
 // Requiring this audience stops a valid admin JWT issued for another service
 // from being replayed against y-provider.
 const Y_CONVERTER_AUDIENCE = 'y-converter';
-export const JWT_ALGORITHM = 'RS256';
 
 /**
  * Verify that the given token is an admin JWT signed by the Django backend
