@@ -3,6 +3,8 @@ Test config API endpoints in the Impress core app.
 """
 
 import json
+import subprocess
+import sys
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -15,6 +17,7 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
 
 from core import factories
+from core.tests.utils.csp import DENY_ALL, assert_csp
 
 pytestmark = pytest.mark.django_db
 
@@ -100,25 +103,57 @@ def test_api_config(is_authenticated):
         "TRASHBIN_CUTOFF_DAYS": 30,
         "theme_customization": {},
     }
-    policy_list = sorted(response.headers["Content-Security-Policy"].split("; "))
-    assert policy_list == [
-        "base-uri 'none'",
-        "child-src 'none'",
-        "connect-src 'none'",
-        "default-src 'none'",
-        "font-src 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-        "frame-src 'none'",
-        "img-src 'none'",
-        "manifest-src 'none'",
-        "media-src 'none'",
-        "object-src 'none'",
-        "prefetch-src 'none'",
-        "script-src 'none'",
-        "style-src 'none'",
-        "worker-src 'none'",
-    ]
+    assert_csp(response, DENY_ALL)
+    assert response["X-Frame-Options"] == "DENY"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response["Referrer-Policy"] == "same-origin"
+    assert response["Cross-Origin-Opener-Policy"] == "same-origin"
+
+
+@pytest.mark.parametrize("configuration", ["Development", "Production"])
+@pytest.mark.parametrize("custom_prefixes", [False, True])
+@pytest.mark.parametrize("custom_directives", [False, True])
+def test_api_config_csp_environment(configuration, custom_prefixes, custom_directives):
+    """django-configurations reads these variables when it imports the settings."""
+    env = {
+        "DJANGO_CONFIGURATION": configuration,
+        "DJANGO_ALLOWED_HOSTS": "testserver",
+        "DJANGO_SECRET_KEY": "test-only-key",
+        "SESSION_ENGINE": "django.contrib.sessions.backends.signed_cookies",
+        "OIDC_OP_AUTHORIZATION_ENDPOINT": "https://login.example/authorize",
+        "DJANGO_STORAGES_STATICFILES_BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    }
+    if custom_prefixes:
+        env["CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES"] = "/api/v1.0/config/,/other"
+    if custom_directives:
+        env["CONTENT_SECURITY_POLICY_DIRECTIVES"] = repr(
+            {"img-src": "'self' https://images.example", "base-uri": ["'none'"]}
+        )
+    subprocess.run(
+        [
+            sys.executable,
+            "manage.py",
+            "shell",
+            "-c",
+            "from core.tests.utils.csp import check_csp_environment; check_csp_environment()",
+        ],
+        env=env,
+        check=True,
+        timeout=60,
+    )
+
+
+def test_api_config_csp_error_responses(client):
+    """Keep the policy on errors that Django handles outside the view."""
+    missing = client.get("/missing/")
+    assert missing.status_code == 404
+    assert_csp(missing, DENY_ALL)
+
+    client.raise_request_exception = False
+    with patch("core.api.viewsets.ConfigView.get", side_effect=RuntimeError):
+        failed = client.get("/api/v1.0/config/")
+    assert failed.status_code == 500
+    assert_csp(failed, DENY_ALL)
 
 
 @override_settings(

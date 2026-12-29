@@ -2,6 +2,7 @@
 
 import socket
 import unittest.mock
+from copy import deepcopy
 
 import pytest
 import responses
@@ -9,14 +10,43 @@ from requests.exceptions import RequestException
 from rest_framework.test import APIClient
 
 from core import factories
+from core.tests.utils.csp import DENY_ALL, assert_csp
 
 pytestmark = pytest.mark.django_db
 
 
+@pytest.mark.parametrize(
+    "directives, proxy_images",
+    [
+        (DENY_ALL, ["data:"]),
+        (
+            {"img-src": ["'self'", "https://images.example"]},
+            ["'self'", "https://images.example", "data:"],
+        ),
+        (
+            {"img-src": ["data:", "https://images.example"]},
+            ["data:", "https://images.example"],
+        ),
+        ({"default-src": ["'none'"]}, ["data:"]),
+        ({"default-src": ["https://assets.example"]}, ["data:"]),
+        ({"base-uri": ["'none'"]}, ["data:"]),
+        ({"default-src": None}, ["data:"]),
+    ],
+)
 @unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
 @responses.activate
-def test_api_docs_cors_proxy_valid_url(mock_getaddrinfo):
-    """Test the CORS proxy API for documents with a valid URL."""
+def test_api_docs_cors_proxy_policy(
+    mock_getaddrinfo, settings, directives, proxy_images
+):
+    """Only responses returned by the proxy add data images, even on an error."""
+    settings.CONTENT_SECURITY_POLICY = {
+        **settings.CONTENT_SECURITY_POLICY,
+        "DIRECTIVES": deepcopy(directives),
+    }
+    ordinary = {"default-src": ["'self'"], **directives}
+    if ordinary["default-src"] is None:
+        del ordinary["default-src"]
+    proxy = {**ordinary, "img-src": proxy_images}
     document = factories.DocumentFactory(link_reach="public")
 
     # Mock DNS resolution to return a public IP address
@@ -33,26 +63,15 @@ def test_api_docs_cors_proxy_valid_url(mock_getaddrinfo):
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "image/png"
     assert response.headers["Content-Disposition"] == "attachment;"
-    policy_list = sorted(response.headers["Content-Security-Policy"].split("; "))
-    assert policy_list == [
-        "base-uri 'none'",
-        "child-src 'none'",
-        "connect-src 'none'",
-        "default-src 'none'",
-        "font-src 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-        "frame-src 'none'",
-        "img-src 'none' data:",
-        "manifest-src 'none'",
-        "media-src 'none'",
-        "object-src 'none'",
-        "prefetch-src 'none'",
-        "script-src 'none'",
-        "style-src 'none'",
-        "worker-src 'none'",
-    ]
     assert response.streaming_content
+    assert_csp(response, proxy)
+    assert_csp(client.get("/api/v1.0/config/"), ordinary or None)
+
+    failed = client.get(f"/api/v1.0/documents/{document.id!s}/cors-proxy/")
+    assert failed.status_code == 400
+    assert failed.json() == {"detail": "Missing 'url' query parameter"}
+    assert_csp(failed, proxy)
+    assert_csp(client.get("/api/v1.0/config/"), ordinary or None)
 
 
 @unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
@@ -80,16 +99,6 @@ def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
     assert response.streaming_content
 
 
-def test_api_docs_cors_proxy_without_url_query_string():
-    """Test the CORS proxy API for documents without a URL query string."""
-    document = factories.DocumentFactory(link_reach="public")
-
-    client = APIClient()
-    response = client.get(f"/api/v1.0/documents/{document.id!s}/cors-proxy/")
-    assert response.status_code == 400
-    assert response.json() == {"detail": "Missing 'url' query parameter"}
-
-
 @unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
@@ -108,6 +117,7 @@ def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
         f"/api/v1.0/documents/{document.id!s}/cors-proxy/?url={url_to_fetch}"
     )
     assert response.status_code == 401
+    assert_csp(response, DENY_ALL)
     assert response.json() == {
         "detail": "Authentication credentials were not provided."
     }
@@ -141,25 +151,7 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "image/png"
     assert response.headers["Content-Disposition"] == "attachment;"
-    policy_list = sorted(response.headers["Content-Security-Policy"].split("; "))
-    assert policy_list == [
-        "base-uri 'none'",
-        "child-src 'none'",
-        "connect-src 'none'",
-        "default-src 'none'",
-        "font-src 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-        "frame-src 'none'",
-        "img-src 'none' data:",
-        "manifest-src 'none'",
-        "media-src 'none'",
-        "object-src 'none'",
-        "prefetch-src 'none'",
-        "script-src 'none'",
-        "style-src 'none'",
-        "worker-src 'none'",
-    ]
+    assert_csp(response, {**DENY_ALL, "img-src": ["data:"]})
     assert response.streaming_content
 
 
@@ -189,6 +181,7 @@ def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
         f"/api/v1.0/documents/{document.id!s}/cors-proxy/?url={url_to_fetch}"
     )
     assert response.status_code == 403
+    assert_csp(response, DENY_ALL)
     assert response.json() == {
         "detail": "You do not have permission to perform this action."
     }

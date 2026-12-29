@@ -37,6 +37,13 @@ def test_tasks_mail_send_invitation_mail():
     email = mail.outbox[0]
     assert email.to == ["guest@example.com"]
     assert email.subject == "Jane Doe a partagé un document avec vous : My Document"
+    message = email.message()
+    assert message["To"] == "guest@example.com"
+    assert [part.get_content_type() for part in message.walk()] == [
+        "multipart/alternative",
+        "text/plain",
+        "text/html",
+    ]
     email_content = " ".join(email.body.split())
     assert (
         "Jane Doe (jane@example.com) vous a invité avec le rôle &quot;éditeur&quot; "
