@@ -30,6 +30,8 @@ pytestmark = pytest.mark.django_db
         ({"default-src": ["'none'"]}, ["data:"]),
         ({"default-src": ["https://assets.example"]}, ["data:"]),
         ({"base-uri": ["'none'"]}, ["data:"]),
+        ({}, ["data:"]),
+        ({"img-src": True}, ["data:"]),
         ({"default-src": None}, ["data:"]),
     ],
 )
@@ -39,10 +41,7 @@ def test_api_docs_cors_proxy_policy(
     mock_getaddrinfo, settings, directives, proxy_images
 ):
     """Only responses returned by the proxy add data images, even on an error."""
-    settings.CONTENT_SECURITY_POLICY = {
-        **settings.CONTENT_SECURITY_POLICY,
-        "DIRECTIVES": deepcopy(directives),
-    }
+    settings.SECURE_CSP = deepcopy(directives)
     ordinary = {"default-src": ["'self'"], **directives}
     if ordinary["default-src"] is None:
         del ordinary["default-src"]
@@ -56,14 +55,16 @@ def test_api_docs_cors_proxy_policy(
 
     client = APIClient()
     url_to_fetch = "https://external-url.com/assets/logo-gouv.png"
-    responses.get(url_to_fetch, body=b"", status=200, content_type="image/png")
+    responses.get(
+        url_to_fetch, body=b"image-data", status=200, content_type="image/png"
+    )
     response = client.get(
         f"/api/v1.0/documents/{document.id!s}/cors-proxy/?url={url_to_fetch}"
     )
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "image/png"
     assert response.headers["Content-Disposition"] == "attachment;"
-    assert response.streaming_content
+    assert b"".join(response.streaming_content) == b"image-data"
     assert_csp(response, proxy)
     assert_csp(client.get("/api/v1.0/config/"), ordinary or None)
 
@@ -90,13 +91,15 @@ def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
 
     client = APIClient()
     url_to_fetch = "https://external-url.com/assets/logo-gouv.png"
-    responses.get(url_to_fetch, body=b"", status=200, content_type="image/png")
+    responses.get(
+        url_to_fetch, body=b"image-data", status=200, content_type="image/png"
+    )
     response = client.get(
         f"/api/v1.0/documents/{document.id!s}/cors-proxy/?url=   {url_to_fetch}   "
     )
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "image/png"
-    assert response.streaming_content
+    assert b"".join(response.streaming_content) == b"image-data"
 
 
 @unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
@@ -144,7 +147,9 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     client = APIClient()
     client.force_login(user)
     url_to_fetch = "https://external-url.com/assets/logo-gouv.png"
-    responses.get(url_to_fetch, body=b"", status=200, content_type="image/png")
+    responses.get(
+        url_to_fetch, body=b"image-data", status=200, content_type="image/png"
+    )
     response = client.get(
         f"/api/v1.0/documents/{document.id!s}/cors-proxy/?url={url_to_fetch}"
     )
@@ -152,7 +157,7 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     assert response.headers["Content-Type"] == "image/png"
     assert response.headers["Content-Disposition"] == "attachment;"
     assert_csp(response, {**DENY_ALL, "img-src": ["data:"]})
-    assert response.streaming_content
+    assert b"".join(response.streaming_content) == b"image-data"
 
 
 @unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")

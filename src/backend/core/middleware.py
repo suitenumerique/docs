@@ -5,6 +5,8 @@ from secrets import compare_digest
 
 from django.conf import settings
 from django.http import HttpResponse
+from django.middleware import csp
+from django.utils.csp import CSP
 from django.utils.deprecation import MiddlewareMixin
 
 # Where the Prometheus metrics are served when PROMETHEUS_METRICS_ENABLED is set.
@@ -31,6 +33,29 @@ def get_anonymous_id(request):
         # stockpile signed ids and use them forever
         max_age=settings.ANONYMOUS_ID_COOKIE_MAX_AGE,
     )
+
+
+class ContentSecurityPolicyMiddleware(csp.ContentSecurityPolicyMiddleware):
+    """Keep the URL exclusions and implicit default source from django-csp."""
+
+    def process_response(self, request, response):
+        if request.path_info.startswith(
+            tuple(settings.CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES)
+        ):
+            return response
+
+        has_policy = CSP.HEADER_ENFORCE in response
+        response = super().process_response(request, response)
+        header = response.get(CSP.HEADER_ENFORCE)
+        # Respect existing headers and Django's explicit overrides on debug pages.
+        if has_policy or (header is None and hasattr(response, "_csp_config")):
+            return response
+        if "default-src" not in settings.SECURE_CSP:
+            default = f"default-src {CSP.SELF}"
+            response[CSP.HEADER_ENFORCE] = f"{header}; {default}" if header else default
+        elif header == "":
+            del response[CSP.HEADER_ENFORCE]
+        return response
 
 
 class AnonymousIdMiddleware(MiddlewareMixin):

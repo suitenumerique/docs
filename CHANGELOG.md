@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Changed
 
+- ⬆️(dependencies) upgrade to Django 6.0 and use its native backend CSP
 - 🔧(compose) run the dev celery worker with 2 processes #3205
 
 ### Fixed

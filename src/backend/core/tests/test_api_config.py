@@ -7,6 +7,7 @@ import subprocess
 import sys
 from unittest.mock import patch
 
+from django.http import HttpResponse
 from django.test import override_settings
 
 import pytest
@@ -112,7 +113,7 @@ def test_api_config(is_authenticated):
 
 @pytest.mark.parametrize("configuration", ["Development", "Production"])
 @pytest.mark.parametrize("custom_prefixes", [False, True])
-@pytest.mark.parametrize("custom_directives", [False, True])
+@pytest.mark.parametrize("custom_directives", ["default", "custom", "empty"])
 def test_api_config_csp_environment(configuration, custom_prefixes, custom_directives):
     """django-configurations reads these variables when it imports the settings."""
     env = {
@@ -121,13 +122,27 @@ def test_api_config_csp_environment(configuration, custom_prefixes, custom_direc
         "DJANGO_SECRET_KEY": "test-only-key",
         "SESSION_ENGINE": "django.contrib.sessions.backends.signed_cookies",
         "OIDC_OP_AUTHORIZATION_ENDPOINT": "https://login.example/authorize",
-        "DJANGO_STORAGES_STATICFILES_BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        "DJANGO_STORAGES_STATICFILES_BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
     }
     if custom_prefixes:
         env["CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES"] = "/api/v1.0/config/,/other"
-    if custom_directives:
+    if custom_directives == "empty":
+        env["CONTENT_SECURITY_POLICY_DIRECTIVES"] = "{}"
+    elif custom_directives == "custom":
         env["CONTENT_SECURITY_POLICY_DIRECTIVES"] = repr(
-            {"img-src": "'self' https://images.example", "base-uri": ["'none'"]}
+            {
+                "img-src": "'self' https://images.example",
+                "base-uri": ["'none'"],
+                "object-src": [],
+                "font-src": set(),
+                "upgrade-insecure-requests": [True],
+                "block-all-mixed-content": [False],
+                "sandbox": (True,),
+                "frame-ancestors": (False,),
+                "form-action": {False},
+            }
         )
     subprocess.run(
         [
@@ -141,6 +156,14 @@ def test_api_config_csp_environment(configuration, custom_prefixes, custom_direc
         check=True,
         timeout=60,
     )
+
+
+def test_api_config_existing_csp(client, settings):
+    """An explicit response header takes precedence over the implicit default source."""
+    settings.SECURE_CSP = {"img-src": ["'none'"]}
+    response = HttpResponse(headers={"Content-Security-Policy": "script-src 'none'"})
+    with patch("core.api.viewsets.ConfigView.get", return_value=response):
+        assert_csp(client.get("/api/v1.0/config/"), {"script-src": ["'none'"]})
 
 
 def test_api_config_csp_error_responses(client):

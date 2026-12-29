@@ -25,17 +25,17 @@ from django.http import Http404, StreamingHttpResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
+from django.utils.csp import CSP
 from django.utils.functional import cached_property
 from django.utils.http import content_disposition_header
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.csp import csp_override
 
 import requests
 import rest_framework as drf
 import waffle
 from botocore.exceptions import ClientError
-from csp.constants import NONE
-from csp.decorators import csp_update
 from lasuite.malware_detection import malware_detection
 from lasuite.tools.email import get_domain_from_email
 from pydantic import ValidationError as PydanticValidationError
@@ -2745,12 +2745,21 @@ class DocumentViewSet(
         name="",
         url_path="cors-proxy",
     )
-    @csp_update({"img-src": [NONE, "data:"]})
     def cors_proxy(self, request, *args, **kwargs):
         """
         GET /api/v1.0/documents/<resource_id>/cors-proxy
         Act like a proxy to fetch external resources and bypass CORS restrictions.
         """
+        policy = settings.SECURE_CSP.copy()
+        sources = policy.get("img-src") or []
+        if sources is True:
+            sources = []
+        images = [source for source in sources if source not in (CSP.NONE, "data:")]
+        policy["img-src"] = [*images, "data:"]
+        return csp_override(policy)(self._proxy_image)(request)
+
+    def _proxy_image(self, request):
+        """Return the image or a validation error. DRF handles permission errors separately."""
         url = request.query_params.get("url", "").strip()
         if not url:
             return drf.response.Response(

@@ -49,6 +49,8 @@ These are the environment variables you can set for the `impress-backend` contai
 | COLLABORATION_VERSION_GRANULARITY_MS            | How coarse the document version history is, in milliseconds: edits closer together than this are shown as one version, and none spans more than this. Sent to the collaboration server as the grouping window and re-applied in the browser.   | 60000                                                              |
 | COLLABORATION_WS_INACTIVITY_TIMEOUT             | Timeout (in seconds) after which the user is considered inactive when there is no activity. The WebSocket is closed after this inactivity period. `None` means disabled.   | None                                                                    |
 | COLLABORATION_WS_URL                            | Collaboration websocket url                                                                                                                                                |                                                                         |
+| CONTENT_SECURITY_POLICY_DIRECTIVES              | Backend policy as a Python dictionary. See [Backend Content Security Policy](#backend-content-security-policy).                                                            | `'none'` for all 16 directives                                          |
+| CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES    | Comma-separated URL prefixes that do not receive the backend policy.                                                                                                       | `/admin`                                                                |
 | CONVERSION_API_CONTENT_FIELD                    | Conversion api content field                                                                                                                                               | content                                                                 |
 | CONVERSION_API_ENDPOINT                         | Conversion API endpoint                                                                                                                                                    | convert                                                                 |
 | CONVERSION_API_SECURE                           | Require secure conversion api                                                                                                                                              | false                                                                   |
@@ -195,6 +197,25 @@ These are the environment variables you can set for the `impress-backend` contai
 | YHUB_RESET_CONNECTIONS_DELAY                    | Seconds between two runs of that walk                                                                                                                                      | 1.0                                                                     |
 | Y_PROVIDER_API_BASE_URL                         | Y Provider url                                                                                                                                                             |                                                                         |
 | Y_PROVIDER_API_KEY                              | Key exempting the calls of the collaboration server from the API throttling, sent as X-Y-Provider-Key. Set the same value on the yhub container                             |                                                                         |
+
+### Backend Content Security Policy
+
+`CONTENT_SECURITY_POLICY_DIRECTIVES` replaces the entire backend policy. Use a
+Python dictionary literal. Each source list can be a list of strings or a
+space-separated string. For example:
+
+```text
+CONTENT_SECURITY_POLICY_DIRECTIVES={"default-src": ["'none'"], "img-src": "'self' https://images.example"}
+```
+
+If you omit `default-src` from a custom dictionary, the response uses
+`default-src 'self'`. The image proxy adds `data:` to `img-src` on its own
+responses only. If you omit `img-src`, the proxy permits only `data:` images.
+
+`CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES` replaces the `/admin` exclusion.
+For example, `/admin,/internal/` excludes paths that start with either prefix.
+Development also excludes the versioned Swagger and ReDoc paths and `/silk`.
+These settings do not change the frontend policy.
 
 ## impress-yhub container
 

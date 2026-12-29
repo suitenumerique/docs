@@ -25,7 +25,7 @@
       "groupName": "allowed django versions",
       "matchManagers": ["pep621"],
       "matchPackageNames": ["django"],
-      "allowedVersions": "<6.0.0"
+      "allowedVersions": "<6.1.0"
     },
     {
       "groupName": "allowed langfuse versions",

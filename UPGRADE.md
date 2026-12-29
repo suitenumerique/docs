@@ -65,6 +65,19 @@ the following command inside your docker container:
      so that the backlog is spread over several runs instead of crowding the
      Celery queue that also sends the emails and indexes the documents.
 
+### Backend: Django 6.0
+
+The backend now uses Django 6.0.11. This release requires Python 3.14 and
+PostgreSQL 14 or later. Deploy the same image for the API and the Celery
+workers. This upgrade needs no database schema changes. To roll back, check
+that the database still matches the previous release and restore the Django
+5.2 image for both services.
+
+Django now sets the backend Content Security Policy instead of `django-csp`.
+Keep your [existing policy variables](documentation/env.md#backend-content-security-policy).
+Django exempts its technical 404 and 500 pages in Development. Production
+continues to protect error responses outside the excluded paths.
+
 ## [6.2.0] - 2026-12-17
 
 - The Helm chart can run several celery workers, with the new list

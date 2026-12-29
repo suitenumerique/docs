@@ -16,12 +16,13 @@ import tempfile
 import tomllib
 from socket import gethostbyname, gethostname
 
+from django.utils.csp import CSP
+
 import dj_database_url
 import posthog
 import sentry_sdk
 from configurations import Configuration, values
 from corsheaders.defaults import default_headers
-from csp.constants import NONE
 from lasuite.configuration.values import SecretFileValue
 from lasuite.oidc_login.enums import OIDCUserEndpointFormat
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -48,6 +49,21 @@ def get_release():
         return pyproject_data["project"]["version"]
     except FileNotFoundError, KeyError:
         return "NA"  # Default: not available
+
+
+def normalize_csp_sources(policy: dict):
+    """Normalize source strings after django-configurations reads the environment."""
+    for directive, value in policy.items():
+        sources = value.split() if isinstance(value, str) else value
+        # Keep django-csp's empty and boolean directive semantics.
+        if isinstance(sources, (list, tuple, set)):
+            if not sources:
+                sources = True
+            elif len(sources) == 1:
+                (source,) = sources
+                if isinstance(source, bool):
+                    sources = source
+        policy[directive] = sources
 
 
 class Base(Configuration):
@@ -375,7 +391,7 @@ class Base(Configuration):
         "core.middleware.AnonymousIdMiddleware",
         "core.middleware.SaveRawBodyMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
-        "csp.middleware.CSPMiddleware",
+        "core.middleware.ContentSecurityPolicyMiddleware",
         "waffle.middleware.WaffleMiddleware",
     ]
 
@@ -413,7 +429,6 @@ class Base(Configuration):
         "lasuite.oidc_login",
         "lasuite.malware_detection",
         "lasuite.marketing",
-        "csp",
     ]
 
     # Cache
@@ -1260,35 +1275,33 @@ class Base(Configuration):
 
     # Content Security Policy
     # See https://content-security-policy.com/ for more information.
-    CONTENT_SECURITY_POLICY = {
-        "EXCLUDE_URL_PREFIXES": values.ListValue(
-            ["/admin"],
-            environ_name="CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES",
-            environ_prefix=None,
-        ),
-        "DIRECTIVES": values.DictValue(
-            default={
-                "default-src": [NONE],
-                "script-src": [NONE],
-                "style-src": [NONE],
-                "img-src": [NONE],
-                "connect-src": [NONE],
-                "font-src": [NONE],
-                "object-src": [NONE],
-                "media-src": [NONE],
-                "frame-src": [NONE],
-                "child-src": [NONE],
-                "form-action": [NONE],
-                "frame-ancestors": [NONE],
-                "base-uri": [NONE],
-                "worker-src": [NONE],
-                "manifest-src": [NONE],
-                "prefetch-src": [NONE],
-            },
-            environ_name="CONTENT_SECURITY_POLICY_DIRECTIVES",
-            environ_prefix=None,
-        ),
-    }
+    CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES = values.ListValue(
+        ["/admin"],
+        environ_name="CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES",
+        environ_prefix=None,
+    )
+    SECURE_CSP = values.DictValue(
+        default={
+            "default-src": [CSP.NONE],
+            "script-src": [CSP.NONE],
+            "style-src": [CSP.NONE],
+            "img-src": [CSP.NONE],
+            "connect-src": [CSP.NONE],
+            "font-src": [CSP.NONE],
+            "object-src": [CSP.NONE],
+            "media-src": [CSP.NONE],
+            "frame-src": [CSP.NONE],
+            "child-src": [CSP.NONE],
+            "form-action": [CSP.NONE],
+            "frame-ancestors": [CSP.NONE],
+            "base-uri": [CSP.NONE],
+            "worker-src": [CSP.NONE],
+            "manifest-src": [CSP.NONE],
+            "prefetch-src": [CSP.NONE],
+        },
+        environ_name="CONTENT_SECURITY_POLICY_DIRECTIVES",
+        environ_prefix=None,
+    )
 
     # User accounts management
     USER_RECONCILIATION_FORM_URL = values.Value(
@@ -1542,6 +1555,8 @@ class Base(Configuration):
         """
         super().post_setup()
 
+        normalize_csp_sources(cls.SECURE_CSP)
+
         # The SENTRY_DSN setting should be available to activate sentry for an environment
         if cls.SENTRY_DSN is not None:
             sentry_sdk.init(
@@ -1718,7 +1733,8 @@ class Development(Base):
     def __init__(self):
         # pylint: disable=invalid-name
         self.INSTALLED_APPS += ["django_extensions", "drf_spectacular_sidecar"]
-        self.CONTENT_SECURITY_POLICY["EXCLUDE_URL_PREFIXES"] += [
+        self.CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES = [
+            *self.CONTENT_SECURITY_POLICY_EXCLUDE_URL_PREFIXES,
             f"/api/{self.API_VERSION}/swagger",
             f"/api/{self.API_VERSION}/redoc",
             "/silk",
