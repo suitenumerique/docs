@@ -1566,7 +1566,6 @@ class Base(Configuration):
                 traces_sample_rate=cls.SENTRY_TRACES_SAMPLE_RATE,
                 integrations=[
                     DjangoIntegration(
-                        transaction_style="url",
                         middleware_spans=True,
                         cache_spans=True,
                     )
