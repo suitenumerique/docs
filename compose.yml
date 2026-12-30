@@ -17,7 +17,12 @@ services:
       - ./docker/files/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
 
   redis:
-    image: redis:5
+    image: valkey/valkey:alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 60
 
   mailcatcher:
     image: sj26/mailcatcher:latest
@@ -102,7 +107,7 @@ services:
       mailcatcher:
         condition: service_started
       redis:
-        condition: service_started
+        condition: service_healthy
       createbuckets:
         condition: service_started
 
