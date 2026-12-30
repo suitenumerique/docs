@@ -241,6 +241,12 @@ reference it with `secretKeyRef` if you would rather not have it in your values
 file. The `init-db` job creates that database when the user is allowed to;
 otherwise create an empty `yhub` database beforehand and grant it on that one.
 
+Instead of `POSTGRES`, you can set the `PG*` variables of the PostgreSQL driver
+in `yhub.envVars`, for a Unix socket for example: see the "Database schema"
+section of `src/yhub-server/README.md`. The `init-db` job does not get
+`yhub.sidecars`: a socket must come from a volume (`yhub.extraVolumes`), not
+from a sidecar proxy.
+
 ### Find s3 bucket connection values
 
 Docs uses an s3 bucket to store documents, so if you have a provider obtain the necessary information to use it. If you don't, you can install a local minio testing environment as follow:

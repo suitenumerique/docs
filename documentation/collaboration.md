@@ -14,7 +14,9 @@ REDIS: redis://{redis-host}:6379/0
 POSTGRES: postgres://{user}:{password}@{postgres-host}:5432/yhub
 ```
 
-Nothing creates that schema at startup: the server never runs DDL. Run the script yhub ships (`node dist/init-db.js` in its image, which the helm chart runs as a job) once before starting it, and again after every upgrade that adds a table. It creates the database when it is missing, it is idempotent, and until it has run every document read fails with `relation "..." does not exist`.
+Nothing creates that schema at startup: the server never runs DDL. Run the script yhub ships (`node dist/init-db.js` in its image, which the helm chart runs as a job) once before starting it, and again after every upgrade that adds a table. It creates the database named in `POSTGRES` when it is missing, it is idempotent, and until it has run every document read fails with `relation "..." does not exist`.
+
+Instead of `POSTGRES`, yhub accepts the `PG*` variables of the PostgreSQL driver, for a Unix socket for example. The database must then exist before `init-db` runs. See the "Database schema" section of `src/yhub-server/README.md`.
 
 The Django backend reads and writes document content there too, so point it at the service:
 
