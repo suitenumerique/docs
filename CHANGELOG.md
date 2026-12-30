@@ -15,6 +15,7 @@ and this project adheres to
 ### Changed
 
 - ⬆️(dependencies) upgrade Langfuse to v4 #3011
+- ⬆️(dependencies) upgrade Celery to 5.7 #3011
 - ⬆️(dependencies) upgrade the Redis Python client to 6.4.0 #3011
 - 🔧(compose) use Valkey for the backend development service #3011
 - ⬆️(dependencies) upgrade to Django 6.0 and use its native backend CSP

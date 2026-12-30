@@ -22,13 +22,6 @@
       "allowedVersions": "<6.1.0"
     },
     {
-      "description": "Hold Celery below 5.7 until its upgrade is validated",
-      "groupName": "allowed celery versions",
-      "matchManagers": ["pep621"],
-      "matchPackageNames": ["celery"],
-      "allowedVersions": "<5.7.0"
-    },
-    {
       "groupName": "allowed langfuse versions",
       "matchManagers": ["pep621"],
       "matchPackageNames": ["langfuse"],
