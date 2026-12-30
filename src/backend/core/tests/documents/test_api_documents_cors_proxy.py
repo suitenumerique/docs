@@ -35,7 +35,7 @@ pytestmark = pytest.mark.django_db
         ({"default-src": None}, ["data:"]),
     ],
 )
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_policy(
     mock_getaddrinfo, settings, directives, proxy_images
@@ -75,7 +75,7 @@ def test_api_docs_cors_proxy_policy(
     assert_csp(client.get("/api/v1.0/config/"), ordinary or None)
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
     """
@@ -102,7 +102,7 @@ def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
     assert b"".join(response.streaming_content) == b"image-data"
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
     """Test the CORS proxy API for documents with an anonymous user and a non-public document."""
@@ -126,7 +126,7 @@ def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
     }
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     mock_getaddrinfo,
@@ -160,7 +160,7 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     assert b"".join(response.streaming_content) == b"image-data"
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
     mock_getaddrinfo,
@@ -192,7 +192,7 @@ def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
     }
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_unsupported_media_type(mock_getaddrinfo):
     """Test the CORS proxy API for documents with an unsupported media type."""
@@ -213,7 +213,7 @@ def test_api_docs_cors_proxy_unsupported_media_type(mock_getaddrinfo):
     assert response.json() == {"detail": "Invalid URL used."}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_redirect(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a redirect."""
@@ -239,7 +239,7 @@ def test_api_docs_cors_proxy_redirect(mock_getaddrinfo):
     assert response.json() == {"detail": "Invalid URL used."}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_url_not_returning_200(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a URL that does not return 200."""
@@ -281,7 +281,7 @@ def test_api_docs_cors_proxy_invalid_url(url_to_fetch):
     assert response.json() == {"detail": "['Enter a valid URL.']"}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_request_failed(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a request failed."""
@@ -379,7 +379,7 @@ def test_api_docs_cors_proxy_blocks_link_local(url_to_fetch):
     assert response.json()["detail"] == "Invalid URL used."
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_blocks_dns_rebinding_to_private_ip(mock_getaddrinfo):
     """Test that the CORS proxy API blocks DNS rebinding attacks to private IPs."""
@@ -400,7 +400,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_private_ip(mock_getaddrinfo
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_blocks_dns_rebinding_to_localhost(mock_getaddrinfo):
     """Test that the CORS proxy API blocks DNS rebinding attacks to localhost."""
@@ -421,7 +421,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_localhost(mock_getaddrinfo)
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 def test_api_docs_cors_proxy_handles_dns_resolution_failure(mock_getaddrinfo):
     """Test that the CORS proxy API handles DNS resolution failures gracefully."""
     document = factories.DocumentFactory(link_reach="public")
@@ -439,7 +439,7 @@ def test_api_docs_cors_proxy_handles_dns_resolution_failure(mock_getaddrinfo):
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 def test_api_docs_cors_proxy_blocks_multiple_resolved_ips_if_any_private(
     mock_getaddrinfo,
 ):
