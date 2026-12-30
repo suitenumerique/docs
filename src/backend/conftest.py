@@ -38,6 +38,11 @@ import itertools
 import logging
 import os
 
+import freezegun
+
+# Langfuse v4 lazily imports Pydantic models when freezegun inspects modules.
+freezegun.configure(extend_ignore_list=["langfuse"])
+
 logger = logging.getLogger(__name__)
 
 # (key, version_id) tuples present in the bucket before the test session started.

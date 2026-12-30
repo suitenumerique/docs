@@ -16,6 +16,13 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- The Langfuse Python SDK is now v4. If using a self-hosted Langfuse v3
+  server, upgrade it to at least 3.63.0 before deploying this release; v4
+  servers are also supported. The SDK now filters out non-LLM OpenTelemetry
+  spans by default, so review dashboards and trace trees that relied on them.
+  See the [Langfuse compatibility matrix](https://langfuse.com/self-hosting/upgrade/versioning)
+  and [v3-to-v4 migration guide](https://langfuse.com/docs/observability/sdk/upgrade-path/python-v3-to-v4).
+
 - Deleted documents can now be purged for good, `PURGE_GRACE_DAYS` (7, at
   least 1) after they leave the trashbin (`TRASHBIN_CUTOFF_DAYS`, 30): the
   document and its subtree, their content on the collaboration server and the

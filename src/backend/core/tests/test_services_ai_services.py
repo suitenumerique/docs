@@ -6,16 +6,27 @@ Test AI services in the impress core app.
 import json
 import warnings
 from collections.abc import AsyncIterator
-from unittest.mock import MagicMock, patch
+from datetime import datetime
+from unittest.mock import MagicMock, call, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test.utils import override_settings
 
+import langfuse.api
 import pytest
+from freezegun import freeze_time
+from langfuse import Langfuse
+from langfuse.span_filter import is_default_export_span
 from mistralai.client import Mistral
 from openai import OpenAI, OpenAIError
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic_ai import Agent
 from pydantic_ai.capabilities import Instrumentation
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.models.mistral import MistralModel
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.ui.vercel_ai.request_types import TextUIPart, UIMessage
@@ -125,6 +136,37 @@ def test_ai_services_configure_mistral_sdk_legacy_client(settings):
     legacy_mistral_client = LegacyAiServiceMistralClient()
 
     assert isinstance(legacy_mistral_client.client, Mistral)
+
+
+def test_legacy_mistral_records_generation_with_langfuse(settings):
+    """Record the model, messages, output and token usage with the v4 SDK API."""
+    settings.LANGFUSE_PUBLIC_KEY = "pk-test"
+    settings.MISTRAL_SDK_API_KEY = "test-key"
+    settings.MISTRAL_SDK_BASE_URL = "https://example.com"
+    client = LegacyAiServiceMistralClient()
+    client.client = MagicMock()
+    client.client.chat.complete.return_value = MagicMock(
+        usage=MagicMock(prompt_tokens=5, completion_tokens=3),
+        choices=[MagicMock(message=MagicMock(content="answer"))],
+    )
+    langfuse_client = MagicMock(spec=Langfuse)
+
+    with patch(
+        "core.services.ai_services.legacy.get_client", return_value=langfuse_client
+    ):
+        assert client.call_ai_api("instructions", "question") == "answer"
+
+    langfuse_client.auth_check.assert_called_once_with()
+    assert langfuse_client.update_current_generation.call_args_list == [
+        call(
+            input=[
+                {"role": "system", "content": "instructions"},
+                {"role": "user", "content": "question"},
+            ],
+            model="llama",
+        ),
+        call(usage_details={"input": 5, "output": 3}, output="answer"),
+    ]
 
 
 def test_ai_services_configure_pydantic_ai_model_openai(settings):
@@ -724,6 +766,35 @@ async def test_services_ai_build_async_stream_strict_prompt_reaches_the_model():
     assert len(captured) == 1
     # pydantic-ai strips the surrounding whitespace of the instructions
     assert captured[0][0].instructions == BLOCKNOTE_TOOL_STRICT_PROMPT.strip()
+
+
+def test_freezegun_with_langfuse_v4_loaded():
+    """Freezing time must not trigger Langfuse's lazy Pydantic model imports."""
+    assert langfuse.api
+    with freeze_time("2026-08-01 12:00:00"):
+        assert datetime.now().year == 2026
+
+
+def test_langfuse_v4_default_filter_keeps_pydantic_ai_spans():
+    """The v4 default filter retains the agent and model observations."""
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    agent = Agent(
+        FunctionModel(lambda _messages, _info: ModelResponse(parts=[TextPart("ok")])),
+        capabilities=[
+            Instrumentation(settings=InstrumentationSettings(tracer_provider=provider))
+        ],
+    )
+    try:
+        assert agent.run_sync("hello").output == "ok"
+        spans = exporter.get_finished_spans()
+        assert len(spans) == 2
+        assert all(is_default_export_span(span) for span in spans)
+        model_span, agent_span = spans
+        assert model_span.parent.span_id == agent_span.context.span_id
+    finally:
+        provider.shutdown()
 
 
 @patch("core.services.ai_services.blocknote.Agent")

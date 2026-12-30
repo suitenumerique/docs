@@ -50,7 +50,7 @@ dependencies = [
     "gunicorn==27.0.1",
     "joserfc==1.8.0",
     "jsonschema==4.26.0",
-    "langfuse==3.11.2",
+    "langfuse==4.18.0",
     "lxml==6.2.1",
     "markdown==3.11.4",
     "mozilla-django-oidc==5.0.2",
