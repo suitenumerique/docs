@@ -166,3 +166,4 @@ python_files = [
     "test_*.py",
     "tests.py",
 ]
+asyncio_default_fixture_loop_scope = "fixture-scope"
