@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Changed
 
+- ⬆️(dependencies) upgrade the Redis Python client to 6.4.0 #3011
 - 🔧(compose) use Valkey for the backend development service #3011
 - ⬆️(dependencies) upgrade to Django 6.0 and use its native backend CSP
 - 🔧(compose) run the dev celery worker with 2 processes #3205

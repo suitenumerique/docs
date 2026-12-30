@@ -16,16 +16,17 @@
       "matchPackageNames": []
     },
     {
-      "groupName": "allowed redis versions",
-      "matchManagers": ["pep621"],
-      "matchPackageNames": ["redis"],
-      "allowedVersions": "<6.0.0"
-    },
-    {
       "groupName": "allowed django versions",
       "matchManagers": ["pep621"],
       "matchPackageNames": ["django"],
       "allowedVersions": "<6.1.0"
+    },
+    {
+      "description": "Celery 5.7 requires packaging 26, incompatible with the pinned Langfuse SDK",
+      "groupName": "allowed celery versions",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["celery"],
+      "allowedVersions": "<5.7.0"
     },
     {
       "groupName": "allowed langfuse versions",

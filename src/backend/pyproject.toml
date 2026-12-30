@@ -26,7 +26,7 @@ requires-python = "~=3.14.0"
 dependencies = [
     "beautifulsoup4==4.15.0",
     "boto3==1.45.5",
-    "celery[redis]==5.7.0",
+    "celery[redis]==5.6.3",
     "dj-database-url==3.2.0",
     "django-configurations==2.5.1",
     "django-cors-headers==4.9.0",
@@ -64,7 +64,7 @@ dependencies = [
     "pydantic-ai-slim[logfire,mistral,openai,web]==2.83.0",
     "PyJWT[crypto]==2.15.1",
     "python-magic==0.4.27",
-    "redis<6.0.0",
+    "redis==6.4.0",
     "requests==2.34.2",
     "sentry-sdk==3.1.0",
     "servestatic[brotli,minify]==4.5.1",
