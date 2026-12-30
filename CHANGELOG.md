@@ -23,6 +23,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🔒️(backend) pin image proxy connections to validated addresses #3222
 - 🐛(frontend) keep a user mention on one line and truncate long names #3124
 - 🐛(backend) erase the documents of a deleted user for good #3153
 - 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153

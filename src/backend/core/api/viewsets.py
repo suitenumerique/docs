@@ -2674,14 +2674,17 @@ class DocumentViewSet(
 
         url = unquote(url)
 
+        resource = None
+        handed_off = False
         try:
-            response = cors_proxy.fetch(
+            resource = cors_proxy.fetch(
                 url,
                 headers={
                     "User-Agent": request.headers.get("User-Agent", ""),
                     "Accept": request.headers.get("Accept", ""),
                 },
             )
+            response = resource.response
             response.raise_for_status()
             content_type = response.headers.get("Content-Type", "")
 
@@ -2690,12 +2693,14 @@ class DocumentViewSet(
                     {"detail": "Invalid URL used."}, status=status.HTTP_400_BAD_REQUEST
                 )
 
-            return StreamingHttpResponse(
-                streaming_content=response.iter_content(chunk_size=8192),
+            result = StreamingHttpResponse(
+                streaming_content=resource,
                 content_type=content_type,
                 headers={"Content-Disposition": "attachment;"},
                 status=response.status_code,
             )
+            handed_off = True
+            return result
         except cors_proxy.MalformedURL as e:
             return drf.response.Response(
                 {"detail": str(e)}, status=drf.status.HTTP_400_BAD_REQUEST
@@ -2704,6 +2709,9 @@ class DocumentViewSet(
             logger.error("Potential SSRF attack detected: %s", e)
         except (cors_proxy.UpstreamFailure, requests.RequestException) as e:
             logger.exception(e)
+        finally:
+            if resource is not None and not handed_off:
+                resource.close()
         return drf.response.Response(
             {"detail": "Invalid URL used."}, status=status.HTTP_400_BAD_REQUEST
         )

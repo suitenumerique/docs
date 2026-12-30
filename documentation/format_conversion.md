@@ -4,6 +4,14 @@ Docs allows manipulating a document in multiple formats. You can export in HTML,
 
 To make it work, some configuration should be made and another service enabled if you want to import files in docx format.
 
+## External images
+
+The backend image proxy connects directly to external image origins. It does not
+use environment-configured forwarding proxies or ambient `.netrc` credentials.
+Deployments must allow direct egress to those origins. For HTTPS, the proxy uses
+`REQUESTS_CA_BUNDLE` when nonempty, otherwise `CURL_CA_BUNDLE` when nonempty,
+and otherwise the default Requests trust store.
+
 ## Conversion configuration
 
 The first configuration to make is related to converting a docs in multiple format. This will be used by the `formatted-content` endpoint (`/api/v1.0/documents/{document_id}/formatted-content/?content_format=(json|html|markdown)`).
