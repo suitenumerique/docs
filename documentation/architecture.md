@@ -20,8 +20,8 @@ either a client of those two or a converter they call.
   own nothing.
 
 Nothing long-lived is shared between the services: they authenticate to each
-other with short-lived RS256 JWTs, each verified against the JWKS the other
-publishes.
+other with short-lived JWTs (RS256 unless `JWT_ALGORITHM` says otherwise), each
+verified against the JWKS the other publishes.
 
 ## The services at a glance
 
@@ -437,10 +437,11 @@ flowchart LR
 ```
 
 Both directions between the backend and yhub are authenticated with short-lived
-RS256 JWTs, and each side verifies the other against the JWKS it publishes. Both
-need a signing key of their own, and neither needs a copy of the other's — so
-rolling one needs no change on the other side. The helm chart can generate both
-keys into a secret every service mounts read-only (`jwtKeys.enabled`).
+JWTs, signed with `JWT_ALGORITHM` (RS256 by default), and each side verifies the
+other against the JWKS it publishes. Both need a signing key of their own, and
+neither needs a copy of the other's — so rolling one needs no change on the
+other side. The helm chart can generate both keys into a secret every service
+mounts read-only (`jwtKeys.enabled`).
 
 Two other credentials exist and are *not* part of that scheme:
 

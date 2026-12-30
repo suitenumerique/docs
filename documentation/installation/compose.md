@@ -127,7 +127,8 @@ told to expire. Our example configures it accordingly (append-only file,
 
 The collaboration server (`yhub`) synchronizes the editors over the websocket
 and holds the content of the documents. It authenticates with the backend, and
-the backend with it, using RS256 keys — each service signs with its own key and
+the backend with it, using RS256 keys by default (see `JWT_ALGORITHM` in the
+[environment variables](../env.md)) — each service signs with its own key and
 verifies the other against the JWKS it publishes, so no secret is shared.
 Generate the two keys next to your compose file:
 

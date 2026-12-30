@@ -1,6 +1,6 @@
 # Built from the repository root, like every other image here:
 #   docker build -f src/loadtest/swarm/Dockerfile -t docs-swarm .
-FROM node:22-trixie AS base
+FROM node:24-trixie AS base
 WORKDIR /app
 COPY ./src/loadtest/swarm/package.json ./src/loadtest/swarm/yarn.lock ./
 

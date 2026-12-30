@@ -683,7 +683,16 @@ class Base(Configuration):
     )
 
     # JWT
-    # RSA private key (PEM) used to sign the tokens issued by
+    # Algorithm signing the tokens the backend, the collaboration server and the
+    # conversion service exchange: RS256, PS256, ES256, EdDSA or ML-DSA-65
+    # (post-quantum). The three of them must be given the same one, and keys of
+    # the matching type.
+    JWT_ALGORITHM = values.Value(
+        "RS256",
+        environ_name="JWT_ALGORITHM",
+        environ_prefix=None,
+    )
+    # Private key (PEM) used to sign the tokens issued by
     # core.services.jwt_services.JWTService. Prefer the JWT_PRIVATE_KEY_FILE
     # environment variable, a PEM does not fit well in an environment variable.
     JWT_PRIVATE_KEY = SecretFileValue(

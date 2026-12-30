@@ -27,6 +27,7 @@ import {
   COMPUTE_MAX_QUEUE,
   COMPUTE_THREADS,
   COMPUTE_THREAD_MAX_HEAP_MB,
+  JWT_ALGORITHM,
   MIN_MESSAGE_LIFETIME_MS,
   ORG,
   PORT,
@@ -155,7 +156,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
       const erasing = isErasure(req.getMethod(), req.getQuery());
 
       if (authorization !== '') {
-        // backend-to-server call: RS256 JWT signed by Django, verified against
+        // backend-to-server call: JWT signed by Django, verified against
         // its JWKS. A browser cannot attach an Authorization header to a ws
         // upgrade or a credentialed cross-origin fetch, so this never shadows a
         // real user session. present-but-invalid is rejected here (401) instead of
@@ -171,7 +172,7 @@ const auth = createAuthPlugin<AppAuthInfo>({
           // after exp) plus small clock skew — without it a kick would be
           // silently dropped as a 401.
           ({ payload } = await jwtVerify(token, JWKS, {
-            algorithms: ['RS256'],
+            algorithms: [JWT_ALGORITHM],
             audience: YHUB_AUDIENCE,
             clockTolerance: 5,
           }));

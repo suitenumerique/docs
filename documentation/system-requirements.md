@@ -74,7 +74,9 @@ Production deployments differ significantly from development environments. The t
 | Docker Engine / Desktop | 24.0    |
 | Docker Compose          | v2      |
 | Git                     | 2.40    |
-| **Node.js**             | 22.12+  |
+| **Node.js** (frontend)  | 22.12+  |
+| **Node.js** (yhub)      | 24.7+   |
+| **Node.js** (y-provider) | 22.12+, or 24.7+ with `JWT_ALGORITHM=ML-DSA-65` |
 | **Python**              | 3.13+   |
 | GNU Make                | 4.4     |
 | Kind                    | 0.22    |

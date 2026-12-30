@@ -6,7 +6,7 @@ import {
 } from 'jose';
 import { vi } from 'vitest';
 
-import { JWT_ALGORITHM } from '@/middlewares';
+import { JWT_ALGORITHM } from '@/env';
 
 const { privateKey, publicKey } = await generateKeyPair(JWT_ALGORITHM, {
   extractable: true,

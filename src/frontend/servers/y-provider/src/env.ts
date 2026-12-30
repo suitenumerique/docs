@@ -9,5 +9,7 @@ export const CONVERSION_FILE_MAX_SIZE = process.env.CONVERSION_FILE_MAX_SIZE
   : 20971520; // 20 MB default
 // JWKS of the Django backend, used to verify the JWT it signs when calling us.
 export const JWKS_URL = `${COLLABORATION_BACKEND_BASE_URL}/api/v1.0/jwks`;
+// Algorithm of that JWT: the JWT_ALGORITHM of the backend.
+export const JWT_ALGORITHM = process.env.JWT_ALGORITHM || 'RS256';
 export const PORT = Number(process.env.PORT || 4444);
 export const SENTRY_DSN = process.env.SENTRY_DSN || '';

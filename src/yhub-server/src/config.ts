@@ -292,6 +292,15 @@ export const BACKEND_TOKEN_MARGIN_MS = 10000;
 // We sign the calls we make to the backend, the mirror of the admin JWT it
 // signs to call us: no long-lived shared secret, only our private key here and
 // its public half published on the JWKS endpoint.
+// The algorithm signing the tokens exchanged with the backend, both ways: the
+// JWT_ALGORITHM of the backend. The key below must be of the matching type.
+export const JWT_ALGORITHM = process.env.JWT_ALGORITHM || 'RS256';
+const JWT_ALGORITHMS = ['RS256', 'PS256', 'ES256', 'EdDSA', 'ML-DSA-65'];
+if (!JWT_ALGORITHMS.includes(JWT_ALGORITHM)) {
+  throw new Error(
+    `JWT_ALGORITHM must be one of ${JWT_ALGORITHMS.join(', ')} (got "${JWT_ALGORITHM}")`,
+  );
+}
 export const YHUB_JWT_PRIVATE_KEY = secret('YHUB_JWT_PRIVATE_KEY', '');
 
 // Error reporting, set up by `sentry.ts` before anything else is loaded. No DSN,

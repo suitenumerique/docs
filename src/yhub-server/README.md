@@ -39,7 +39,7 @@ It is not a fork of yhub — it is a thin wrapper, written in TypeScript under
 - exposes `POST /collaboration/reset-connections/v1/{org}/{docid}` (optional
   `X-User-Id` header), for the Django backend to re-check the authorization
   of a document's connected clients when permissions change (backend wiring
-  pending) — authenticated with an RS256 admin JWT issued by Django and
+  pending) — authenticated with an admin JWT issued by Django and
   verified against its JWKS (`/api/v1.0/jwks`); this route is named by no
   browser grant, so it is reachable by that admin token alone,
 - exposes `POST /collaboration/create-ydoc/v1/{org}/{docid}` (optional
@@ -68,7 +68,7 @@ It is not a fork of yhub — it is a thin wrapper, written in TypeScript under
 - notifies the Django backend on
   `POST /api/v1.0/documents/{id}/content-updated/` whenever the worker
   persists new content for a document, so that lists ordered by `updated_at`
-  follow the edits made here. Signed with an RS256 JWT of our own
+  follow the edits made here. Signed with a JWT of our own
   (`YHUB_JWT_PRIVATE_KEY`, `aud: "docs-backend"`, one minute), best effort: a
   notification the backend refuses or never receives is logged and dropped,
 - publishes the public half of that key on `GET /collaboration/jwks/v1`, where
@@ -713,7 +713,7 @@ repository. The development one is fed by a `yhub-deps` stage (full install +
   `app crashed - waiting for file changes` and the next save starts the server
   again,
 - `yhub` — the production image, on Google's distroless Node image
-  (`gcr.io/distroless/nodejs22-debian13`): production dependencies only, the
+  (`gcr.io/distroless/nodejs24-debian13`): production dependencies only, the
   compiled `dist/` copied from the builder, `node dist/server.js`, and an
   un-privileged user (kubernetes runs the pod with `runAsNonRoot`). It has no
   shell, no package manager and only the Debian packages Node needs, which

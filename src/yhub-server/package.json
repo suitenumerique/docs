@@ -39,7 +39,7 @@
     "decode-uri-component": "0.5.1"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24.7"
   },
   "packageManager": "yarn@1.22.22"
 }
