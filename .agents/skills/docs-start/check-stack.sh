@@ -301,6 +301,20 @@ probe "backend  :8071/api/v1.0/config/" http://localhost:8071/api/v1.0/config/
 probe "yhub     :3002/collaboration/ready/v1" http://localhost:3002/collaboration/ready/v1
 probe "keycloak :8083 (via nginx)" http://localhost:8083/realms/impress/.well-known/openid-configuration
 probe "frontend :3000" http://localhost:3000/ optional
+# nginx resolves app-dev only when it (re)loads: once app-dev is recreated
+# alone, it keeps calling the old address and every /media/ request fails. An
+# anonymous request must be refused by the backend (401/403).
+nginx_stale=0
+if [ "$endpoints_ok" -eq 1 ]; then
+  c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:8083/media/check 2>/dev/null)
+  case "$c" in
+    401 | 403) echo "media    :8083/media/ (nginx -> backend)   $c (expected: anonymous)" ;;
+    *)
+      echo "media    :8083/media/ (nginx -> backend)   $c: BROKEN -> reload nginx"
+      nginx_stale=1
+      ;;
+  esac
+fi
 # a frontend container that is up but does not answer (still compiling, or crashed)
 fe_unreachable=0
 [ "$FRONTEND_MODE" = "container" ] && [ "$fe_state" = "running" ] &&
@@ -358,7 +372,10 @@ else
   if [ ${#RENEW[@]} -gt 0 ]; then
     uniq_renew=$(printf '%s\n' "${RENEW[@]}" | sort -u | tr '\n' ' ')
     plan "$COMPOSE up -d --force-recreate --renew-anon-volumes --no-deps ${uniq_renew% }"
+    case " $uniq_renew" in *" app-dev "*) nginx_stale=1 ;; esac
   fi
+  # after the recreation of app-dev, for nginx to resolve its new address
+  [ "$nginx_stale" -eq 1 ] && plan "docker compose exec -T nginx nginx -s reload"
   for b in "${BUILD[@]}"; do [ "${b%%:*}" = "yhub" ] && plan "make migrate-yhub"; done
   [ "$pending_migrations" -eq 1 ] && plan "make migrate"
   [ "$app_db" = "empty" ] && plan "make migrate" && plan "make demo    # empty database: seeds the demo data, flushes the DB first"

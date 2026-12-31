@@ -70,6 +70,10 @@ DOCKER_USER=<same as the Makefile> docker compose up -d --force-recreate --renew
 - Keep `--no-deps`. Without it, a dependency recreated in the same `up` gets
   its volumes renewed too, and `postgresql` and `kc_postgresql` keep their
   data in anonymous volumes.
+- When `app-dev` is recreated this way, reload nginx after it (`docker compose
+  exec -T nginx nginx -s reload`; the plan includes it). nginx resolves
+  `app-dev` only when it loads its configuration, so it keeps calling the old
+  address and every `/media/` request answers `500`.
 - Each renewal leaves the old volume dangling. `docker volume ls -f
   dangling=true` lists them. Suggest a cleanup to the user; never prune
   yourself.
@@ -129,8 +133,9 @@ and stop.
 
 ## 4. Verify, then report
 
-Run `check-stack.sh` again. The endpoints must answer `200` and the plan must
-say "Nothing to do". Then give the user a short summary:
+Run `check-stack.sh` again. The endpoints must answer `200` (`/media/`:
+`401` or `403`, the request is anonymous) and the plan must say "Nothing to
+do". Then give the user a short summary:
 
 - what was run, and why,
 - the URLs: frontend http://localhost:3000, API/admin http://localhost:8071,
@@ -149,6 +154,9 @@ say "Nothing to do". Then give the user a short summary:
   volumes are behind. A container out of sync with its volumes is often fixed
   by the `--renew-anon-volumes --no-deps` command above, even when the check
   sees nothing.
+- **Images or attachments answer `500` on `/media/` while the upload
+  succeeds**: the error is in `docker compose logs nginx` (`connect() failed`),
+  not in the backend. Reload nginx, see `--renew-anon-volumes` above.
 - **`env file ... .local not found`**: run `make create-env-local-files`. A
   new `.local` file was added to `compose.yml` since the last bootstrap.
 - **yhub `/collaboration/ready/v1` answers `503`**: its postgres or valkey is
