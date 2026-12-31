@@ -19,7 +19,6 @@ import { AIGroupButton } from '../AI/AIButtonMIT';
 import { getCalloutFormattingToolbarItems } from '../custom-blocks';
 
 import { FileDownloadButton } from './FileDownloadButton';
-import { MarkdownButton } from './MarkdownButton';
 
 const ModalConfirmDownloadUnsafe = dynamic(
   () =>
@@ -96,9 +95,6 @@ export const BlockNoteToolbar = ({ aiAllowed }: { aiAllowed: boolean }) => {
         {conf?.AI_FEATURE_ENABLED && conf?.AI_FEATURE_LEGACY_ENABLED && (
           <AIGroupButton key="AIButton" />
         )}
-
-        {/* Extra button to convert from markdown to json */}
-        <MarkdownButton key="customButton" />
       </FormattingToolbar>
     );
   }, [
