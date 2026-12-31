@@ -8,6 +8,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(helm) env from chart-created or existing ConfigMaps and Secrets
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
 - ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
 - ✨(helm) add an opt-in cronjob purging the deleted documents #3153
@@ -70,6 +71,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(helm) the docspec deployment reads its own envFrom values
 - 🐛(loadtest) add a selector to each metric of the load-test dashboards #3179
 - 🐛(frontend) identify posthog users before reading feature flags #3104
 - 🐛(frontend) show the role given by an inherited link in the doc header #3054

@@ -20,6 +20,9 @@ spec:
   template:
     metadata:
       annotations:
+        {{- with (include "impress.envConfig.checksum" (dict "root" $ "components" (list "yProvider"))) }}
+        checksum/environment: {{ . }}
+        {{- end }}
         {{- with .Values.yProvider.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -53,9 +56,10 @@ spec:
           env:
             {{- $envVars | indent 12 }}
           {{- end }}
-          {{- if .Values.yProvider.envFrom }}
+          {{- $envFrom := include "impress.envConfig.envFrom" (dict "root" . "components" (list "yProvider") "extra" (.Values.yProvider.envFrom | default list)) }}
+          {{- if $envFrom }}
           envFrom:
-            {{- toYaml .Values.yProvider.envFrom | nindent 12 }}
+            {{- $envFrom | nindent 12 }}
           {{- end }}
           {{- with .Values.yProvider.securityContext }}
           securityContext:
