@@ -286,9 +286,9 @@ export const DocShareModal = ({ doc, onClose, isRootDoc = true }: Props) => {
               )}
               {canViewAccesses && (
                 <QuickSearch
-                  label={t('Search results', {
+                  label={t('Add people by name or email', {
                     description:
-                      'Accessible name or heading of the list of search results',
+                      'Accessible label of the field used to search for people to share a document with',
                   })}
                   onFilter={(str) => {
                     setInputValue(str);
