@@ -29,6 +29,11 @@ and this project adheres to
 - 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
 - 🐛(yhub) allow PostgreSQL PG environment settings and Unix sockets #3042
 
+### Security
+
+- 🔒️(backend) keep the content disposition when marking an attachment safe
+  #2804
+
 ## [v6.2.0] - 2026-12-17
 
 ### Added
