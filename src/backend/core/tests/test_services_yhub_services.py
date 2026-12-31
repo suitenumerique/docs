@@ -1,7 +1,6 @@
 """Test yhub services."""
 
 from base64 import b64encode
-from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth.models import AnonymousUser
@@ -10,6 +9,7 @@ import jwt
 import pytest
 import requests
 import responses
+from responses import matchers
 
 from core import models
 from core.factories import UserFactory
@@ -37,6 +37,18 @@ def yhub_settings(settings):
     settings.YHUB_API_TIMEOUT = 30
     settings.JWT_PRIVATE_KEY = PRIVATE_KEY
     settings.JWT_TOKEN_LIFETIME = 3600
+
+
+@pytest.fixture(name="yhub")
+def yhub_fixture():
+    """Mock the yhub API: a request that is not registered, or not sent, fails."""
+    with responses.RequestsMock() as mock:
+        yield mock
+
+
+def yhub_url(endpoint):
+    """Return the url of a yhub endpoint scoped to the document of the tests."""
+    return f"http://yhub:3002/collaboration/{endpoint}/v1/docs/{DOCUMENT.id!s}"
 
 
 def test_base_url_required(settings):
@@ -117,94 +129,79 @@ def test_auth_header_with_anonymous_user():
     assert payload["aud"] == Audiences.YHUB
 
 
-@patch("requests.request")
-def test_request(mock_request):
+def test_request(yhub):
     """Should send an authenticated request to the yhub API."""
-    mock_request.return_value.ok = True
+    yhub.post(
+        yhub_url("ydoc"),
+        match=[matchers.request_kwargs_matcher({"timeout": 30})],
+        json={"success": True},
+    )
     service = YHubService()
 
     response = service.request(
         "post", service.build_url("ydoc", DOCUMENT), data=b"body"
     )
 
-    assert response is mock_request.return_value
-    args, kwargs = mock_request.call_args
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
-    assert kwargs["data"] == b"body"
-    assert kwargs["timeout"] == 30
-    assert kwargs["headers"]["Authorization"].startswith("Bearer ")
+    assert response.json() == {"success": True}
+    request = yhub.calls[0].request
+    assert request.body == b"body"
+    assert request.headers["Authorization"].startswith("Bearer ")
     # asked of every endpoint: yhub answers its lib0 encoding otherwise
-    assert kwargs["headers"]["Accept"] == "application/json"
+    assert request.headers["Accept"] == "application/json"
 
 
-@patch("requests.request")
-def test_request_service_unavailable(mock_request):
+def test_request_service_unavailable(yhub):
     """Should raise ServiceUnavailableError when yhub cannot be reached."""
-    mock_request.side_effect = requests.RequestException("Connection error")
+    yhub.get(yhub_url("ydoc"), body=requests.ConnectionError("Connection error"))
 
     with pytest.raises(
         ServiceUnavailableError, match="Failed to connect to the yhub service"
     ):
-        YHubService().request(
-            "get", "http://yhub:3002/collaboration/ydoc/v1/docs/doc-id"
-        )
+        YHubService().request("get", yhub_url("ydoc"))
 
 
-@patch("requests.request")
-def test_request_error_status(mock_request):
+def test_request_error_status(yhub):
     """Should raise APIError, carrying the status, when yhub answers an error."""
-    mock_request.return_value.ok = False
-    mock_request.return_value.status_code = 403
-    mock_request.return_value.text = "Forbidden"
+    yhub.get(yhub_url("ydoc"), status=403, body="Forbidden")
 
     with pytest.raises(APIError, match="The yhub API answered 403") as excinfo:
-        YHubService().request(
-            "get", "http://yhub:3002/collaboration/ydoc/v1/docs/doc-id"
-        )
+        YHubService().request("get", yhub_url("ydoc"))
 
     assert excinfo.value.status_code == 403
 
 
-@patch("requests.request")
-def test_create_ydoc(mock_request):
+def test_create_ydoc(yhub):
     """Should post the raw update, unencoded, to the create-ydoc endpoint."""
-    mock_request.return_value.ok = True
+    yhub.post(yhub_url("create-ydoc"), json={"success": True})
     update = b"\x01\x02\x03\x04"
 
     response = YHubService().create_ydoc(DOCUMENT, update)
 
-    assert response is mock_request.return_value
-    args, kwargs = mock_request.call_args
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/create-ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
-    assert kwargs["data"] == update
+    assert response.status_code == 200
+    request = yhub.calls[0].request
+    assert request.body == update
+    assert request.headers["Content-Type"] == "application/octet-stream"
     # nobody to attribute the content to
-    assert "X-User-Id" not in kwargs["headers"]
+    assert "X-User-Id" not in request.headers
 
 
-@patch("requests.request")
-def test_create_ydoc_attributes_the_content_to_the_user(mock_request):
+def test_create_ydoc_attributes_the_content_to_the_user(yhub):
     """The content should be attributed to the user the service is bound to."""
-    mock_request.return_value.ok = True
     user = UserFactory.build()
+    yhub.post(
+        yhub_url("create-ydoc"),
+        match=[matchers.header_matcher({"X-User-Id": str(user.pk)})],
+        json={"success": True},
+    )
 
     YHubService(user=user).create_ydoc(DOCUMENT, b"\x01\x02\x03\x04")
 
-    _args, kwargs = mock_request.call_args
-    assert kwargs["headers"]["X-User-Id"] == str(user.pk)
+    assert len(yhub.calls) == 1
 
 
-@patch("requests.request")
-def test_create_ydoc_already_exists(mock_request):
+def test_create_ydoc_already_exists(yhub):
     """The strict create of yhub should surface as an APIError carrying the 409."""
-    mock_request.return_value.ok = False
-    mock_request.return_value.status_code = 409
-    mock_request.return_value.text = "Document already exists"
+    yhub.post(yhub_url("create-ydoc"), status=409, body="Document already exists")
 
     with pytest.raises(APIError) as excinfo:
         YHubService().create_ydoc(DOCUMENT, b"\x01\x02\x03\x04")
@@ -212,119 +209,104 @@ def test_create_ydoc_already_exists(mock_request):
     assert excinfo.value.status_code == 409
 
 
-@patch("requests.request")
-def test_migrate(mock_request):
+def test_migrate(yhub):
     """Should ask yhub to replay the legacy history, and answer what it did."""
-    mock_request.return_value.ok = True
-    mock_request.return_value.json.return_value = {
-        "status": "ok",
-        "message": "Migration completed",
-        "migrated": True,
-        "versions": 12,
-        "applied": 9,
-        "durationMs": 1234,
-    }
+    yhub.post(
+        yhub_url("migrate"),
+        match=[
+            # not forced unless asked for
+            matchers.query_param_matcher({}),
+            # reading every version of a document takes longer than any other call
+            matchers.request_kwargs_matcher({"timeout": 600}),
+        ],
+        json={
+            "status": "ok",
+            "message": "Migration completed",
+            "migrated": True,
+            "versions": 12,
+            "applied": 9,
+            "durationMs": 1234,
+        },
+    )
 
     result = YHubService().migrate(DOCUMENT)
 
     assert result["status"] == "ok"
     assert result["applied"] == 9
-    args, kwargs = mock_request.call_args
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/migrate/v1/docs/{DOCUMENT.id!s}",
-    )
-    # reading every version of a document takes longer than any other call
-    assert kwargs["timeout"] == 600
 
 
-@patch("requests.request")
-def test_migrate_forced(mock_request):
+def test_migrate_forced(yhub):
     """Forcing a document that is already migrated should be asked for explicitly."""
-    mock_request.return_value.ok = True
-    mock_request.return_value.json.return_value = {"status": "ok"}
+    yhub.post(
+        yhub_url("migrate"),
+        match=[matchers.query_param_matcher({"force": "true"})],
+        json={"status": "ok"},
+    )
 
     YHubService().migrate(DOCUMENT, force=True)
 
-    args, _kwargs = mock_request.call_args
-    assert args[1].endswith("?force=true")
+    assert len(yhub.calls) == 1
 
 
-@patch("requests.request")
-def test_delete_ydoc(mock_request):
+def test_delete_ydoc(yhub):
     """Should ask yhub to delete the document, on its built-in endpoint."""
-    mock_request.return_value.ok = True
+    yhub.delete(
+        yhub_url("ydoc"),
+        # a soft deletion: the hard one is `erase_ydoc`
+        match=[matchers.query_param_matcher({})],
+        json={"deletedAt": 1796803920040, "hard": False, "by": "system"},
+    )
 
     response = YHubService().delete_ydoc(DOCUMENT)
 
-    assert response is mock_request.return_value
-    args, _kwargs = mock_request.call_args
-    assert args == (
-        "delete",
-        f"http://yhub:3002/collaboration/ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
+    assert response.status_code == 200
 
 
-@patch("requests.request")
-def test_restore_ydoc(mock_request):
+def test_restore_ydoc(yhub):
     """Should ask yhub to bring the document back, on our own endpoint."""
-    mock_request.return_value.ok = True
+    # yhub has a built-in route to delete a document but none to restore one
+    yhub.post(yhub_url("restore-ydoc"), json={"success": True})
 
     response = YHubService().restore_ydoc(DOCUMENT)
 
-    assert response is mock_request.return_value
-    args, _kwargs = mock_request.call_args
-    # yhub has a built-in route to delete a document but none to restore one
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/restore-ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
+    assert response.status_code == 200
 
 
-@patch("requests.request")
-def test_reset_ydoc(mock_request):
+def test_reset_ydoc(yhub):
     """Should ask yhub to erase the content of the document."""
-    mock_request.return_value.ok = True
     user = UserFactory.build()
+    yhub.post(
+        yhub_url("reset-ydoc"),
+        # who erased the content, for the record yhub keeps of the deletion it does
+        match=[matchers.header_matcher({"X-User-Id": str(user.pk)})],
+        json={"success": True},
+    )
 
     response = YHubService(user=user).reset_ydoc(DOCUMENT)
 
-    assert response is mock_request.return_value
-    args, kwargs = mock_request.call_args
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/reset-ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
-    # who erased the content, for the record yhub keeps of the deletion it does
-    assert kwargs["headers"]["X-User-Id"] == str(user.pk)
+    assert response.status_code == 200
 
 
-YDOC_URL = f"http://yhub:3002/collaboration/ydoc/v1/docs/{DOCUMENT.id!s}"
-
-
-def test_erase_ydoc():
+def test_erase_ydoc(yhub):
     """Should ask yhub for a hard deletion of the document, final for its room."""
-    with responses.RequestsMock() as yhub:
-        yhub.delete(
-            YDOC_URL,
-            match=[responses.matchers.query_param_matcher({"hard": "true"})],
-            json={"deletedAt": 1796803920040, "hard": True, "by": "system"},
-        )
+    yhub.delete(
+        yhub_url("ydoc"),
+        match=[matchers.query_param_matcher({"hard": "true"})],
+        json={"deletedAt": 1796803920040, "hard": True, "by": "system"},
+    )
 
-        YHubService().erase_ydoc(DOCUMENT.id)
+    YHubService().erase_ydoc(DOCUMENT.id)
 
-        assert len(yhub.calls) == 1
+    assert len(yhub.calls) == 1
 
 
-@patch("requests.request")
-def test_restore_ydoc_erased_content(mock_request):
+def test_restore_ydoc_erased_content(yhub):
     """A document whose content was erased should report the conflict it is."""
-    mock_request.return_value.ok = False
-    mock_request.return_value.status_code = 409
-    mock_request.return_value.text = '{"error": "Document content was erased"}'
-    mock_request.return_value.json.return_value = {
-        "error": "Document content was erased"
-    }
+    yhub.post(
+        yhub_url("restore-ydoc"),
+        status=409,
+        json={"error": "Document content was erased"},
+    )
 
     with pytest.raises(APIError) as excinfo:
         YHubService().restore_ydoc(DOCUMENT)
@@ -333,85 +315,69 @@ def test_restore_ydoc_erased_content(mock_request):
     assert "Document content was erased" in str(excinfo.value)
 
 
-@patch("requests.request")
-def test_reset_connections(mock_request):
+def test_reset_connections(yhub):
     """Should ask yhub to re-check every connection of the document."""
-    mock_request.return_value.ok = True
+    yhub.post(yhub_url("reset-connections"), json={"success": True})
 
     response = YHubService().reset_connections(DOCUMENT)
 
-    assert response is mock_request.return_value
-    args, kwargs = mock_request.call_args
-    assert args == (
-        "post",
-        f"http://yhub:3002/collaboration/reset-connections/v1/docs/{DOCUMENT.id!s}",
-    )
+    assert response.status_code == 200
     # no user named: every connection of the document is re-checked
-    assert "X-User-Id" not in kwargs["headers"]
+    assert "X-User-Id" not in yhub.calls[0].request.headers
 
 
-@patch("requests.request")
-def test_reset_connections_of_a_single_user(mock_request):
+def test_reset_connections_of_a_single_user(yhub):
     """Naming a user should restrict the re-check to their own connections."""
-    mock_request.return_value.ok = True
     user = UserFactory.build()
+    yhub.post(
+        yhub_url("reset-connections"),
+        match=[matchers.header_matcher({"X-User-Id": str(user.pk)})],
+        json={"success": True},
+    )
 
     # the user whose access changed, not the one making the call
     YHubService(user=UserFactory.build()).reset_connections(DOCUMENT, user.pk)
 
-    _args, kwargs = mock_request.call_args
-    assert kwargs["headers"]["X-User-Id"] == str(user.pk)
+    assert len(yhub.calls) == 1
 
 
-@patch("requests.request")
-def test_get_ydoc(mock_request):
+def test_get_ydoc(yhub):
     """Should return the raw update the collaboration server holds."""
-    mock_request.return_value.ok = True
-    mock_request.return_value.json.return_value = {
-        "doc": b64encode(b"\x01\x02raw yjs update").decode()
-    }
+    # the built-in endpoint, which answers the update base64 encoded in json
+    yhub.get(
+        yhub_url("ydoc"),
+        match=[matchers.header_matcher({"Accept": "application/json"})],
+        json={"doc": b64encode(b"\x01\x02raw yjs update").decode()},
+    )
 
     update = YHubService().get_ydoc(DOCUMENT)
 
     assert update == b"\x01\x02raw yjs update"
-    args, kwargs = mock_request.call_args
-    # the built-in endpoint, which answers the update base64 encoded in json
-    assert args == (
-        "get",
-        f"http://yhub:3002/collaboration/ydoc/v1/docs/{DOCUMENT.id!s}",
-    )
-    assert kwargs["headers"]["Accept"] == "application/json"
 
 
-@patch("requests.request")
-def test_get_ydoc_without_content(mock_request):
+def test_get_ydoc_without_content(yhub):
     """A document the collaboration server holds no content for should return None."""
-    mock_request.return_value.ok = True
     # a room with no content answers the encoding of an empty document
-    mock_request.return_value.json.return_value = {
-        "doc": b64encode(b"\x00\x00").decode()
-    }
+    yhub.get(yhub_url("ydoc"), json={"doc": b64encode(b"\x00\x00").decode()})
 
     assert YHubService().get_ydoc(DOCUMENT) is None
 
 
-@patch("requests.request")
-def test_get_ydoc_unreadable_answer(mock_request):
+def test_get_ydoc_unreadable_answer(yhub):
     """An answer we cannot read a document out of should raise, never look empty."""
-    mock_request.return_value.ok = True
-    mock_request.return_value.json.return_value = {"unexpected": "payload"}
+    yhub.get(yhub_url("ydoc"), json={"unexpected": "payload"})
 
     with pytest.raises(APIError):
         YHubService().get_ydoc(DOCUMENT)
 
 
-@patch("requests.request")
-def test_request_error_reports_what_yhub_said(mock_request):
+def test_request_error_reports_what_yhub_said(yhub):
     """The message yhub puts in its json error should travel with the status."""
-    mock_request.return_value.ok = False
-    mock_request.return_value.status_code = 409
-    mock_request.return_value.text = '{"error": "Document already exists"}'
-    mock_request.return_value.json.return_value = {"error": "Document already exists"}
+    yhub.post(
+        yhub_url("create-ydoc"),
+        status=409,
+        json={"error": "Document already exists"},
+    )
 
     with pytest.raises(APIError, match="Document already exists") as excinfo:
         YHubService().create_ydoc(DOCUMENT, b"\x01\x02update")
@@ -419,13 +385,9 @@ def test_request_error_reports_what_yhub_said(mock_request):
     assert excinfo.value.status_code == 409
 
 
-@patch("requests.request")
-def test_request_error_without_json_body(mock_request):
+def test_request_error_without_json_body(yhub):
     """An error from something else on the way should be reported all the same."""
-    mock_request.return_value.ok = False
-    mock_request.return_value.status_code = 502
-    mock_request.return_value.text = "<html>Bad Gateway</html>"
-    mock_request.return_value.json.side_effect = ValueError("not json")
+    yhub.get(yhub_url("ydoc"), status=502, body="<html>Bad Gateway</html>")
 
     with pytest.raises(APIError, match="answered 502") as excinfo:
         YHubService().get_ydoc(DOCUMENT)
