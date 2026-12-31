@@ -10,6 +10,7 @@ from requests.exceptions import RequestException
 from rest_framework.test import APIClient
 
 from core import factories
+from core.services.cors_proxy import FetchResource, UpstreamFailure
 from core.tests.utils.csp import DENY_ALL, assert_csp
 
 pytestmark = pytest.mark.django_db
@@ -35,7 +36,7 @@ pytestmark = pytest.mark.django_db
         ({"default-src": None}, ["data:"]),
     ],
 )
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_policy(
     mock_getaddrinfo, settings, directives, proxy_images
@@ -50,7 +51,7 @@ def test_api_docs_cors_proxy_policy(
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -75,7 +76,7 @@ def test_api_docs_cors_proxy_policy(
     assert_csp(client.get("/api/v1.0/config/"), ordinary or None)
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
     """
@@ -86,7 +87,7 @@ def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -102,7 +103,7 @@ def test_api_docs_cors_proxy_url_with_surrounding_whitespace(mock_getaddrinfo):
     assert b"".join(response.streaming_content) == b"image-data"
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
     """Test the CORS proxy API for documents with an anonymous user and a non-public document."""
@@ -110,7 +111,7 @@ def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -126,7 +127,7 @@ def test_api_docs_cors_proxy_anonymous_document_not_public(mock_getaddrinfo):
     }
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     mock_getaddrinfo,
@@ -139,7 +140,7 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     user = factories.UserFactory()
@@ -160,7 +161,7 @@ def test_api_docs_cors_proxy_authenticated_user_accessing_protected_doc(
     assert b"".join(response.streaming_content) == b"image-data"
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
     mock_getaddrinfo,
@@ -173,7 +174,7 @@ def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     user = factories.UserFactory()
@@ -192,7 +193,7 @@ def test_api_docs_cors_proxy_authenticated_not_accessing_restricted_doc(
     }
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_unsupported_media_type(mock_getaddrinfo):
     """Test the CORS proxy API for documents with an unsupported media type."""
@@ -200,7 +201,7 @@ def test_api_docs_cors_proxy_unsupported_media_type(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -213,7 +214,7 @@ def test_api_docs_cors_proxy_unsupported_media_type(mock_getaddrinfo):
     assert response.json() == {"detail": "Invalid URL used."}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_redirect(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a redirect."""
@@ -221,7 +222,7 @@ def test_api_docs_cors_proxy_redirect(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -239,7 +240,7 @@ def test_api_docs_cors_proxy_redirect(mock_getaddrinfo):
     assert response.json() == {"detail": "Invalid URL used."}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_url_not_returning_200(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a URL that does not return 200."""
@@ -247,7 +248,7 @@ def test_api_docs_cors_proxy_url_not_returning_200(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -281,7 +282,7 @@ def test_api_docs_cors_proxy_invalid_url(url_to_fetch):
     assert response.json() == {"detail": "['Enter a valid URL.']"}
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_request_failed(mock_getaddrinfo):
     """Test the CORS proxy API for documents with a request failed."""
@@ -289,7 +290,7 @@ def test_api_docs_cors_proxy_request_failed(mock_getaddrinfo):
 
     # Mock DNS resolution to return a public IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
     ]
 
     client = APIClient()
@@ -379,7 +380,7 @@ def test_api_docs_cors_proxy_blocks_link_local(url_to_fetch):
     assert response.json()["detail"] == "Invalid URL used."
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_blocks_dns_rebinding_to_private_ip(mock_getaddrinfo):
     """Test that the CORS proxy API blocks DNS rebinding attacks to private IPs."""
@@ -387,7 +388,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_private_ip(mock_getaddrinfo
 
     # Mock DNS resolution to return a private IP address
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 443))
     ]
 
     client = APIClient()
@@ -400,7 +401,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_private_ip(mock_getaddrinfo
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 @responses.activate
 def test_api_docs_cors_proxy_blocks_dns_rebinding_to_localhost(mock_getaddrinfo):
     """Test that the CORS proxy API blocks DNS rebinding attacks to localhost."""
@@ -408,7 +409,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_localhost(mock_getaddrinfo)
 
     # Mock DNS resolution to return localhost
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 0))
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443))
     ]
 
     client = APIClient()
@@ -421,7 +422,7 @@ def test_api_docs_cors_proxy_blocks_dns_rebinding_to_localhost(mock_getaddrinfo)
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 def test_api_docs_cors_proxy_handles_dns_resolution_failure(mock_getaddrinfo):
     """Test that the CORS proxy API handles DNS resolution failures gracefully."""
     document = factories.DocumentFactory(link_reach="public")
@@ -439,7 +440,7 @@ def test_api_docs_cors_proxy_handles_dns_resolution_failure(mock_getaddrinfo):
     mock_getaddrinfo.assert_called_once()
 
 
-@unittest.mock.patch("core.api.viewsets.socket.getaddrinfo")
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
 def test_api_docs_cors_proxy_blocks_multiple_resolved_ips_if_any_private(
     mock_getaddrinfo,
 ):
@@ -448,8 +449,8 @@ def test_api_docs_cors_proxy_blocks_multiple_resolved_ips_if_any_private(
 
     # Mock DNS resolution to return both public and private IPs
     mock_getaddrinfo.return_value = [
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0)),
-        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443)),
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 443)),
     ]
 
     client = APIClient()
@@ -460,3 +461,144 @@ def test_api_docs_cors_proxy_blocks_multiple_resolved_ips_if_any_private(
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid URL used."
     mock_getaddrinfo.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "reach,authenticated,expected",
+    [
+        ("authenticated", False, 401),
+        ("restricted", True, 403),
+    ],
+)
+@unittest.mock.patch("core.services.cors_proxy.fetch")
+def test_api_docs_cors_proxy_access_precedes_fetch(
+    mock_fetch, reach, authenticated, expected
+):
+    """Denied requests do not start an outbound fetch."""
+    document = factories.DocumentFactory(link_reach=reach)
+    client = APIClient()
+    if authenticated:
+        client.force_login(factories.UserFactory())
+    response = client.get(
+        f"/api/v1.0/documents/{document.id}/cors-proxy/",
+        {"url": "https://example.com/image"},
+    )
+    assert response.status_code == expected
+    mock_fetch.assert_not_called()
+
+
+@unittest.mock.patch("core.services.cors_proxy.fetch")
+def test_api_docs_cors_proxy_closes_unstarted_stream(mock_fetch):
+    """Closing an unstarted stream releases the upstream resources."""
+    upstream = unittest.mock.Mock(
+        status_code=200, headers={"Content-Type": "image/png"}
+    )
+    session = unittest.mock.Mock()
+    mock_fetch.return_value = FetchResource(upstream, session)
+    document = factories.DocumentFactory(link_reach="public")
+    response = APIClient().get(
+        f"/api/v1.0/documents/{document.id}/cors-proxy/",
+        {"url": " https://example.com/image "},
+        HTTP_USER_AGENT="client",
+        HTTP_ACCEPT="*/*",
+    )
+    assert response.status_code == 200
+    mock_fetch.assert_called_once_with(
+        "https://example.com/image",
+        headers={"User-Agent": "client", "Accept": "*/*"},
+    )
+    response.close()
+    upstream.close.assert_called_once_with()
+    session.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "case", ["http_error", "non_image", "partial", "read_error", "complete"]
+)
+@unittest.mock.patch("core.services.cors_proxy.fetch")
+def test_api_docs_cors_proxy_resource_lifecycle(mock_fetch, case):
+    """Release upstream resources in each response lifecycle."""
+    upstream = unittest.mock.Mock(
+        status_code=200, headers={"Content-Type": "image/png"}
+    )
+    if case == "http_error":
+        upstream.raise_for_status.side_effect = RequestException("upstream error")
+    if case == "non_image":
+        upstream.headers["Content-Type"] = "text/html"
+
+    def chunks():
+        yield b"image"
+        if case == "read_error":
+            raise OSError("read error")
+        yield b"data"
+
+    upstream.iter_content.return_value = chunks()
+    session = unittest.mock.Mock()
+    mock_fetch.return_value = FetchResource(upstream, session)
+    document = factories.DocumentFactory(link_reach="public")
+    response = APIClient().get(
+        f"/api/v1.0/documents/{document.id}/cors-proxy/",
+        {"url": "https://example.com/image"},
+    )
+    if case in ("http_error", "non_image"):
+        assert response.status_code == 400
+        assert response.json() == {"detail": "Invalid URL used."}
+    else:
+        assert response.status_code == 200
+        if case == "partial":
+            assert next(response.streaming_content) == b"image"
+        elif case == "read_error":
+            with pytest.raises(OSError, match="read error"):
+                list(response.streaming_content)
+        else:
+            assert b"".join(response.streaming_content) == b"imagedata"
+    response.close()
+    upstream.close.assert_called_once_with()
+    session.close.assert_called_once_with()
+
+
+@unittest.mock.patch("core.services.cors_proxy.fetch")
+def test_api_docs_cors_proxy_tls_failure_mapping(mock_fetch):
+    """Map TLS failures to the existing fetch error."""
+    mock_fetch.side_effect = UpstreamFailure("certificate verification failed")
+    document = factories.DocumentFactory(link_reach="public")
+    response = APIClient().get(
+        f"/api/v1.0/documents/{document.id}/cors-proxy/",
+        {"url": "https://example.com/image"},
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid URL used."}
+
+
+@pytest.mark.parametrize(
+    "content_type, expected", [("image/png", 302), ("text/html", 400)]
+)
+@unittest.mock.patch("core.services.cors_proxy.socket.getaddrinfo")
+@responses.activate
+def test_api_docs_cors_proxy_redirect_first_response(mock_dns, content_type, expected):
+    """Apply the image gate to the first response without following redirects."""
+    mock_dns.return_value = [
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443))
+    ]
+    url = "https://example.com/image"
+    responses.get(
+        url,
+        body=b"image",
+        status=302,
+        headers={
+            "Location": "https://other.example/image",
+            "Content-Type": content_type,
+        },
+    )
+    document = factories.DocumentFactory(link_reach="public")
+    response = APIClient().get(
+        f"/api/v1.0/documents/{document.id}/cors-proxy/", {"url": url}
+    )
+    assert response.status_code == expected
+    if expected == 302:
+        assert response["Content-Type"] == "image/png"
+        assert b"".join(response.streaming_content) == b"image"
+    else:
+        assert response.json() == {"detail": "Invalid URL used."}
+    assert len(responses.calls) == 1
+    response.close()
