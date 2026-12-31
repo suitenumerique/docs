@@ -167,18 +167,12 @@ jwtKeys:
 ingress:
   enabled: true
   host: docs.127.0.0.1.nip.io
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 100m
 
 ingressCollaborationWS:
   enabled: true
   host: docs.127.0.0.1.nip.io
 
 ingressCollaborationApi:
-  enabled: true
-  host: docs.127.0.0.1.nip.io
-
-ingressAdmin:
   enabled: true
   host: docs.127.0.0.1.nip.io
 
@@ -189,16 +183,21 @@ posthog:
   ingressAssets:
     enabled: false
 
-ingressMedia:
-  enabled: true
-  host: docs.127.0.0.1.nip.io
-
-  annotations:
-    nginx.ingress.kubernetes.io/auth-url: https://docs.127.0.0.1.nip.io/api/v1.0/documents/media-auth/
-    nginx.ingress.kubernetes.io/auth-response-headers: "Authorization, X-Amz-Date, X-Amz-Content-SHA256"
-    nginx.ingress.kubernetes.io/upstream-vhost: minio-dev-backend-minio.impress.svc.cluster.local:9000
-    nginx.ingress.kubernetes.io/rewrite-target: /docs-media-storage/$1
-
 serviceMedia:
   host: minio-dev-backend-minio.impress.svc.cluster.local
   port: 9000
+
+# An nginx proxy in front of the backend serves /api, /external_api, /admin,
+# /static and /media (after the backend authorized the request). Its Ingress
+# needs no annotation of a specific ingress controller. The body size below is
+# the setting of ingress-nginx: use the one of your controller.
+backendProxy:
+  enabled: true
+  locations:
+    media:
+      bucket: docs-media-storage # AWS_STORAGE_BUCKET_NAME
+  ingress:
+    enabled: true
+    host: docs.127.0.0.1.nip.io
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 20m

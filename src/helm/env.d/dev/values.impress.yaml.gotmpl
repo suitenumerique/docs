@@ -296,18 +296,12 @@ docSpec:
 ingress:
   enabled: true
   host: docs.127.0.0.1.nip.io
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 20m
 
 ingressCollaborationWS:
   enabled: true
   host: docs.127.0.0.1.nip.io
 
 ingressCollaborationApi:
-  enabled: true
-  host: docs.127.0.0.1.nip.io
-
-ingressAdmin:
   enabled: true
   host: docs.127.0.0.1.nip.io
 
@@ -318,22 +312,28 @@ posthog:
   ingressAssets:
     enabled: false
 
-ingressMedia:
-  enabled: true
-  host: docs.127.0.0.1.nip.io
-
-  annotations:
-    nginx.ingress.kubernetes.io/auth-url: https://docs.127.0.0.1.nip.io/api/v1.0/documents/media-auth/
-    nginx.ingress.kubernetes.io/auth-response-headers: "Authorization, X-Amz-Date, X-Amz-Content-SHA256"
-    nginx.ingress.kubernetes.io/upstream-vhost: dev-backend-minio.impress.svc.cluster.local:9000
-    nginx.ingress.kubernetes.io/rewrite-target: /docs-media-storage/$1
-
 serviceMedia:
   host: dev-backend-minio.impress.svc.cluster.local
   port: 9000
 
+# The backend paths go through the nginx proxy of the chart, which needs no
+# annotation of the ingress controller, except for its body size.
+backendProxy:
+  enabled: true
+  replicas: 1
+  metrics:
+    enabled: true
+  locations:
+    media:
+      bucket: docs-media-storage
+  ingress:
+    enabled: true
+    host: docs.127.0.0.1.nip.io
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 20m
+
 # One ServiceMonitor per component whose metrics are enabled above — backend,
-# yhub, yhub-worker — for the Prometheus of the prometheus release
+# yhub, yhub-worker, backend proxy — for the Prometheus of the prometheus release
 # (values.prometheus.yaml.gotmpl), which selects every monitor of the
 # namespace. The docs-metrics Secret the scrapes present is created there too.
 serviceMonitor:

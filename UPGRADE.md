@@ -126,6 +126,60 @@ continues to protect error responses outside the excluded paths.
         replicas: 1
         args: ["celery", "-A", "impress.celery_app", "worker", "-l", "INFO", "-Q", "mail", "-n", "impress@%h"]
   ```
+- The Helm chart can route the backend paths through an nginx proxy,
+  `backendProxy`, so that the chart works with any ingress controller. The
+  ingress controller sends `/api`, `/external_api`, `/admin`, `/static`,
+  `/media` and the redirects to the proxy, through the new Ingress
+  `backendProxy.ingress`, which needs no annotation of a specific controller.
+  The frontend, yhub and PostHog ingresses do not change.
+
+  These values are deprecated, because they need ingress-nginx annotations.
+  The next major release removes them:
+  - the `/api` and `/external_api` paths of `ingress`. `ingress` itself stays,
+    for the frontend
+  - `ingressAdmin`, replaced by `backendProxy.locations.admin`
+  - `ingressMedia`, replaced by `backendProxy.locations.media`
+  - `ingressRedirects`, replaced by `backendProxy.redirects`
+
+  The proxy sends the request headers to the backend as it gets them from the
+  ingress controller, `X-Forwarded-For` and `X-Forwarded-Proto` included. Do
+  not change `NUM_PROXIES`.
+
+  To move to the proxy without downtime, do these steps:
+  1. Set `backendProxy.enabled: true` and configure the media location (see
+     "With the backend proxy of the Helm chart" in `documentation/s3.md`).
+     Deploy. The proxy starts, and the old ingresses still serve the traffic.
+  2. Check that the proxy pods are ready.
+  3. Set `backendProxy.ingress.enabled: true` and give it the host, the
+     additional hosts, the class, the TLS settings and the annotations of
+     `ingress`. Set
+     `ingressAdmin.enabled`, `ingressMedia.enabled` and
+     `ingressRedirects.enabled` to `false`: the chart refuses them with the
+     new Ingress. Deploy. `ingress` keeps only `/` for the frontend.
+
+  Each ingress-nginx annotation of the old ingresses has a replacement:
+
+  | Annotation | Replacement |
+  |---|---|
+  | `proxy-body-size` | `backendProxy.clientMaxBodySize` (20m by default), and the setting of your controller in `backendProxy.ingress.annotations` |
+  | `whitelist-source-range` on `ingress`, `cert-manager.io/*` | `backendProxy.ingress.annotations`: they configure the controller and its certificate. An annotation there applies to every backend path |
+  | `whitelist-source-range` on `ingressAdmin` only | a rule in `backendProxy.locations.admin.snippet`. nginx sees the controller as the client: trust its address first, for example `set_real_ip_from 10.0.0.0/8; real_ip_header X-Forwarded-For; allow 203.0.113.0/24; deny all;` |
+  | `proxy-read-timeout`, `proxy-send-timeout`, `proxy-connect-timeout`, `proxy-buffer-size` | `backendProxy.serverSnippet` or `backendProxy.locations.<name>.snippet` (`proxy_read_timeout 300s;`). The annotation on `backendProxy.ingress` sets only the hop from the controller to the proxy |
+  | `upstream-vhost` on `ingress` | `backendProxy.hostHeader` |
+  | `auth-url`, `auth-response-headers` on `ingressMedia` | built into `backendProxy.locations.media`, which calls the backend in the cluster |
+  | `rewrite-target` on `ingressMedia` | `backendProxy.locations.media.bucket` |
+  | `backend-protocol: HTTPS` on `ingressMedia` | `backendProxy.locations.media.scheme: https`. The proxy also checks the certificate |
+  | `upstream-vhost` on `ingressMedia` | `backendProxy.locations.media.host`, if it is not `serviceMedia.host` |
+  | `configuration-snippet` | `backendProxy.locations.<name>.snippet`. The media location always sends the `Content-Security-Policy` of the old default |
+  | `auth-url`, `auth-signin` on `ingressAdmin` (for example oauth2-proxy) | `backendProxy.locations.admin.snippet` and `backendProxy.extraLocations` |
+  | `permanent-redirect` of `ingressRedirects.rules` | `backendProxy.redirects`, with the same `from`, `to` and `code`. A redirect applies to every host of `backendProxy.ingress`: a redirect on a host of its own (`host` of a rule) needs a location in `backendProxy.extraLocations` with a test on `$host` |
+- The Helm chart no longer has `ingressMetrics`. The chart refuses
+  `ingressMetrics.enabled: true`. For a Prometheus inside the cluster, use
+  `serviceMonitor` or `podMonitor`: they scrape each pod. For a Prometheus
+  outside of the cluster, publish the metrics with a location of the backend
+  proxy (see "A Prometheus outside of the cluster" in
+  `documentation/metrics.md`). The metrics are then on the host of the
+  application, not on a host of their own.
 - To move from ProConnect to accounts, `python manage.py migrate_users_to_accounts`
   replaces the ProConnect subs of the users by accounts subs (django-lasuite,
   settings `OIDC_OP_USERS_IMPORT_ENDPOINT` and `OIDC_OP_URL`). Docs leaves out

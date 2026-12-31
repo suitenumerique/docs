@@ -2,7 +2,7 @@
 {{- $fullName := include "impress.yhub.worker.fullname" . -}}
 {{- $component := "yhub-worker" -}}
 # The worker serves nothing but its metrics, so this Service only exists with
-# them: it is what the metrics ingress routes to.
+# them: it is what the ServiceMonitor of the worker selects.
 apiVersion: v1
 kind: Service
 metadata:

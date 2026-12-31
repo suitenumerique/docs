@@ -1,9 +1,9 @@
 {{- /*
 One ServiceMonitor per component whose metrics are enabled — the backend, the
-yhub server, the yhub worker — for a Prometheus Operator inside the cluster.
-Each pod behind the Service becomes a target of its own, scraped with the bearer
-token the component checks, so nothing goes through the ingress and no replica
-is missed. The job is named after the component.
+yhub server, the yhub worker, the backend proxy — for a Prometheus Operator
+inside the cluster. Each pod behind the Service becomes a target of its own,
+scraped with the bearer token the component checks (none for the proxy), so
+nothing goes through the ingress and no replica is missed. The job is named after the component.
 */ -}}
 {{- if .Values.serviceMonitor.enabled -}}
 {{- $monitor := .Values.serviceMonitor -}}

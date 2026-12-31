@@ -380,44 +380,6 @@ Requires a dict with "root" (top level scope) and "path" (where to serve them)
 {{- end }}
 
 {{/*
-One exact path of the metrics ingress.
-
-Requires a dict with "root", "path", "service" and "port"
-*/}}
-{{- define "impress.ingressMetrics.path" -}}
-- path: {{ .path | quote }}
-  {{- if semverCompare ">=1.18-0" .root.Capabilities.KubeVersion.GitVersion }}
-  pathType: Exact
-  {{- end }}
-  backend:
-    {{- if semverCompare ">=1.19-0" .root.Capabilities.KubeVersion.GitVersion }}
-    service:
-      name: {{ .service }}
-      port:
-        number: {{ .port }}
-    {{- else }}
-    serviceName: {{ .service }}
-    servicePort: {{ .port }}
-    {{- end }}
-{{- end }}
-
-{{/*
-Every path of the metrics ingress: the backend, and the two halves of yhub when
-their metrics are enabled. Distinct exact paths on one host, so that one ingress
-and one address filter cover them all without rewriting anything — each service
-is told to serve its metrics on the path it is published at.
-*/}}
-{{- define "impress.ingressMetrics.paths" -}}
-{{ include "impress.ingressMetrics.path" (dict "root" . "path" .Values.ingressMetrics.path "service" (include "impress.backend.fullname" .) "port" .Values.backend.service.port) }}
-{{- if and .Values.yhub.enabled .Values.yhub.metrics.enabled }}
-{{ include "impress.ingressMetrics.path" (dict "root" . "path" .Values.yhub.metrics.path "service" (include "impress.yhub.fullname" .) "port" .Values.yhub.metrics.port) }}
-{{- if .Values.yhub.worker.enabled }}
-{{ include "impress.ingressMetrics.path" (dict "root" . "path" .Values.yhub.metrics.workerPath "service" (printf "%s-metrics" (include "impress.yhub.worker.fullname" .)) "port" .Values.yhub.metrics.port) }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{/*
 Environment enabling the prometheus metrics of the backend on the django
 container, and on it only: the celery worker serves no request, so its metrics
 would never be read. A pod is only ever scraped over plain http — TLS ends at
@@ -469,7 +431,8 @@ key: {{ $ref.key | quote }}
 The components whose metrics are enabled, as the monitors see them: one entry
 per pod kind to scrape, with the labels selecting it (its Service and its pods
 carry the same ones), the name of the port — the same on the Service and on the
-container — and the path the process serves on.
+container — and the path the process serves on. The exporter of the backend
+proxy checks no token ("noAuth"): it publishes only the counters of nginx.
 
 Requires top level scope
 */}}
@@ -485,6 +448,9 @@ Requires top level scope
 {{- $envVars := merge (dict) ((.Values.yhub.worker | default dict).envVars | default dict) (.Values.yhub.envVars | default dict) -}}
 {{- $targets = append $targets (dict "name" (include "impress.yhub.worker.fullname" .) "component" "yhub-worker" "port" "metrics" "path" .Values.yhub.metrics.workerPath "metrics" .Values.yhub.metrics "envVars" $envVars) -}}
 {{- end -}}
+{{- end -}}
+{{- if and .Values.backendProxy.enabled .Values.backendProxy.metrics.enabled -}}
+{{- $targets = append $targets (dict "name" (include "impress.backendProxy.fullname" .) "component" "backend-proxy" "port" "metrics" "path" "/metrics" "noAuth" true) -}}
 {{- end -}}
 {{- toJson $targets -}}
 {{- end }}
@@ -507,10 +473,12 @@ Requires a dict with "target" (an entry of impress.metrics.targets) and
   scrapeTimeout: {{ . }}
   {{- end }}
   honorLabels: {{ .monitor.honorLabels }}
+  {{- if not .target.noAuth }}
   authorization:
     type: Bearer
     credentials:
       {{- include "impress.metrics.apiKeySecret" (dict "name" .target.name "metrics" .target.metrics "envVars" .target.envVars) | nindent 6 }}
+  {{- end }}
   {{- with .monitor.relabelings }}
   relabelings:
     {{- toYaml . | nindent 4 }}
@@ -519,4 +487,68 @@ Requires a dict with "target" (an entry of impress.metrics.targets) and
   metricRelabelings:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- end }}
+
+{{/*
+Full name for the nginx proxy in front of the backend
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.fullname" -}}
+{{ include "impress.fullname" . }}-backend-proxy
+{{- end }}
+
+{{/*
+Full DNS name of a Service of the release. nginx resolves its upstreams at run
+time with its own resolver, which does not use the search domains of the pod.
+
+Requires a dict with "root" (top level scope) and "service" (its short name)
+*/}}
+{{- define "impress.backendProxy.serviceFqdn" -}}
+{{ .service }}.{{ .root.Release.Namespace }}.svc.{{ .root.Values.backendProxy.clusterDomain }}
+{{- end }}
+
+{{/*
+Headers of a location that proxies to the backend. Set in each location rather
+than once in the server block: nginx drops every inherited proxy_set_header
+from a location that sets one of its own, as a snippet can. The other request
+headers, X-Forwarded-For and X-Forwarded-Proto included, go to the backend as
+the ingress controller sent them.
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.backendHeaders" -}}
+proxy_set_header Host {{ .Values.backendProxy.hostHeader }};
+proxy_set_header Connection "";
+{{- end }}
+
+{{/*
+Host header sent to the media storage. The backend signs it (SigV4) with the
+host of its S3 endpoint, which has the port only when it is not the default one.
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.mediaHost" -}}
+{{- $media := .Values.backendProxy.locations.media -}}
+{{- if $media.host -}}
+{{ $media.host }}
+{{- else if has (int .Values.serviceMedia.port) (list 80 443) -}}
+{{ .Values.serviceMedia.host }}
+{{- else -}}
+{{ .Values.serviceMedia.host }}:{{ .Values.serviceMedia.port }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Path of the CA certificates the proxy checks the media storage with
+
+Requires top level scope
+*/}}
+{{- define "impress.backendProxy.caBundlePath" -}}
+{{- $ca := .Values.backendProxy.locations.media.caBundle -}}
+{{- if or $ca.configMapName $ca.secretName -}}
+/etc/nginx/docs-ca/{{ $ca.key }}
+{{- else -}}
+/etc/ssl/certs/ca-certificates.crt
+{{- end -}}
 {{- end }}

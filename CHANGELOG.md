@@ -11,6 +11,9 @@ and this project adheres to
 - ✨(frontend) import a file as a sub-doc from the "New" menu of a doc #3127
 - ✨(backend) purge deleted documents for good once past PURGE_GRACE_DAYS #3153
 - ✨(helm) add an opt-in cronjob purging the deleted documents #3153
+- ✨(helm) route the backend paths through an nginx proxy that works with any
+  ingress controller
+- ✨(helm) export the nginx status of the backend proxy to Prometheus
 
 ### Changed
 
@@ -67,6 +70,12 @@ and this project adheres to
 ### Deprecated
 
 - 🗑️(helm) backend.celery, replaced by backend.celeryWorkers #3175
+- 🗑️(helm) ingressAdmin, ingressMedia, ingressRedirects and the backend paths
+  of ingress, replaced by backendProxy
+
+### Removed
+
+- 🔥(helm) remove ingressMetrics, which needs ingress-nginx to filter callers
 
 ### Fixed
 

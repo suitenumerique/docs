@@ -1,0 +1,215 @@
+{{- if .Values.backendProxy.enabled -}}
+{{- $proxy := .Values.backendProxy -}}
+{{- $locations := $proxy.locations -}}
+{{- $media := $locations.media -}}
+{{- $fullName := include "impress.backendProxy.fullname" . -}}
+{{- $component := "backend-proxy" -}}
+{{- $resolver := $proxy.resolver | default "${NGINX_LOCAL_RESOLVERS}" -}}
+{{- if not (has $media.scheme (list "http" "https")) -}}
+{{- fail "backendProxy.locations.media.scheme must be http or https" -}}
+{{- end -}}
+{{- if and $media.caBundle.configMapName $media.caBundle.secretName -}}
+{{- fail "backendProxy.locations.media.caBundle: set configMapName or secretName, not both" -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "impress.common.labels" (list . $component) | nindent 4 }}
+data:
+  nginx.conf: |
+    worker_processes {{ $proxy.workerProcesses }};
+    error_log /var/log/nginx/error.log notice;
+    pid /tmp/nginx.pid;
+    # The soft limit of open files can be 1024: each connection is a file, and
+    # a proxied request uses two.
+    worker_rlimit_nofile {{ mul $proxy.workerConnections 2 }};
+
+    events {
+      worker_connections {{ $proxy.workerConnections }};
+    }
+
+    http {
+      proxy_temp_path /tmp/proxy_temp;
+      client_body_temp_path /tmp/client_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+
+      include /etc/nginx/mime.types;
+      default_type application/octet-stream;
+
+      # The address of the client is the one the ingress controller forwards.
+      log_format main '$http_x_forwarded_for - $remote_user [$time_local] '
+                      '"$request" $status $body_bytes_sent "$http_referer" '
+                      '"$http_user_agent" $request_time $upstream_response_time';
+      access_log /var/log/nginx/access.log main;
+
+      sendfile on;
+      keepalive_timeout 65;
+      server_tokens off;
+
+      # Written by the entrypoint of the image from the template below, with
+      # the DNS servers of the pod in NGINX_LOCAL_RESOLVERS.
+      include /etc/nginx/conf.d/*.conf;
+    }
+
+  # The servers are a template of the image entrypoint (envsubst), restricted
+  # to NGINX_LOCAL_RESOLVERS: the nginx variables ($host...) stay as they are.
+  docs.conf.template: |
+    # The upstreams are resolved at run time ("resolve"): nginx starts without
+    # them, and follows a change of their addresses, as the address of an
+    # external storage behind the ExternalName Service can do.
+    upstream docs_backend {
+      zone docs_backend 64k;
+      resolver {{ $resolver }};
+      server {{ include "impress.backendProxy.serviceFqdn" (dict "root" . "service" (include "impress.backend.fullname" .)) }}:{{ .Values.backend.service.port }} resolve;
+      keepalive 32;
+    }
+    {{- if $media.enabled }}
+
+    upstream docs_media {
+      zone docs_media 64k;
+      resolver {{ $resolver }};
+      server {{ include "impress.backendProxy.serviceFqdn" (dict "root" . "service" (printf "%s-media" (include "impress.fullname" .))) }}:{{ .Values.serviceMedia.port }} resolve;
+      keepalive 16;
+    }
+    {{- end }}
+
+    server {
+      listen {{ $proxy.service.targetPort }};
+      server_name _;
+
+      client_max_body_size {{ $proxy.clientMaxBodySize }};
+      proxy_http_version 1.1;
+      # As ingress-nginx: no response is written to the disk of the pod
+      proxy_buffering off;
+      {{- with $proxy.serverSnippet }}
+      {{- . | trim | nindent 6 | printf "\n%s" }}
+      {{- end }}
+      {{- if $locations.api.enabled }}
+
+      location /api/ {
+        proxy_pass http://docs_backend;
+        {{- include "impress.backendProxy.backendHeaders" . | nindent 8 }}
+        {{- with $locations.api.snippet }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
+      }
+      {{- end }}
+      {{- if $locations.externalApi.enabled }}
+
+      location /external_api/ {
+        proxy_pass http://docs_backend;
+        {{- include "impress.backendProxy.backendHeaders" . | nindent 8 }}
+        {{- with $locations.externalApi.snippet }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
+      }
+      {{- end }}
+      {{- if $locations.admin.enabled }}
+
+      # The admin and its static files
+      location ~ ^/(admin|static)(/|$) {
+        proxy_pass http://docs_backend;
+        {{- include "impress.backendProxy.backendHeaders" . | nindent 8 }}
+        {{- with $locations.admin.snippet }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
+      }
+      {{- end }}
+      {{- if $media.enabled }}
+
+      # A media file, read from the storage with the signed headers the backend
+      # gives when the user may read it.
+      location /media/ {
+        auth_request /media-auth;
+        auth_request_set $docs_media_authorization $upstream_http_authorization;
+        auth_request_set $docs_media_amz_date $upstream_http_x_amz_date;
+        auth_request_set $docs_media_amz_content_sha256 $upstream_http_x_amz_content_sha256;
+
+        proxy_pass {{ $media.scheme }}://docs_media/{{ required "backendProxy.locations.media.bucket is required" $media.bucket }}/;
+        proxy_set_header Host {{ include "impress.backendProxy.mediaHost" . }};
+        proxy_set_header Connection "";
+        proxy_set_header Authorization $docs_media_authorization;
+        proxy_set_header X-Amz-Date $docs_media_amz_date;
+        proxy_set_header X-Amz-Content-SHA256 $docs_media_amz_content_sha256;
+        # The session cookie is for the backend: the storage does not get it.
+        proxy_set_header Cookie "";
+        {{- if eq $media.scheme "https" }}
+
+        proxy_ssl_server_name on;
+        proxy_ssl_name {{ .Values.serviceMedia.host }};
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 4;
+        proxy_ssl_trusted_certificate {{ include "impress.backendProxy.caBundlePath" . }};
+        {{- end }}
+
+        # A file of a user must not run as a page of Docs (an SVG with a
+        # script, for example).
+        add_header Content-Security-Policy "default-src 'none'" always;
+        {{- with $media.snippet }}
+        {{- . | trim | nindent 8 | printf "\n%s" }}
+        {{- end }}
+      }
+
+      location = /media-auth {
+        internal;
+        proxy_pass http://docs_backend/api/v1.0/documents/media-auth/;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        {{- include "impress.backendProxy.backendHeaders" . | nindent 8 }}
+        proxy_set_header X-Original-URL $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+      }
+      {{- end }}
+      {{- range $proxy.redirects }}
+      {{- $from := trimSuffix "/" (required "backendProxy.redirects[].from is required" .from) }}
+      {{- if not (hasPrefix "/" $from) }}
+      {{- fail (printf "backendProxy.redirects: from %q must start with a slash and not be /" .from) }}
+      {{- end }}
+      {{- $code := .code | default 301 }}
+      {{- $to := required "backendProxy.redirects[].to is required" .to }}
+
+      location = {{ $from }} {
+        return {{ $code }} {{ $to | quote }};
+      }
+
+      location = {{ $from }}/ {
+        return {{ $code }} {{ $to | quote }};
+      }
+      {{- end }}
+      {{- with $proxy.extraLocations }}
+      {{- . | trim | nindent 6 | printf "\n%s" }}
+      {{- end }}
+
+      location / {
+        return 404;
+      }
+    }
+
+    # Probes and nginx status, on a port no Service publishes
+    server {
+      listen {{ $proxy.statusPort }};
+      server_name _;
+      access_log off;
+
+      location = /healthz {
+        default_type text/plain;
+        return 200 "ok\n";
+      }
+
+      location = /stub_status {
+        stub_status;
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+      }
+
+      location / {
+        return 404;
+      }
+    }
+{{- end }}
