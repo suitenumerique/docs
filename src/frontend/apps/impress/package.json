@@ -7,6 +7,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dictation:assets": "node scripts/fetch-dictation-assets.mjs",
     "build": "prettier --check . && yarn stylelint && next build --webpack",
     "postbuild": "node scripts/postbuild.mjs",
     "build:ci": "cp .env.development .env.local && yarn build",

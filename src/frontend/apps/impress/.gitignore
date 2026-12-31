@@ -36,3 +36,6 @@ yarn-error.log*
 *.tsbuildinfo
 
 service-worker.js
+
+# speech models, see scripts/fetch-dictation-assets.mjs
+/public/assets/dictation/
