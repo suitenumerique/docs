@@ -6,6 +6,7 @@ import { css } from 'styled-components';
 import RemoveEmojiSVG from '@/assets/icons/ui-kit/face-remove.svg';
 import AddEmojiSVG from '@/assets/icons/ui-kit/face.svg';
 import { Box, EmojiPicker, HorizontalSeparator } from '@/components';
+import { DictationButton } from '@/docs/doc-dictation';
 import {
   Doc,
   getEmojiAndTitle,
@@ -158,7 +159,17 @@ export const DocHeader = ({ doc }: DocHeaderProps) => {
               latestTitleRef.current = title;
             }}
           />
-          <DocHeaderInfo doc={doc} />
+          <Box
+            $direction="row"
+            $align="center"
+            $justify="space-between"
+            $gap="sm"
+          >
+            <DocHeaderInfo doc={doc} />
+            {doc.abilities.partial_update && !isDeletedDoc && (
+              <DictationButton />
+            )}
+          </Box>
         </Box>
         <HorizontalSeparator $margin={{ top: '24px' }} />
       </Box>

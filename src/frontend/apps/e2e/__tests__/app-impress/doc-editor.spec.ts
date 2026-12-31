@@ -1122,4 +1122,50 @@ test.describe('Doc Editor', () => {
       Math.abs(blockBox!.x + blockBox!.width - (imageBox!.x + imageBox!.width)),
     ).toBeLessThan(6);
   });
+
+  test('it dictates text in the document', async ({ page, browserName }) => {
+    // The speech models are not part of the app: stand in for the recognition
+    // and for the microphone, up to the text the engine would send.
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.resolve(
+          new AudioContext().createMediaStreamDestination().stream,
+        );
+
+      const answers: Record<string, unknown[]> = {
+        start: [
+          { type: 'listening' },
+          { type: 'text', committed: 'Hello Docs.', preview: 'How are' },
+        ],
+        stop: [{ type: 'text', committed: 'How are you?', preview: '' }],
+      };
+      window.Worker = class extends window.Worker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (options?.name === 'dictation') {
+            this.postMessage = ({ type }: { type: string }) =>
+              answers[type]?.forEach((data) =>
+                this.dispatchEvent(new MessageEvent('message', { data })),
+              );
+          }
+        }
+      };
+    });
+    await page.reload();
+
+    await createDoc(page, 'doc-voice', browserName, 1);
+    const editor = await writeInEditor({ page, text: 'Notes:' });
+
+    const dictation = page.getByRole('button', {
+      name: 'Dictation',
+      exact: true,
+    });
+    await dictation.click();
+    await expect(dictation).toHaveAttribute('aria-pressed', 'true');
+    await expect(editor).toHaveText('Notes: Hello Docs. How are');
+
+    await dictation.click();
+    await expect(dictation).toHaveAttribute('aria-pressed', 'false');
+    await expect(editor).toHaveText('Notes: Hello Docs. How are you?');
+  });
 });
