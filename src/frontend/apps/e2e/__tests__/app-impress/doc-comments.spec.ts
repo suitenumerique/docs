@@ -245,8 +245,11 @@ test.describe('Doc Comments', () => {
     ).toBeVisible();
 
     // Delete second comment
-    await thread.getByText('This is a second comment').first().hover();
-    await thread.locator('[data-test="moreactions"]').first().click();
+    const secondComment = thread
+      .locator('.bn-thread-comment')
+      .filter({ hasText: 'This is a second comment' });
+    await secondComment.hover();
+    await secondComment.locator('[data-test="moreactions"]').click();
     await page.getByRole('menuitem', { name: 'Delete comment' }).click();
     await expect(
       thread.getByText('This is a second comment').first(),

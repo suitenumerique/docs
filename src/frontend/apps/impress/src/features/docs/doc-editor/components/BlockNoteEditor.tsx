@@ -21,14 +21,16 @@ import {
 } from '@blocknote/math-block';
 import '@blocknote/math-block/style.css';
 import {
-  FloatingComposerController,
-  FloatingThreadController,
   ReactAudioBlock,
   ReactImageBlock,
   ReactVideoBlock,
-  ThreadsSidebar,
   useCreateBlockNote,
 } from '@blocknote/react';
+import {
+  FloatingComposerController,
+  FloatingThreadController,
+  ThreadsSidebar,
+} from '@blocknote/react/comments';
 import { FindAndReplace } from '@tiptap/extension-find-and-replace';
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -488,9 +490,7 @@ export const BlockNoteReader = ({
         formattingToolbar={false}
         slashMenu={false}
         comments={false}
-      >
-        <BlockNoteToolbar aiAllowed={false} />
-      </BlockNoteView>
+      />
     </Box>
   );
 };

@@ -20,18 +20,18 @@ export const LinkToBlockItem = () => {
   const Components = useComponentsContext();
   const editor: DocsBlockNoteEditor = useBlockNoteEditor();
   const copyToClipboard = useClipboard();
-  const block = useExtensionState(SideMenuExtension, {
+  const blockId = useExtensionState(SideMenuExtension, {
     editor,
-    selector: (state) => state?.block,
+    selector: (state) => state?.blockId,
   });
 
   const copyLinkToBlock = useCallback(() => {
-    if (!block?.id) {
+    if (!blockId) {
       return;
     }
 
     copyToClipboard(
-      `${window.location.origin}${window.location.pathname}#${block.id}`,
+      `${window.location.origin}${window.location.pathname}#${blockId}`,
       t('Link Copied !', {
         description: 'Toast confirming a link was copied to the clipboard',
       }),
@@ -44,10 +44,10 @@ export const LinkToBlockItem = () => {
       editor.focus();
     }
 
-    editor.setTextCursorPosition(block.id, 'end');
-  }, [block?.id, copyToClipboard, editor, isMobile, t]);
+    editor.setTextCursorPosition(blockId, 'end');
+  }, [blockId, copyToClipboard, editor, isMobile, t]);
 
-  if (Components === undefined || block === undefined) {
+  if (Components === undefined || blockId === undefined) {
     return null;
   }
 

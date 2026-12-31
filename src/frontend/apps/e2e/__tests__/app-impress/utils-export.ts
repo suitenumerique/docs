@@ -192,6 +192,16 @@ export const comparePDFWithAssetFolder = async ({
     exporting or parsing the PDF.
   */
   if (compareTextContent) {
+    if (testInfo && generatedText.text !== referenceText.text) {
+      await writeReport(
+        testInfo,
+        `generated.pdf`,
+        `pdf-generated`,
+        originPdfBuffer,
+        'application/pdf',
+      );
+    }
+
     expect(generatedText.text).toBe(referenceText.text);
   }
 

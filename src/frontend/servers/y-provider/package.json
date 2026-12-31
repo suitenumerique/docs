@@ -16,8 +16,8 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@blocknote/core": "0.57.1",
-    "@blocknote/server-util": "0.57.1",
+    "@blocknote/core": "0.59.0",
+    "@blocknote/server-util": "0.59.0",
     "@sentry/node": "11.23.0",
     "@sentry/profiling-node": "11.23.0",
     "@tiptap/extensions": "*",

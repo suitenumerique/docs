@@ -21,10 +21,10 @@ export const SideMenuSeparator = ({
   const editor: DocsBlockNoteEditor = useBlockNoteEditor();
   const block = useExtensionState(SideMenuExtension, {
     editor,
-    selector: (state) => state?.block,
+    selector: (state) => (state ? editor.getBlock(state.blockId) : undefined),
   });
 
-  const blockType = block?.type as BlockType | undefined;
+  const blockType = block?.type;
 
   if (
     typeDisplay &&

@@ -1,4 +1,5 @@
-import { diagramBlockMapping } from '@blocknote/diagram-block/odt-exporter';
+import { renderDiagramToImage } from '@blocknote/diagram-block';
+import { createDiagramBlockMapping } from '@blocknote/diagram-block/odt-exporter';
 import {
   inlineMathMapping,
   mathBlockMapping,
@@ -40,8 +41,9 @@ export const getOdtDocsSchemaMappings = (
     docChildren: () => React.createElement('text:p'),
     // Renders the LaTeX as a native (editable) ODF formula object.
     mathBlock: mathBlockMapping,
-    // Renders the Mermaid source to a PNG in the browser (async mapping).
-    diagram: diagramBlockMapping,
+    // Renders the Mermaid source to a PNG: the SVG embedded by default is blank
+    // in the viewers that do not support it.
+    diagram: createDiagramBlockMapping({ renderDiagram: renderDiagramToImage }),
   },
 
   inlineContentMapping: {

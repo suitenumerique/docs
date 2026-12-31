@@ -8,13 +8,13 @@ export const DocsEditorStyle = createGlobalStyle`
   * Token Blocknote
   */
   .bn-root[data-color-scheme] {
-    --bn-colors-editor-text: var(
+    --bn-text-color-primary: var(
       --c--contextuals--content--semantic--neutral--primary
     );
-    --bn-colors-side-menu: var(
+    --bn-text-color-muted: var(
       --c--contextuals--content--semantic--neutral--tertiary
     );
-    --bn-font-family: var(
+    --bn-font-family-default: var(
       --c--globals--font--families--base,
       'Inter Variable',
       'SF Pro Display',
@@ -43,7 +43,7 @@ export const DocsEditorStyle = createGlobalStyle`
     }
 
     .bn-default-styles {
-      font-family: var(--bn-font-family);
+      font-family: var(--bn-font-family-default);
     }
 
     &.bn-mantine .bn-suggestion-menu-item-small {
