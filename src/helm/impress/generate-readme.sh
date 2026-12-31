@@ -7,4 +7,8 @@ if [ "$?" -ne "0" ]; then
   docker build -t readme-generator-for-helm:latest .
   cd $(dirname -- "${BASH_SOURCE[0]}")
 fi
-docker run --rm -it -v .:/source -w /source readme-generator-for-helm:latest readme-generator -v values.yaml -r README.md
+docker_args=(--rm -u "$(id -u):$(id -g)")
+if [ -t 0 ] && [ -t 1 ]; then
+  docker_args+=(-it)
+fi
+docker run "${docker_args[@]}" -v "$PWD:/source" -w /source readme-generator-for-helm:latest readme-generator -v values.yaml -r README.md
