@@ -24,6 +24,10 @@ import { useTreeItemActions } from '../hooks/useTreeItemActions';
 import { isDocNode } from '../utils';
 
 import SubPageIcon from './../assets/sub-page-logo.svg';
+import {
+  DocDesynchronizedIcon,
+  useDesynchronizedLinkLabel,
+} from './DocDesynchronizedIcon';
 import { DocTreeItemActions } from './DocTreeItemActions';
 
 const ItemTextCss = css`
@@ -112,6 +116,7 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
 
   const { emoji, titleWithoutEmoji } = getEmojiAndTitle(doc.title || '');
   const displayTitle = titleWithoutEmoji || untitledDocument;
+  const linkLabel = useDesynchronizedLinkLabel(doc);
 
   const itemRef = useRef<HTMLAnchorElement>(null);
 
@@ -178,6 +183,16 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
   const isCurrentPage = router.query?.id === doc.id;
   const isDeleted = !!doc.deleted_at;
 
+  const itemLabel = isDeleted
+    ? t('{{title}} (deleted)', {
+        description: 'Accessible name of a deleted doc in the tree',
+        title: displayTitle,
+      })
+    : t('Open document {{title}}', {
+        description: 'Accessible name of a document link, an action to open it',
+        title: displayTitle,
+      });
+
   return (
     <StyledLink
       {...itemProps}
@@ -190,18 +205,11 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
       draggable={false}
       href={`/docs/${doc.id}`}
       tabIndex={-1}
-      aria-label={
-        isDeleted
-          ? t('{{title}} (deleted)', {
-              description: 'Accessible name of a deleted doc in the tree',
-              title: displayTitle,
-            })
-          : t('Open document {{title}}', {
-              description:
-                'Accessible name of a document link, an action to open it',
-              title: displayTitle,
-            })
-      }
+      /**
+       * The label hides the content of the link from screen readers, and the
+       * keyboard focus sits on the row: the link sharing icon is told here.
+       */
+      aria-label={linkLabel ? `${itemLabel}. ${linkLabel}` : itemLabel}
       aria-current={isCurrentPage ? 'page' : undefined}
       data-testid={`doc-sub-page-item-${doc.id}`}
       onKeyDown={handleActionsKeyDown}
@@ -295,6 +303,7 @@ const DocSubPageItemContent = (props: TreeViewNodeProps<Doc>) => {
             {displayTitle}
           </Text>
         </Box>
+        {linkLabel && <DocDesynchronizedIcon doc={doc} label={linkLabel} />}
         {areActionsVisible && (
           <DocTreeItemActions
             doc={doc}

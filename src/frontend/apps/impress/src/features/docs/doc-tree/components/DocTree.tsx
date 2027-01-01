@@ -203,8 +203,13 @@ export const DocTree = ({ currentDoc }: DocTreeProps) => {
           z-index: 1;
           margin-top: -10px;
 
+          /**
+           * react-window makes the tree scroll on its own, but the tree is
+           * sized to its rows: the panel scrolls instead. Visible, so that the
+           * tooltips of the rows are not clipped.
+           */
           .c__tree-view {
-            overflow: hidden !important;
+            overflow: visible !important;
           }
         }
       `}
