@@ -84,7 +84,10 @@ from core.tasks.mail import (
     send_mention_notification_mail,
 )
 from core.tasks.purge import erase_documents
-from core.tasks.search import trigger_batch_document_indexer
+from core.tasks.search import (
+    trigger_batch_document_indexer,
+    trigger_subtree_document_indexer,
+)
 from core.utils.analytics import PosthogEventName, posthog_capture
 from core.utils.dicts import lowercase_keys
 from core.utils.s3 import get_s3_client
@@ -1118,6 +1121,50 @@ class DocumentViewSet(
 
         return scope_changes
 
+    @staticmethod
+    def _get_paths_at_destination(target_document, position):
+        """
+        Return the paths, by id, of the documents a move may shift: treebeard makes
+        room at the destination by pushing the siblings there to the right.
+        """
+        positions = enums.MoveNodePositionChoices
+        if position in (positions.LAST_CHILD, positions.LAST_SIBLING):
+            return {}
+
+        steplen = models.Document.steplen
+        if position == positions.FIRST_CHILD:
+            siblings = models.Document.objects.filter(
+                path__startswith=target_document.path,
+                depth=target_document.depth + 1,
+            )
+        else:
+            siblings = models.Document.objects.filter(
+                path__startswith=target_document.path[:-steplen],
+                depth=target_document.depth,
+            )
+            if position != positions.FIRST_SIBLING:
+                siblings = siblings.filter(path__gte=target_document.path)
+
+        return dict(siblings.values_list("pk", "path"))
+
+    @staticmethod
+    def _index_moved_documents(document, old_paths):
+        """
+        Index again the moved document and the siblings shifted to make room for
+        it, with their descendants: the paths are part of the search index, and
+        treebeard rewrites them in SQL without saving the documents.
+        """
+        shifted_ids = []
+        if old_paths:
+            shifted_ids = [
+                pk
+                for pk, path in models.Document.objects.filter(
+                    pk__in=old_paths
+                ).values_list("pk", "path")
+                if path != old_paths[pk]
+            ]
+        trigger_subtree_document_indexer([document.pk, *shifted_ids])
+
     @drf.decorators.action(detail=True, methods=["post"])
     @transaction.atomic
     def move(self, request, *args, **kwargs):
@@ -1214,6 +1261,8 @@ class DocumentViewSet(
             models.DocumentAccess.objects.filter(document__in=subtree).delete()
             models.Invitation.objects.filter(document__in=subtree).delete()
 
+        old_paths = self._get_paths_at_destination(target_document, position)
+
         try:
             document.move(target_document, pos=position)
         except InvalidMoveToDescendant as exc:
@@ -1249,6 +1298,8 @@ class DocumentViewSet(
         # definition of other ancestors, whether or not a direct access was
         # touched: every connection of the subtree is re-checked.
         reset_service_connections_on_commit(document.id)
+
+        self._index_moved_documents(document, old_paths)
 
         posthog_capture(
             PosthogEventName.DOC_MOVED,

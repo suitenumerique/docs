@@ -28,6 +28,7 @@ and this project adheres to
 - 🐛(backend) erase the documents of a deleted user for good #3153
 - 🐛(backend) keep a sub-page owned through its tree when deleting a user #3153
 - 🐛(yhub) allow PostgreSQL PG environment settings and Unix sockets #3042
+- 🐛(backend) index again the documents whose path changed in a move #3228
 
 ## [v6.2.0] - 2026-12-17
 
