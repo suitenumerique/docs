@@ -12,6 +12,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import enums, factories, models
+from core.services.search_indexers import FindDocumentIndexer
 from core.utils.analytics import PosthogEventName
 
 pytestmark = pytest.mark.django_db
@@ -1449,3 +1450,71 @@ def test_api_documents_move_num_queries(django_assert_num_queries):
         )
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "position,target_name,shifted",
+    [
+        ("first-child", "parent", ["first", "second", "second_child", "third"]),
+        ("last-child", "parent", []),
+        ("first-sibling", "second", ["first", "second", "second_child", "third"]),
+        ("last-sibling", "second", []),
+        ("left", "second", ["second", "second_child", "third"]),
+        ("right", "second", ["third"]),
+    ],
+)
+@mock.patch.object(FindDocumentIndexer, "push")
+@pytest.mark.usefixtures("indexer_settings")
+def test_api_documents_move_indexes_the_documents_whose_path_changed(
+    mock_push, position, target_name, shifted, django_capture_on_commit_callbacks
+):
+    """
+    The paths are part of the search index: the moved document and its descendants
+    should be indexed again, with the siblings pushed aside to make room for it and
+    their descendants, and nothing else.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.DocumentFactory(users=[(user, "owner")])
+    parent = factories.DocumentFactory(parent=root)
+    first, second, third = factories.DocumentFactory.create_batch(3, parent=parent)
+    documents = {
+        "root": root,
+        "parent": parent,
+        "first": first,
+        "second": second,
+        "second_child": factories.DocumentFactory(parent=second),
+        "third": third,
+        "document": factories.DocumentFactory(parent=root),
+    }
+    documents["child"] = factories.DocumentFactory(parent=documents["document"])
+    old_paths = {
+        str(pk): path for pk, path in models.Document.objects.values_list("pk", "path")
+    }
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(
+            f"/api/v1.0/documents/{documents['document'].id!s}/move/",
+            data={
+                "target_document_id": str(documents[target_name].id),
+                "position": position,
+            },
+        )
+
+    assert response.status_code == 200
+    changed_paths = {
+        str(pk): path
+        for pk, path in models.Document.objects.values_list("pk", "path")
+        if path != old_paths[str(pk)]
+    }
+    assert sorted(changed_paths) == sorted(
+        str(documents[name].pk) for name in ["document", "child", *shifted]
+    )
+    indexed_paths = {
+        doc["id"]: doc["path"]
+        for call in mock_push.call_args_list
+        for doc in call.args[0]
+    }
+    assert indexed_paths == changed_paths
